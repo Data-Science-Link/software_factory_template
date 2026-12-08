@@ -91,6 +91,36 @@ run_release --version v0.1.0 --repo-dir "$work/no-changelog" --strict
 assert_rc "missing changelog strict" 1
 grep -q "changelog_section" "$work/out" || bad "missing changelog mentions changelog_section"
 
+# ---- release heading: bare ## [0.1.0] and dated ## [0.1.0] - YYYY-MM-DD (Keep a Changelog) ----
+for form in bare dated; do
+  init_repo "$work/heading-$form"
+  (
+    cd "$work/heading-$form"
+    if [ "$form" = dated ]; then
+      heading="## [0.1.0] - 2026-12-07"
+    else
+      heading="## [0.1.0]"
+    fi
+    printf '%s\n' "# Changelog" "" "## [Unreleased]" "" "$heading" "" "### Added" "" "- Release notes" "" >CHANGELOG.md
+    git add CHANGELOG.md
+    git commit -q -m "chore: $form release heading"
+  )
+  run_release --version v0.1.0 --repo-dir "$work/heading-$form" --strict
+  assert_rc "$form release heading strict" 0
+  grep -q "release section ## \[0.1.0\]" "$work/out" || bad "$form release heading reports release section"
+done
+
+# ---- dated heading for a different version does not satisfy this version ----
+init_repo "$work/heading-other"
+(
+  cd "$work/heading-other"
+  printf '%s\n' "# Changelog" "" "## [Unreleased]" "" "## [0.2.0] - 2026-12-07" "" "- other" "" >CHANGELOG.md
+  git add CHANGELOG.md
+  git commit -q -m "chore: other version heading"
+)
+run_release --version v0.1.0 --repo-dir "$work/heading-other" --strict
+assert_rc "other version dated heading strict" 1
+
 # ---- dry-run lists adopter sync command ----
 init_repo "$work/sync-cmd"
 run_release --version v0.4.0 --repo-dir "$work/sync-cmd"

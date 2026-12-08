@@ -95,9 +95,13 @@ def read_changelog(repo: Path) -> str | None:
 
 
 def section_body(changelog: str, label: str) -> str | None:
-    """Return markdown body under ## [label] until the next ## heading."""
+    """Return markdown body under ## [label] until the next ## heading.
+
+    Accepts the bare heading `## [0.1.0]` and the Keep a Changelog dated form
+    `## [0.1.0] - YYYY-MM-DD`.
+    """
     pattern = re.compile(
-        rf"^##\s+\[{re.escape(label)}\]\s*$(.*?)(?=^##\s+\[|\Z)",
+        rf"^##\s+\[{re.escape(label)}\](?:[ \t]+-[ \t]+\d{{4}}-\d{{2}}-\d{{2}})?[ \t]*$(.*?)(?=^##\s+\[|\Z)",
         re.MULTILINE | re.DOTALL,
     )
     m = pattern.search(changelog)
