@@ -73,6 +73,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Install factory Python requirements (PyYAML, jsonschema)
+        run: python -m pip install -r requirements-factory.txt
+
       # Guards (open, same repo, never a fork, head oc/issue-<N>-<run_id>, base = default branch)
       # and builds the fix context: linked issue + approved spec, PR file list, owner review and
       # PR comments since the last push (capped, untrusted data). Outputs a validated head_sha.
