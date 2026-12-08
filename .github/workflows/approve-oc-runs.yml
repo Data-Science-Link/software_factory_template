@@ -1,21 +1,25 @@
 # Auto-approve held CI runs for the factory's own oc/ branches (public-repo
-# "first-time contributor" hold). Runs from the BASE branch (pull_request_target)
-# and never checks out or executes PR code. Forks are never approved.
+# "first-time contributor" hold). Runs from the BASE branch (pull_request_target
+# or workflow_run) and never checks out or executes PR code. Forks are never approved.
 name: approve-oc-runs
 
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
+  workflow_run:
+    workflows: [pr-check, secret-scan]
+    types: [requested]
 
 permissions: {}
 
 concurrency:
-  group: approve-oc-runs-${{ github.event.pull_request.number }}
+  group: approve-oc-runs-${{ github.event.pull_request.number || github.event.workflow_run.id }}
   cancel-in-progress: false
 
 jobs:
   approve:
     if: >-
+      github.event_name == 'pull_request_target' &&
       startsWith(github.event.pull_request.head.ref, 'oc/') &&
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
@@ -42,3 +46,47 @@ jobs:
             fi
             sleep 20
           done
+
+  approve-workflow-run:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      startsWith(github.event.workflow_run.head_branch, 'oc/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Approve this held run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          # Approve only this run, and only once it is held (action_required).
+          # Re-check branch and same-repo from the API (defense in depth).
+          for attempt in 1 2 3 4 5 6; do
+            status=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.status')
+            branch=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.head_branch')
+            head_repo=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '.head_repository.full_name')
+            case "$branch" in
+              oc/*) ;;
+              *)
+                echo "Refusing run $RUN_ID (branch=$branch)"
+                exit 0
+                ;;
+            esac
+            if [ "$head_repo" != "$REPO" ]; then
+              echo "Refusing run $RUN_ID (head repo=$head_repo, expected $REPO)"
+              exit 0
+            fi
+            if [ "$status" = "action_required" ]; then
+              echo "Approving run $RUN_ID"
+              gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/approve"
+              exit 0
+            fi
+            echo "Run $RUN_ID status=$status (attempt $attempt); waiting"
+            sleep 20
+          done
+          echo "Run $RUN_ID never entered action_required; not approving"
