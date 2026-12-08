@@ -607,3 +607,11 @@ Append-only. Newest at the bottom.
 - **Why:** Spare weekly subscription headroom can absorb hard work at $0 incremental cost without making the factory depend on opaque pools; if credits vanished tomorrow, `/oc` alone still runs the factory unchanged.
 - **Alternatives:** Routing all builds to subscription models (rejected: lock-in and pool risk); putting Console API keys in Actions (rejected: separate billing, not part of the $0 pool).
 - **Revisit when:** Weekly pool limits bite often enough that tier 2 starves managers, or cloud run records need a dedicated aggregate mart beyond `fct_agent_runs`.
+
+### 2026-12-07 — Bot-PR checks need an owner "Approve workflows to run" click (#74, #214)
+- **Status:** Proposed, pending Michael (documents what the v0.1.0 end-to-end test on #318/#321 showed; no workflow change).
+- **Decision:** Checks on bot-opened `/oc` PRs are released by the owner: Michael clicks **Approve workflows to run** on the PR. `bash scripts/factory-kick-checks.sh <PR>` (close + reopen from the owner's gh login) is the fallback. `approve-oc-runs` is not relied on for auto-approval, and no new secret or token is added.
+- **Decided by:** Proposed by Grok Bot (Software Factory Builder) after the live `/oc run` on #318 (spike run 47957587060, bot PR #321).
+- **Why:** Since June 2026, GitHub holds `pull_request` runs on PRs created by `github-actions[bot]` for approval by a user with write access. Since December 2, 2026, `pull_request_target` is blocked by default in public repos (approve-oc-runs runs 47951737012 and 47956249115 ended in startup_failure). Events caused by `GITHUB_TOKEN` do not start `pull_request_target` or `workflow_run` runs, so neither approve-oc-runs trigger ran for #321. The `workflow_run` job also reads `.status` where a held run reports `completed` with `.conclusion` `action_required`.
+- **Alternatives:** A PAT or GitHub App token that opens the PR (rejected: new long-lived secret); a scheduled sweep with `GITHUB_TOKEN` (unlikely to work: community reports say the job token cannot approve or re-run held runs); allowing `pull_request_target` by an Actions event policy (does not help bot PRs and reopens the `pull_request_target` risk).
+- **Revisit when:** GitHub lets workflow-created PRs run checks without approval, or the owner accepts a dedicated GitHub App for publishing PRs.

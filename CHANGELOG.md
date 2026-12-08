@@ -7,7 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-The first planned tag is **v0.1.0** (unreleased). No tag is cut until the owner approves; see [docs/RELEASING.md](docs/RELEASING.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). Product repos pin reusable workflows at a semver tag once the #156 pilot completes.
+## [0.1.0] - 2026-12-07
+
+The first planned tag is **v0.1.0** (not yet tagged). The heading date is provisional; it is set when the tag is actually cut. No tag is cut until the owner approves; see [docs/RELEASING.md](docs/RELEASING.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). Product repos pin reusable workflows at a semver tag once the #156 pilot completes.
 
 ### Added
 
@@ -61,6 +63,8 @@ The first planned tag is **v0.1.0** (unreleased). No tag is cut until the owner 
 - [`scripts/pr-check.sh`](scripts/pr-check.sh) enforces issue refs, **AI disclosure**, DeepInfra **Cost:** lines, factory-run block fields, and harness **Verification** without FAIL.
 - Reusable-workflow-first release in [docs/RELEASING.md](docs/RELEASING.md); product repos pin `factory_ref` at a template tag.
 - [`scripts/harden-repo.sh`](scripts/harden-repo.sh) and [`scripts/protect-main.sh`](scripts/protect-main.sh): configurable flags and `--verify` ruleset drift checks ([`scripts/test-protect-main.sh`](scripts/test-protect-main.sh)).
+- Owner workflow sync (#319, #320): [`pr-check.yml`](.github/workflows/pr-check.yml) runs six offline quality gates on every PR; the `/oc` build and fix agent jobs pin Python 3.12 (`actions/setup-python`) and install `requirements-factory.txt` (PyYAML, jsonschema), which fixes the `No module named 'yaml'` build failure; [`secret-scan.yml`](.github/workflows/secret-scan.yml) runs harden-runner (egress audit).
+- [`approve-oc-runs.yml`](.github/workflows/approve-oc-runs.yml) gained a `workflow_run` trigger for held runs on same-repo `oc/` branches. It does not auto-approve bot-opened PRs (see Security).
 
 ### Fixed
 
@@ -75,3 +79,5 @@ The first planned tag is **v0.1.0** (unreleased). No tag is cut until the owner 
 - [`scripts/factory-audit-workflows.py`](scripts/factory-audit-workflows.py) — unpinned actions, missing offline test steps, Python pin drift.
 - [`scripts/harden-repo.sh`](scripts/harden-repo.sh) and [`scripts/protect-main.sh`](scripts/protect-main.sh) per [`.factory/repo-security-baseline.md`](.factory/repo-security-baseline.md).
 - `approve-oc-runs` uses `pull_request_target` without PR code checkout; approves only same-repo `oc/` heads.
+- Bot-opened `/oc` PRs: since GitHub's June 2026 change, `pull_request` runs on PRs created by `github-actions[bot]` are held for approval, and since December 2, 2026 `pull_request_target` is blocked by default in public repos. `approve-oc-runs` cannot auto-approve these runs, so the owner clicks **Approve workflows to run** on the PR; [`scripts/factory-kick-checks.sh`](scripts/factory-kick-checks.sh) (close + reopen as the owner) is the fallback.
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) notes that the Actions secret `DEEPINFRA_API_KEY` must be inference-only, with a spend limit, and without the agents scope (#318, #321).
