@@ -4,6 +4,8 @@ Short **Symptom → Cause → Fix** notes for factory operators. All paths are r
 
 Related setup: [SETUP.md](SETUP.md), [CLI.md](CLI.md), [DOCTOR.md](DOCTOR.md), [OWNER_WORKFLOW_SYNC.md](OWNER_WORKFLOW_SYNC.md).
 
+The Actions secret `DEEPINFRA_API_KEY` must be an inference-only key with a spend limit, and must not have the agents scope.
+
 Operator scripts (owner-only, from your `gh` login): [`scripts/factory-status.sh`](../scripts/factory-status.sh), [`scripts/factory-merge.sh`](../scripts/factory-merge.sh), [`scripts/factory-kick-checks.sh`](../scripts/factory-kick-checks.sh).
 
 ---
