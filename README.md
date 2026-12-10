@@ -75,7 +75,7 @@ The loop is boring on purpose: same spec sections, same PR template, same JSON p
 
 ## Factory site and budgets
 
-Static HTML under `site/` (see [`factory/site/README.md`](factory/site/README.md)): Architecture, Financials, Backlog, and dbt tabs from run records and `factory/dbt/`. Public repos: owner-pasted `factory-site` workflow to GitHub Pages; private repos use the Actions artifact. Refresh on pushes to site inputs, weekly, and on demand — [docs/SETUP.md](docs/SETUP.md) §7. **`factory/budget.yml`** is owner-only; routing caps live in [`.factory/models.yaml`](.factory/models.yaml).
+Static HTML under `site/` (see [`factory/site/README.md`](factory/site/README.md)): About, Financials, and Data & Architecture, from run records and `factory/dbt/`. The header uses the host repo's name. Public repos: owner-pasted `factory-site` workflow to GitHub Pages; private repos use the Actions artifact. Refresh on pushes to site inputs, weekly, and on demand — [docs/SETUP.md](docs/SETUP.md) §7. **`factory/budget.yml`** is owner-only; routing caps live in [`.factory/models.yaml`](.factory/models.yaml).
 
 ## Rollout checklist (copy into another repo)
 

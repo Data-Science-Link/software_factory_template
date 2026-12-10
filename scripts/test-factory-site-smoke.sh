@@ -92,6 +92,12 @@ require_check "$FIXTURES/raw-bold" "markdown_bold_leak" || true
 require_check "$FIXTURES/double-escape" "double_escaped_entity" || true
 require_check "$FIXTURES/bad-svg" "svg_xml" || true
 require_check "$FIXTURES/broken-href" "local_reference" || true
+require_check "$FIXTURES/external-url" "external_url" || true
+require_check "$FIXTURES/oversize-page" "size_budget" || true
+require_check "$FIXTURES/oversize-css" "size_budget" || true
+require_check "$FIXTURES/oversize-js" "size_budget" || true
+require_check "$FIXTURES/bad-redirect" "redirect_page" || true
+require_check "$FIXTURES/missing-skip" "primary_nav" || true
 
 # ---- 8. sample site includes architecture UX checks from smoke validator ----
 sample_site="$("$PYTHON" "$SMOKE" --build --json 2>/dev/null)" || {
@@ -101,7 +107,7 @@ sample_site="$("$PYTHON" "$SMOKE" --build --json 2>/dev/null)" || {
 if "$PYTHON" - "$sample_site" <<'PY'
 import json, sys
 data = json.loads(sys.argv[1])
-need = {"aria_tabs", "print_stylesheet", "active_factory_config", "factory_loop_interactive"}
+need = {"primary_nav", "print_stylesheet", "size_budget", "external_url", "redirect_page", "active_factory_config", "factory_loop_interactive"}
 missing = need - set(data.get("checks_run") or [])
 if missing:
     raise SystemExit("checks_run missing: %s" % sorted(missing))

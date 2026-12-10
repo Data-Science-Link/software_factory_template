@@ -112,7 +112,7 @@ Per epic #169 decision D1:
 - **Private repo:** the site is a downloadable Actions artifact only. Do not enable GitHub Pages; a Pages site from a private repo on this plan would be public.
 - **Public repo:** publish to GitHub Pages (Settings → Pages → Source: GitHub Actions), once the site workflow exists.
 
-The site workflow is `.github/workflows/factory-site.yml`, an owner paste (high risk, #56). It runs on every push to `main` that touches the site inputs, weekly (Mondays 13:23 UTC), and on demand from the Actions tab (**#169 D5**). It checks the repo's visibility at run time: a public repo deploys to Pages, a private repo only uploads a `factory-site` artifact.
+The site workflow is `.github/workflows/factory-site.yml`, an owner paste (high risk, #56). It runs on every push to `main` that touches the site inputs, weekly (Mondays 13:23 UTC), and on demand from the Actions tab (**#169 D5**). It checks the repo's visibility at run time: a public repo deploys to Pages, a private repo only uploads a `factory-site` artifact. The published site has three pages (About, Financials, Data & Architecture) and takes the repository name from `GITHUB_REPOSITORY`. `backlog.html` and `dbt.html` redirect to the new pages.
 
 **Turning on Pages (public repos only):**
 1. Paste `.github/workflows/factory-site.yml` (or the thin caller that delegates to the template reusable workflow).

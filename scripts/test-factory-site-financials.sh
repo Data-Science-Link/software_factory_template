@@ -78,9 +78,11 @@ if "$PYTHON" - "$out1/financials.html" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 html = open(sys.argv[1], encoding="utf-8").read()
 svgs = re.findall(r"<svg[^>]*>.*?</svg>", html, flags=re.S)
-if len(svgs) < 2:
-    raise SystemExit("expected two svg blocks")
-for idx, svg in enumerate(svgs[:2]):
+# The shell brand mark is also an inline SVG. Charts are the ones with bars.
+charts = [svg for svg in svgs if 'class="bar"' in svg or "budget-line" in svg]
+if len(charts) < 2:
+    raise SystemExit("expected two chart svg blocks, found %d" % len(charts))
+for idx, svg in enumerate(charts[:2]):
     root = ET.fromstring(svg)
     bars = [el for el in root.iter() if el.tag.endswith("rect") and "bar" in el.get("class", "")]
     if idx == 0 and len(bars) != 12:
@@ -180,7 +182,7 @@ fi
 
 # ---- 10. zero budget (temp repo-root budget.yml) ----
 zb_root="$tmpdir/zb-root"
-mkdir -p "$zb_root/factory/site" "$zb_root/.factory"
+mkdir -p "$zb_root/.factory" "$zb_root/factory"
 cp factory/budget.yml "$zb_root/factory/budget.yml"
 cat >"$zb_root/factory/budget.yml" <<'EOF'
 monthly_usd: 0
@@ -191,8 +193,6 @@ fixed_costs_monthly_usd: 20
 actions_minutes_month: 2000
 warn_pct: 80
 EOF
-cp factory/site/base.html "$zb_root/factory/site/base.html"
-cp factory/site/style.css "$zb_root/factory/site/style.css"
 data_zb="$tmpdir/zero-budget"
 out_zb="$tmpdir/out-zb"
 mkdir -p "$data_zb/marts"
@@ -244,7 +244,7 @@ else
 fi
 
 # ---- 14. no script / remote css on financials page ----
-if ! grep -qi 'script[^>]*src' "$out1/financials.html" && \
+if ! grep -qiE 'script[^>]*src=["'\'']https?:' "$out1/financials.html" && \
    ! grep -qi 'link[^>]*href[^>]*http' "$out1/financials.html"; then
   pass "site HTML has no script src or remote CSS, and only GitHub or dbt-docs http(s) links"
 else
@@ -253,8 +253,12 @@ fi
 
 # ---- 15. Budget pacing badge, review commands, CSV export hooks ----
 if "$PYTHON" - "$out1/financials.html" <<'PY'
-import re, sys
-html = open(sys.argv[1], encoding="utf-8").read()
+import sys
+from pathlib import Path
+html = Path(sys.argv[1]).read_text(encoding="utf-8")
+script = Path(sys.argv[1]).parent / "assets" / "legacy.js"
+if script.is_file():
+    html += "\n" + script.read_text(encoding="utf-8")
 checks = [
     'id="financials-pacing-banner"',
     'id="financials-pacing-status"',
@@ -310,8 +314,8 @@ else
 fi
 
 # ---- 16. RFC4180 csvEscape covers commas, quotes, and newlines in JS ----
-if grep -q 's.replace(/"/g' "$out1/financials.html" \
-   && grep -qF '/[",\n\r]/.test(s)' "$out1/financials.html"; then
+if grep -q 's.replace(/"/g' "$out1/assets/legacy.js" \
+   && grep -qF '/[",\n\r]/.test(s)' "$out1/assets/legacy.js"; then
   pass "CSV export script implements RFC-4180 escaping"
 else
   fail "CSV export script implements RFC-4180 escaping"

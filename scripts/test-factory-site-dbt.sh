@@ -26,11 +26,9 @@ fail() {
 
 setup_repo() {
   local root="$1"
-  mkdir -p "$root/.factory" "$root/factory/site" "$root/factory/dbt/target"
+  mkdir -p "$root/.factory" "$root/factory/dbt/target"
   cp tests/site/fixtures/FACTORY.md "$root/.factory/FACTORY.md"
   cp tests/site/fixtures/models.yaml "$root/.factory/models.yaml"
-  cp factory/site/base.html "$root/factory/site/base.html"
-  cp factory/site/style.css "$root/factory/site/style.css"
 }
 
 install_manifest() {
@@ -59,7 +57,7 @@ out1="$tmpdir/out1"
 setup_repo "$repo1"
 install_manifest "$repo1"
 render_dbt "$repo1" "$out1" "$data1"
-html1="$out1/dbt.html"
+html1="$out1/architecture.html"
 if "$PYTHON" - "$html1" <<'PY'
 import re, sys
 html = open(sys.argv[1], encoding="utf-8").read()
@@ -103,7 +101,7 @@ install_manifest "$repo_docs"
 mkdir -p "$out_docs"
 printf '<html><body>docs</body></html>\n' >"$out_docs/dbt-docs.html"
 render_dbt "$repo_docs" "$out_docs" "$data_docs"
-if grep -q 'href="dbt-docs.html"' "$out_docs/dbt.html"; then
+if grep -q 'href="dbt-docs.html"' "$out_docs/architecture.html"; then
   pass "dbt-docs link when dbt-docs.html is present"
 else
   fail "dbt-docs link when dbt-docs.html is present"
@@ -115,9 +113,9 @@ out_miss="$tmpdir/out_miss"
 data_miss="$tmpdir/data_miss"
 setup_repo "$repo_miss"
 render_dbt "$repo_miss" "$out_miss" "$data_miss"
-if grep -q "stg_agent_runs" "$out_miss/dbt.html" \
-   && grep -q "mart_monthly_cfo" "$out_miss/dbt.html" \
-   && ! grep -q "This tab is not available yet" "$out_miss/dbt.html"; then
+if grep -q "stg_agent_runs" "$out_miss/architecture.html" \
+   && grep -q "mart_monthly_cfo" "$out_miss/architecture.html" \
+   && ! grep -q "This tab is not available yet" "$out_miss/architecture.html"; then
   pass "missing manifest falls back to offline DAG discovery"
 else
   fail "missing manifest falls back to offline DAG discovery"
@@ -130,9 +128,9 @@ data_empty="$tmpdir/data_empty"
 setup_repo "$repo_empty"
 install_manifest "$repo_empty" tests/site/fixtures/manifest-empty.json
 render_dbt "$repo_empty" "$out_empty" "$data_empty"
-if grep -q "mart_model_efficiency" "$out_empty/dbt.html" \
-   && grep -q 'class="dbt-lineage"' "$out_empty/dbt.html" \
-   && ! grep -q "no models or seeds" "$out_empty/dbt.html"; then
+if grep -q "mart_model_efficiency" "$out_empty/architecture.html" \
+   && grep -q 'class="dbt-lineage"' "$out_empty/architecture.html" \
+   && ! grep -q "no models or seeds" "$out_empty/architecture.html"; then
   pass "zero-node manifest merges offline models"
 else
   fail "zero-node manifest merges offline models"
@@ -145,7 +143,7 @@ data_nd="$tmpdir/data_nd"
 setup_repo "$repo_nd"
 install_manifest "$repo_nd" tests/site/fixtures/manifest-no-description.json
 render_dbt "$repo_nd" "$out_nd" "$data_nd"
-if grep -q "no description" "$out_nd/dbt.html"; then
+if grep -q "no description" "$out_nd/architecture.html"; then
   pass "model with missing description shows no description"
 else
   fail "model with missing description shows no description"
@@ -157,14 +155,12 @@ if grep -q 'class="dbt-lineage"' "$html1" && grep -q "<svg" "$html1"; then
 else
   fail "lineage inline SVG is rendered"
 fi
-if grep -E 'https?://' "$html1" | grep -Ev 'schemas\.getdbt\.com' | grep -q .; then
-  # manifest metadata URL only appears inside committed fixture metadata, not HTML
-  if grep -E 'https?://' "$html1" >/dev/null 2>&1; then
-    fail "dbt tab HTML contains unexpected http(s) URL"
-  fi
-fi
-if ! grep -E 'https?://' "$html1" >/dev/null 2>&1; then
-  pass "dbt tab HTML has no http(s) URLs"
+bad_http="$(grep -oE 'https?://[^"'"'"' >]*' "$html1" | grep -Ev 'github\.com|schemas\.getdbt\.com|docs\.getdbt\.com' || true)"
+if [ -z "$bad_http" ]; then
+  pass "dbt page http(s) links are GitHub or dbt docs only"
+else
+  fail "dbt page HTML contains an unexpected http(s) URL"
+  printf '%s\n' "$bad_http"
 fi
 
 # ---- 7. schema.yml descriptions (models and columns) ----
@@ -199,8 +195,9 @@ fi
 # ---- 8. --sample build wires manifest fixture into dbt tab ----
 build_log="$tmpdir/sample-build.log"
 if bash scripts/factory-site-build.sh --sample >"$build_log" 2>&1 \
+   && [ -f site/architecture.html ] \
    && [ -f site/dbt.html ] \
-   && grep -q "stg_agent_runs" site/dbt.html \
+   && grep -q "stg_agent_runs" site/architecture.html \
    && grep -q "manifest fixture" "$build_log"; then
   pass "--sample build copies manifest fixture and renders dbt tab"
 else
@@ -268,9 +265,9 @@ fi
   --now "$PINNED_NOW" >/dev/null
 if grep -q 'id="financials-pacing-banner"' "$out_all/financials.html" \
    && grep -q 'id="financials-export-work-type-csv"' "$out_all/financials.html" \
-   && grep -q 'id="backlog-filter-reset"' "$out_all/backlog.html" \
-   && grep -q 'Showing' "$out_all/backlog.html" \
-   && grep -q 'issues</p>' "$out_all/backlog.html"; then
+   && grep -q 'id="backlog-filter-reset"' "$out_all/financials.html" \
+   && grep -q 'Showing' "$out_all/financials.html" \
+   && grep -q 'issues</p>' "$out_all/financials.html"; then
   pass "sample build wires Financials pacing and Backlog reset/count controls"
 else
   fail "sample build wires Financials pacing and Backlog reset/count controls"

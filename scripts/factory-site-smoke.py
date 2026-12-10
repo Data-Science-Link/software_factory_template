@@ -23,13 +23,23 @@ from pathlib import Path
 from typing import Iterable
 from xml.etree import ElementTree as ET
 
-TAB_LABELS = ("Architecture", "Financials", "Backlog", "dbt")
+TAB_LABELS = ("About", "Financials", "Data & Architecture")
 PRIMARY_PAGES = (
     "index.html",
     "financials.html",
-    "backlog.html",
-    "dbt.html",
+    "architecture.html",
 )
+# Old URLs stay as tiny redirects. Checked only when the file is present, so a
+# one-page fixture is not required to ship them.
+REDIRECT_PAGES = {
+    "backlog.html": "financials.html#forecast",
+    "dbt.html": "architecture.html#dbt",
+}
+MAX_PAGE_BYTES = 80 * 1024
+MAX_REDIRECT_BYTES = 1024
+MAX_SHARED_CSS_BYTES = 30 * 1024
+MAX_SITE_JS_BYTES = 8 * 1024
+SHARED_CSS = ("tokens.css", "base.css", "components.css")
 PERSONAL_NAMES = ("Michael", "Grok Bot")
 VOID_TAGS = frozenset(
     {
@@ -323,6 +333,8 @@ def is_site_bundle_ref(ref: str) -> bool:
     lowered = ref.lower()
     if lowered.startswith(("http://", "https://", "mailto:", "tel:", "javascript:")):
         return False
+    if ref.startswith("assets/") and ".." not in ref.split("/"):
+        return True
     if "/" in ref or ref.startswith("."):
         return False
     return bool(SITE_ASSET_RE.match(ref))
@@ -347,6 +359,103 @@ def resolve_ref(site_dir: Path, page: Path, ref: str, ids: set[str]) -> bool:
     return True
 
 
+_LINK_RE = re.compile(r"<link\b[^>]*>", re.IGNORECASE)
+_HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_SRC_RE = re.compile(r"""\bsrc\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
+_CSS_URL_RE = re.compile(r"""url\(\s*["']?([^"')]+)""", re.IGNORECASE)
+
+
+def _is_external(url: str) -> bool:
+    lowered = url.strip().lower()
+    return lowered.startswith("http://") or lowered.startswith("https://")
+
+
+def _linked_css_text(site_dir: Path, html: str) -> str:
+    chunks = []
+    for tag in _LINK_RE.findall(html):
+        if not re.search(r"""rel\s*=\s*["']stylesheet["']""", tag, re.IGNORECASE):
+            continue
+        href = _HREF_RE.search(tag)
+        if not href or _is_external(href.group(1)):
+            continue
+        path = site_dir / href.group(1)
+        if path.is_file():
+            chunks.append(path.read_text(encoding="utf-8", errors="replace"))
+    return "\n".join(chunks)
+
+
+def _external_urls(html: str, css_text: str) -> list[str]:
+    found = []
+    for tag in _LINK_RE.findall(html):
+        if not re.search(r"""rel\s*=\s*["']stylesheet["']""", tag, re.IGNORECASE):
+            continue
+        href = _HREF_RE.search(tag)
+        if href and _is_external(href.group(1)):
+            found.append(href.group(1))
+    for src in _SRC_RE.findall(html):
+        if _is_external(src):
+            found.append(src)
+    for url in _CSS_URL_RE.findall(css_text):
+        if _is_external(url):
+            found.append(url.strip())
+    return found
+
+
+def check_sizes(site_dir: Path, result: SiteSmokeResult) -> None:
+    for name in PRIMARY_PAGES:
+        path = site_dir / name
+        if path.is_file() and path.stat().st_size > MAX_PAGE_BYTES:
+            result.add(
+                "size_budget",
+                name,
+                f"{path.stat().st_size} bytes exceeds {MAX_PAGE_BYTES}",
+            )
+    for name in REDIRECT_PAGES:
+        path = site_dir / name
+        if path.is_file() and path.stat().st_size > MAX_REDIRECT_BYTES:
+            result.add(
+                "size_budget",
+                name,
+                f"{path.stat().st_size} bytes exceeds {MAX_REDIRECT_BYTES}",
+            )
+    css_total = 0
+    saw_css = False
+    for name in SHARED_CSS:
+        path = site_dir / "assets" / name
+        if path.is_file():
+            saw_css = True
+            css_total += path.stat().st_size
+    if saw_css and css_total > MAX_SHARED_CSS_BYTES:
+        result.add(
+            "size_budget",
+            "assets",
+            f"shared CSS is {css_total} bytes, budget is {MAX_SHARED_CSS_BYTES}",
+        )
+    script = site_dir / "assets" / "site.js"
+    if script.is_file() and script.stat().st_size > MAX_SITE_JS_BYTES:
+        result.add(
+            "size_budget",
+            "assets/site.js",
+            f"{script.stat().st_size} bytes exceeds {MAX_SITE_JS_BYTES}",
+        )
+
+
+def check_redirect(site_dir: Path, name: str, result: SiteSmokeResult) -> None:
+    path = site_dir / name
+    if not path.is_file():
+        return
+    html = path.read_text(encoding="utf-8")
+    target = REDIRECT_PAGES[name]
+    if f"url={target}" not in html:
+        result.add("redirect_page", name, f"missing refresh to {target}")
+    if 'rel="canonical"' not in html or f'href="{target}"' not in html:
+        result.add("redirect_page", name, "missing canonical link")
+    if "noindex" not in html:
+        result.add("redirect_page", name, "missing noindex")
+    if f'<a href="{target}">' not in html:
+        result.add("redirect_page", name, "missing visible fallback link")
+
+
 def check_page(site_dir: Path, page: Path, result: SiteSmokeResult) -> None:
     rel = page.name
     try:
@@ -360,7 +469,7 @@ def check_page(site_dir: Path, page: Path, result: SiteSmokeResult) -> None:
 
     text = visible_text(html)
     for label in TAB_LABELS:
-        if label not in html:
+        if label not in text and label not in html:
             result.add("factory_tabs", rel, f"missing tab label {label!r}")
 
     if BOLD_RE.search(text):
@@ -395,14 +504,17 @@ def check_page(site_dir: Path, page: Path, result: SiteSmokeResult) -> None:
         if not resolve_ref(site_dir, page, ref, ids):
             result.add("local_reference", rel, f"broken local reference {ref!r}")
 
-    if 'role="tablist"' not in html:
-        result.add("aria_tabs", rel, 'nav missing role="tablist"')
-    if 'role="tabpanel"' not in html:
-        result.add("aria_tabs", rel, "main missing role=\"tabpanel\"")
-    if 'role="tab"' not in html:
-        result.add("aria_tabs", rel, 'tab links missing role="tab"')
-    if "@media print" not in html:
+    if 'class="skip-link"' not in html or 'href="#main"' not in html:
+        result.add("primary_nav", rel, "missing skip link")
+    if 'aria-label="Primary"' not in html:
+        result.add("primary_nav", rel, 'nav missing aria-label="Primary"')
+    if 'aria-current="page"' not in html:
+        result.add("primary_nav", rel, 'current page missing aria-current="page"')
+    linked_css = _linked_css_text(site_dir, html)
+    if "@media print" not in html and "@media print" not in linked_css:
         result.add("print_stylesheet", rel, "missing @media print rules in page CSS")
+    for url in _external_urls(html, linked_css):
+        result.add("external_url", rel, f"external URL {url}")
     if rel == "index.html":
         if 'id="active-factory-config"' not in html:
             result.add("active_factory_config", rel, "missing Active Factory Configuration card")
@@ -437,8 +549,11 @@ def validate_site(site_dir: Path) -> SiteSmokeResult:
         "personal_name_leak",
         "svg_xml",
         "local_reference",
-        "aria_tabs",
+        "primary_nav",
         "print_stylesheet",
+        "size_budget",
+        "external_url",
+        "redirect_page",
         "active_factory_config",
         "factory_loop_interactive",
     ]
@@ -449,7 +564,13 @@ def validate_site(site_dir: Path) -> SiteSmokeResult:
     if not pages:
         result.add("site_dir", str(site_dir), "no factory HTML pages found")
         return result
+    check_sizes(site_dir, result)
+    for name in REDIRECT_PAGES:
+        check_redirect(site_dir, name, result)
     for page in pages:
+        # dbt's own static docs are copied verbatim by the live build.
+        if page.name == "dbt-docs.html":
+            continue
         check_page(site_dir, page, result)
     return result
 

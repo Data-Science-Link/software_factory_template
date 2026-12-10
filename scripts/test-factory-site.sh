@@ -23,23 +23,22 @@ trap 'rm -rf "$tmpdir"' EXIT
 # Build a temporary repo-root with the site assets and given FACTORY.md/models.yaml.
 make_root() {
   local root="$1" fact="$2" models="$3"
-  mkdir -p "$root/.factory" "$root/factory/site"
+  mkdir -p "$root/.factory"
   cp "$fact" "$root/.factory/FACTORY.md"
   cp "$models" "$root/.factory/models.yaml"
-  cp factory/site/base.html "$root/factory/site/base.html"
-  cp factory/site/style.css "$root/factory/site/style.css"
 }
 
-# ---- test 1: build --sample writes the four HTML files offline ----
+# ---- test 1: build --sample writes the three pages and two redirects offline ----
 build_out="$tmpdir/build.log"
 if (cd "$(git rev-parse --show-toplevel)" \
     && bash scripts/factory-site-build.sh --sample >"$build_out" 2>&1) \
     && [ -f site/index.html ] \
     && [ -f site/financials.html ] \
+    && [ -f site/architecture.html ] \
     && [ -f site/backlog.html ] \
     && [ -f site/dbt.html ]; then
   if grep -q "SKIP  collect runs" "$build_out"; then
-    echo "PASS  site renders the four HTML files offline"
+    echo "PASS  site renders the three pages and two redirects offline"
     passed=$((passed + 1))
   else
     echo "FAIL  build --sample did not skip collect runs"
@@ -47,17 +46,18 @@ if (cd "$(git rev-parse --show-toplevel)" \
     failed=$((failed + 1))
   fi
 else
-  echo "FAIL  build --sample did not write the four HTML files"
+  echo "FAIL  build --sample did not write the HTML files"
   cat "$build_out" 2>/dev/null || true
   failed=$((failed + 1))
 fi
 
-# ---- test 2: build --sample copies style.css into site/ ----
-if [ -f site/style.css ]; then
-  echo "PASS  build --sample copies style.css into site/"
+# ---- test 2: build --sample copies the design-system assets into site/assets/ ----
+if [ -f site/assets/tokens.css ] && [ -f site/assets/base.css ] \
+   && [ -f site/assets/components.css ] && [ -f site/assets/site.js ]; then
+  echo "PASS  build --sample copies design-system assets into site/assets/"
   passed=$((passed + 1))
 else
-  echo "FAIL  build --sample did not copy style.css into site/"
+  echo "FAIL  build --sample did not copy design-system assets into site/assets/"
   failed=$((failed + 1))
 fi
 
@@ -197,7 +197,7 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 8: financials/backlog/dbt tabs show placeholder when data missing ----
+# ---- test 8: financials and dbt content show a placeholder when data is missing ----
 root7="$tmpdir/root7"
 make_root "$root7" tests/site/fixtures/FACTORY.md tests/site/fixtures/models.yaml
 out7="$tmpdir/out7"
@@ -205,14 +205,13 @@ emptydata="$tmpdir/emptydata"
 mkdir -p "$emptydata/marts"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root7" --data "$emptydata" --out "$out7" --now "2026-11-11 12:00:00" >/dev/null; then
   ok=1
-  for page in financials backlog dbt; do
-    grep -q "This tab is not available yet" "$out7/$page.html" || ok=0
-  done
+  grep -q "This tab is not available yet" "$out7/financials.html" || ok=0
+  grep -q "This tab is not available yet" "$out7/architecture.html" || ok=0
   if [ "$ok" = 1 ]; then
-    echo "PASS  financials/backlog/dbt tabs show placeholder when data missing"
+    echo "PASS  financials and dbt content show a placeholder when data is missing"
     passed=$((passed + 1))
   else
-    echo "FAIL  placeholder not shown for a missing-data tab"
+    echo "FAIL  placeholder not shown for missing financials or dbt data"
     failed=$((failed + 1))
   fi
 else
@@ -230,7 +229,7 @@ for t in grep sed; do
     exit 1
   fi
 done
-if grep -n '<script src=' site/*.html; then
+if grep -nE '<script[^>]*src=["'\'']https?:' site/*.html; then
   ok8=0
 fi
 if grep -n '<link[^>]*stylesheet[^>]*https\?://' site/*.html; then
@@ -461,7 +460,7 @@ Path(sys.argv[1]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="ut
 PY
 mkdir -p "$tmpdir/emptydata/marts"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root_dbt" --out "$out_dbt" --data "$tmpdir/emptydata" --now "2026-11-11 12:00:00" >/dev/null; then
-  dbt_html="$out_dbt/dbt.html"
+  dbt_html="$out_dbt/architecture.html"
   ok15=1
   grep -q "mart_model_efficiency" "$dbt_html" || ok15=0
   grep -q "mart_monthly_cfo" "$dbt_html" || ok15=0
@@ -480,12 +479,12 @@ fi
 
 # ---- test 16: UX controls render on the offline sample site ----
 ok14=1
-for page in index.html financials.html backlog.html dbt.html; do
+for page in index.html financials.html architecture.html; do
   grep -qF 'id="theme-toggle"' "site/$page" || ok14=0
 done
-grep -qF 'id="backlog-filter-bar"' site/backlog.html || ok14=0
-grep -qF 'data-filter="high-priority"' site/backlog.html || ok14=0
-grep -qF 'id="backlog-filter-count"' site/backlog.html || ok14=0
+grep -qF 'id="backlog-filter-bar"' site/financials.html || ok14=0
+grep -qF 'data-filter="high-priority"' site/financials.html || ok14=0
+grep -qF 'id="backlog-filter-count"' site/financials.html || ok14=0
 grep -qF 'id="financials-export-csv"' site/financials.html || ok14=0
 grep -qF 'id="financials-runs-table"' site/financials.html || ok14=0
 grep -qF 'class="copy-btn"' site/index.html || ok14=0
@@ -523,31 +522,186 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 19: site tab bar uses ARIA tab roles on all primary pages ----
+# ---- test 19: primary nav is links with aria-current, plus a skip link ----
 ok19=1
-for page in index.html financials.html backlog.html dbt.html; do
-  grep -q 'role="tablist"' "site/$page" || ok19=0
-  grep -q 'role="tabpanel"' "site/$page" || ok19=0
-  grep -q 'role="tab"' "site/$page" || ok19=0
+for page in index.html financials.html architecture.html; do
+  grep -q 'aria-current="page"' "site/$page" || ok19=0
+  grep -q 'href="#main"' "site/$page" || ok19=0
+  grep -q 'aria-label="Primary"' "site/$page" || ok19=0
 done
 if [ "$ok19" = 1 ]; then
-  echo "PASS  tab bar and main panels expose ARIA tab roles"
+  echo "PASS  primary nav uses links, aria-current, and a skip link"
   passed=$((passed + 1))
 else
-  echo "FAIL  ARIA tab roles missing from one or more site pages"
+  echo "FAIL  primary nav or skip link missing from one or more site pages"
   failed=$((failed + 1))
 fi
 
-# ---- test 20: print stylesheet block is embedded for PDF export ----
+# ---- test 20: print rules live in the shared stylesheet the pages link ----
 ok20=1
-for page in index.html financials.html; do
-  grep -q '@media print' "site/$page" || ok20=0
+grep -q '@media print' site/assets/base.css || ok20=0
+for page in index.html financials.html architecture.html; do
+  grep -q 'assets/base.css' "site/$page" || ok20=0
 done
 if [ "$ok20" = 1 ]; then
-  echo "PASS  Financials and Architecture pages include @media print rules"
+  echo "PASS  pages link a stylesheet that includes @media print rules"
   passed=$((passed + 1))
 else
-  echo "FAIL  @media print block missing from architecture or financials HTML"
+  echo "FAIL  @media print block missing from the shared stylesheet"
+  failed=$((failed + 1))
+fi
+
+# ---- test 21: repo identity follows --repo, then env, and does not leak the other name ----
+if "$PYTHON" - <<'PY'
+import os, subprocess, tempfile
+from pathlib import Path
+import sys
+sys.path.insert(0, "scripts/factory-site-lib")
+from factory_site.identity import resolve_repo_identity
+
+def check(identity, owner, name, source):
+    assert identity["owner"] == owner, identity
+    assert identity["name"] == name, identity
+    assert identity["source"] == source, identity
+
+env = {"GITHUB_REPOSITORY": "acme/widgets", "FACTORY_SITE_REPO": "other/name"}
+check(resolve_repo_identity(".", cli_repo="cli/wins", env=env), "cli", "wins", "cli")
+check(resolve_repo_identity(".", env=env), "other", "name", "FACTORY_SITE_REPO")
+check(resolve_repo_identity(".", env={"GITHUB_REPOSITORY": "acme/widgets"}), "acme", "widgets", "GITHUB_REPOSITORY")
+check(resolve_repo_identity(".", env={"GITHUB_REPOSITORY": "git@github.com:octo/ssh.git"}), "octo", "ssh", "GITHUB_REPOSITORY")
+
+tmpdir = tempfile.mkdtemp()
+subprocess.check_call(["git", "init", "-q", tmpdir])
+subprocess.check_call(["git", "-C", tmpdir, "remote", "add", "origin", "https://github.com/octo/hello.git"])
+check(resolve_repo_identity(tmpdir, env={}), "octo", "hello", "git")
+subprocess.check_call(["git", "-C", tmpdir, "remote", "set-url", "origin", "git@github.com:octo/ssh.git"])
+check(resolve_repo_identity(tmpdir, env={}), "octo", "ssh", "git")
+
+plain = tempfile.mkdtemp(prefix="widget-repo-")
+# A directory outside any checkout falls through to its name.
+assert resolve_repo_identity(plain, env={})["source"] == "directory"
+assert resolve_repo_identity(plain, env={})["name"] == Path(plain).name
+assert resolve_repo_identity("/", env={})["source"] in ("directory", "git", "fallback")
+PY
+then
+  echo "PASS  repo identity resolves cli, env, git remote, then directory name"
+  passed=$((passed + 1))
+else
+  echo "FAIL  repo identity resolution"
+  failed=$((failed + 1))
+fi
+
+# ---- test 22: three GITHUB_REPOSITORY values change the brand and not the other names ----
+id_out="$tmpdir/identity-out"
+make_root "$tmpdir/idroot" tests/site/fixtures/FACTORY.md tests/site/fixtures/models.yaml
+ok22=1
+GITHUB_REPOSITORY=acme/widgets "$PYTHON" scripts/factory-site.py \
+  --repo-root "$tmpdir/idroot" --out "$id_out/widgets" --now "2026-11-11 12:00:00" >/dev/null
+GITHUB_REPOSITORY=Data-Science-Link/software_factory_template "$PYTHON" scripts/factory-site.py \
+  --repo-root "$tmpdir/idroot" --out "$id_out/template" --now "2026-11-11 12:00:00" >/dev/null
+env -u GITHUB_REPOSITORY -u FACTORY_SITE_REPO "$PYTHON" scripts/factory-site.py \
+  --repo-root "$tmpdir/idroot" --out "$id_out/empty" --now "2026-11-11 12:00:00" >/dev/null
+if ! "$PYTHON" - "$id_out" <<'PY'
+import re, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+
+def brand(html):
+    match = re.search(r'class="brand"(.*?)</div>', html, re.S)
+    return match.group(1) if match else ""
+
+def title(html):
+    match = re.search(r"<title>(.*?)</title>", html)
+    return match.group(1) if match else ""
+
+widgets = (out / "widgets" / "index.html").read_text(encoding="utf-8")
+template = (out / "template" / "index.html").read_text(encoding="utf-8")
+empty = (out / "empty" / "index.html").read_text(encoding="utf-8")
+if "widgets" not in brand(widgets) or "acme/" not in brand(widgets):
+    raise SystemExit("widgets brand missing")
+if "software_factory_template" in brand(widgets) or "Data-Science-Link" in brand(widgets):
+    raise SystemExit("widgets brand leaked another repo")
+if "About · widgets · factory dashboard" not in title(widgets):
+    raise SystemExit("widgets title: %s" % title(widgets))
+if "software_factory_template" not in brand(template) or "Data-Science-Link/" not in brand(template):
+    raise SystemExit("template brand missing")
+if "widgets" in brand(template):
+    raise SystemExit("template brand leaked widgets")
+if "widgets" in brand(empty) or "acme/" in brand(empty):
+    raise SystemExit("empty GITHUB_REPOSITORY still shows acme/widgets")
+PY
+then
+  ok22=0
+fi
+if [ "$ok22" = 1 ]; then
+  echo "PASS  three GITHUB_REPOSITORY values set the brand and title"
+  passed=$((passed + 1))
+else
+  echo "FAIL  repo name was not applied to the brand and title"
+  failed=$((failed + 1))
+fi
+
+# ---- test 23: old URLs redirect and the target anchors exist ----
+ok23=1
+grep -q 'url=financials.html#forecast' site/backlog.html || ok23=0
+grep -q 'url=architecture.html#dbt' site/dbt.html || ok23=0
+grep -q 'noindex' site/backlog.html || ok23=0
+grep -q 'id="forecast"' site/financials.html || ok23=0
+grep -q 'id="dbt"' site/architecture.html || ok23=0
+if grep -R -E 'href="(\.factory/|ADOPTING\.md|docs/SETUP\.md)"' site/*.html >/dev/null; then
+  ok23=0
+fi
+if [ "$ok23" = 1 ]; then
+  echo "PASS  backlog and dbt redirect, and method links are absolute"
+  passed=$((passed + 1))
+else
+  echo "FAIL  redirects or method-doc links are wrong"
+  failed=$((failed + 1))
+fi
+
+# ---- test 24: two pinned builds are byte-identical, including redirects ----
+if "$PYTHON" scripts/factory-site.py --repo-root "$root2" --out "$tmpdir/det-a" --now "2026-11-11 12:00:00" >/dev/null \
+   && "$PYTHON" scripts/factory-site.py --repo-root "$root2" --out "$tmpdir/det-b" --now "2026-11-11 12:00:00" >/dev/null \
+   && diff -r "$tmpdir/det-a" "$tmpdir/det-b" >/dev/null; then
+  echo "PASS  two pinned builds are byte-identical"
+  passed=$((passed + 1))
+else
+  echo "FAIL  two pinned builds differ"
+  failed=$((failed + 1))
+fi
+
+# ---- test 25: no package module exceeds 600 lines, and shared components escape text ----
+if "$PYTHON" - <<'PY'
+from pathlib import Path
+import sys
+sys.path.insert(0, "scripts/factory-site-lib")
+from factory_site import components
+root = Path("scripts/factory-site-lib/factory_site")
+for path in root.rglob("*.py"):
+    count = len(path.read_text(encoding="utf-8").splitlines())
+    if count > 600:
+        raise SystemExit("%s has %d lines" % (path, count))
+card = components.card("<script>", "ok")
+if "<script>" in card or "&lt;script&gt;" not in card:
+    raise SystemExit("card did not escape the title")
+for name in ("stat", "pill", "section", "data_table", "empty_state", "sample_badge",
+             "callout", "svg_figure", "copy_snippet", "progress_bar"):
+    if not hasattr(components, name):
+        raise SystemExit("missing component %s" % name)
+badge = components.sample_badge()
+if "Sample data" not in badge:
+    raise SystemExit("sample badge text")
+tokens = Path("scripts/factory-site-lib/factory_site/assets/tokens.css").read_text(encoding="utf-8")
+for token in ("--bg", "--surface", "--text", "--muted", "--accent", "--ok", "--warn", "--bad", "--c1", "--c6",
+              "--fs-hero", "--s1", "--s8", "--r-card", "--font-sans"):
+    if token not in tokens:
+        raise SystemExit("missing token %s" % token)
+PY
+then
+  echo "PASS  modules stay within 600 lines and shared components exist"
+  passed=$((passed + 1))
+else
+  echo "FAIL  module line cap or shared components"
   failed=$((failed + 1))
 fi
 

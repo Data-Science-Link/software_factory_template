@@ -7,6 +7,8 @@ on:
     paths:
       - "factory/**"
       - "scripts/factory-site*"
+      # GitHub path filters: * does not match /, so the package needs its own line.
+      - "scripts/factory-site-lib/**"
       - "scripts/factory-collect-runs.py"
       - ".factory/FACTORY.md"
       - ".factory/models.yaml"

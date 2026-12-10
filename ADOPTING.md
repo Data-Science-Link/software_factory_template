@@ -74,7 +74,7 @@ Use the Factory Manager bot id for trivial and normal risk; use the **owner logi
 
 The product gate has to be written on the PR body (Factory loop step 7 checked, and Human reviewed filled in) before merge. Chat approval alone is not the audit trail. Workers never merge.
 
-**Read the factory site.** After the owner pastes the `factory-site` workflow, a **private** install gets a downloadable Actions artifact; a **public** install can publish to GitHub Pages ([docs/SETUP.md](docs/SETUP.md) §7). Architecture, Financials (including Coding vs Review spend), Backlog, and dbt tabs come from `factory/runs/` and `factory/dbt/`.
+**Read the factory site.** After the owner pastes the `factory-site` workflow, a **private** install gets a downloadable Actions artifact; a **public** install can publish to GitHub Pages ([docs/SETUP.md](docs/SETUP.md) §7). The site takes this repo's name and has three pages: About, Financials (spend, and a forecast of planned work), and Data & Architecture. Older `backlog.html` and `dbt.html` addresses redirect. Numbers come from `factory/runs/` and `factory/dbt/`.
 
 ## For agents
 

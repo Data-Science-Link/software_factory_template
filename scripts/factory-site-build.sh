@@ -251,7 +251,11 @@ if [ "$NO_NETWORK" = 1 ]; then
 fi
 
 # 5. render (always)
-RENDER_ARGS=(--out site --data site-data --repo-root .)
+DATA_MODE=live
+if [ "$NO_NETWORK" = 1 ]; then
+  DATA_MODE=sample
+fi
+RENDER_ARGS=(--out site --data site-data --repo-root . --data-mode "$DATA_MODE")
 if [ -n "$PINNED_NOW" ]; then
   RENDER_ARGS+=(--now "$PINNED_NOW")
 fi
@@ -259,9 +263,10 @@ run_cmd "render" "$PYTHON" scripts/factory-site.py "${RENDER_ARGS[@]}"
 
 echo "RUN   copy static assets"
 if [ "$DRY_RUN" != 1 ]; then
-  cp factory/site/style.css site/style.css
+  mkdir -p site/assets
+  cp scripts/factory-site-lib/factory_site/assets/* site/assets/
 else
-  echo "        cp factory/site/style.css site/style.css"
+  echo "        cp scripts/factory-site-lib/factory_site/assets/* site/assets/"
 fi
 
 echo "Built site/ offline"
