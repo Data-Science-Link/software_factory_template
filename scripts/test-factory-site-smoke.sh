@@ -99,7 +99,7 @@ require_check "$FIXTURES/oversize-js" "size_budget" || true
 require_check "$FIXTURES/bad-redirect" "redirect_page" || true
 require_check "$FIXTURES/missing-skip" "primary_nav" || true
 
-# ---- 8. sample site includes architecture UX checks from smoke validator ----
+# ---- 8. sample site includes About landmark checks from smoke validator ----
 sample_site="$("$PYTHON" "$SMOKE" --build --json 2>/dev/null)" || {
   fail "smoke --build --json for architecture checks"
   printf '%s\n' "$sample_site"
@@ -107,7 +107,7 @@ sample_site="$("$PYTHON" "$SMOKE" --build --json 2>/dev/null)" || {
 if "$PYTHON" - "$sample_site" <<'PY'
 import json, sys
 data = json.loads(sys.argv[1])
-need = {"primary_nav", "print_stylesheet", "size_budget", "external_url", "redirect_page", "active_factory_config", "factory_loop_interactive"}
+need = {"primary_nav", "print_stylesheet", "size_budget", "external_url", "redirect_page", "about_landmarks"}
 missing = need - set(data.get("checks_run") or [])
 if missing:
     raise SystemExit("checks_run missing: %s" % sorted(missing))
@@ -115,9 +115,9 @@ if data.get("error_count", 1) != 0:
     raise SystemExit("expected zero errors")
 PY
 then
-  pass "smoke validator covers ARIA, print CSS, and architecture loop checks"
+  pass "smoke validator covers ARIA, print CSS, and About landmarks"
 else
-  fail "smoke validator missing architecture UX checks"
+  fail "smoke validator missing About landmark checks"
 fi
 
 # ---- 9. loop stage JSON payload is well-formed on sample index ----
@@ -129,17 +129,16 @@ m = re.search(r'id="loop-stages-data"[^>]*>(.*?)</script>', html, re.S)
 if not m:
     raise SystemExit("loop-stages-data script missing")
 stages = json.loads(m.group(1).strip())
-if len(stages) != 9:
-    raise SystemExit("expected 9 stages, got %d" % len(stages))
-ids = {s.get("id") for s in stages}
-if ids != {
+order = [s.get("id") for s in stages]
+expect = [
     "idea", "triage", "spec", "human-review", "build",
-    "verify", "merge", "monitor", "feedback",
-}:
-    raise SystemExit("unexpected stage ids: %r" % sorted(ids))
+    "review", "verify", "ship", "monitor", "feedback",
+]
+if order != expect:
+    raise SystemExit("stage order: %r" % order)
 PY
 then
-  pass "loop stages JSON lists nine canonical stage ids"
+  pass "loop stages JSON lists the ten stages in order"
 else
   fail "loop stages JSON missing or malformed on index.html"
 fi

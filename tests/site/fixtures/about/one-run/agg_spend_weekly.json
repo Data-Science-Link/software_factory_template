@@ -1,0 +1,6 @@
+{
+  "model": "agg_spend_weekly",
+  "rows": [
+    {"budget_usd": 3, "spend_usd": 0.42}
+  ]
+}

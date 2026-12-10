@@ -1,5 +1,5 @@
-/* Legacy page behavior only: backlog filters, CSV export, dbt lineage, loop inspector.
-   Theme, copy buttons, and tab-key nav live in site.js (the new shell owns them). */
+/* Legacy page behavior only: backlog filters, CSV export, and dbt lineage.
+   Theme, copy buttons, and tab-key nav live in site.js. The About loop is about.js. */
 (function () {
   var backlogBar = document.getElementById("backlog-filter-bar");
   if (backlogBar) {
@@ -240,62 +240,5 @@
   }
   if (dbtClear) {
     dbtClear.addEventListener("click", dbtClearLineage);
-  }
-
-  var loopRoot = document.getElementById("factory-loop-interactive");
-  if (loopRoot) {
-    var dataEl = document.getElementById("loop-stages-data");
-    var detail = document.getElementById("loop-stage-detail");
-    var stageMap = {};
-    if (dataEl && dataEl.textContent) {
-      try {
-        (JSON.parse(dataEl.textContent) || []).forEach(function (s) {
-          if (s && s.id) stageMap[s.id] = s;
-        });
-      } catch (e) {}
-    }
-    var loopButtons = Array.prototype.slice.call(
-      loopRoot.querySelectorAll(".loop-stage-btn")
-    );
-    function loopDetailHtml(stage) {
-      return (
-        "<h3>" + stage.label + "</h3>" +
-        "<p>" + stage.description + "</p>" +
-        "<dl><dt>Inputs</dt><dd>" + stage.inputs + "</dd>" +
-        "<dt>Outputs</dt><dd>" + stage.outputs + "</dd>" +
-        "<dt>Guardrails</dt><dd>" + stage.guardrails + "</dd></dl>"
-      );
-    }
-    function selectLoopStage(btn) {
-      loopButtons.forEach(function (b) {
-        var on = b === btn;
-        b.classList.toggle("is-active", on);
-        b.setAttribute("aria-selected", on ? "true" : "false");
-        b.tabIndex = on ? 0 : -1;
-      });
-      var sid = btn.getAttribute("data-stage");
-      var stage = sid ? stageMap[sid] : null;
-      if (stage && detail) {
-        detail.innerHTML = loopDetailHtml(stage);
-      }
-    }
-    loopButtons.forEach(function (btn, index) {
-      btn.addEventListener("click", function () { selectLoopStage(btn); });
-      btn.addEventListener("keydown", function (ev) {
-        if (ev.key === "Enter" || ev.key === " ") {
-          ev.preventDefault();
-          selectLoopStage(btn);
-          return;
-        }
-        if (ev.key !== "ArrowLeft" && ev.key !== "ArrowRight") return;
-        ev.preventDefault();
-        var next = ev.key === "ArrowRight" ? index + 1 : index - 1;
-        if (next < 0) next = loopButtons.length - 1;
-        if (next >= loopButtons.length) next = 0;
-        loopButtons[next].focus();
-        selectLoopStage(loopButtons[next]);
-      });
-    });
-    if (loopButtons.length) selectLoopStage(loopButtons[0]);
   }
 })();
