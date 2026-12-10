@@ -2,6 +2,8 @@ version: 2
 
 models:
   - name: fct_agent_runs
+    meta:
+      grain: one row per run
     description: "One row per agent run, joined to its prices, with cost variance vs the forecast, cache hit rate and first-time gate pass."
     data_tests:
       - unique:
@@ -73,6 +75,8 @@ models:
         description: "GitHub Actions minutes billed for the run."
 
   - name: agg_spend_daily
+    meta:
+      grain: one row per UTC day
     description: "Spend, runs, tokens and Actions minutes by calendar day (UTC)."
     data_tests:
       - unique:
@@ -96,6 +100,8 @@ models:
         description: "Total Actions minutes that day."
 
   - name: agg_spend_by_issue
+    meta:
+      grain: one row per issue
     description: "Spend, cap headroom, forecast variance and last-run outcome per issue."
     data_tests:
       - unique:
@@ -121,6 +127,8 @@ models:
         description: "Start time of the issue's most recent run in UTC."
 
   - name: agg_spend_by_model
+    meta:
+      grain: one row per model
     description: "Runs, tokens, spend, cache hit rate and gate pass rate per model."
     data_tests:
       - unique:
@@ -146,6 +154,8 @@ models:
         description: "Fraction of runs that passed the gate."
 
   - name: fct_forecast_vs_actual
+    meta:
+      grain: one row per issue or complexity tier
     description: "Predicted vs actual cost and median tokens, per issue and per complexity tier, for measured runs only."
     data_tests:
       - not_null:
@@ -175,6 +185,8 @@ models:
         description: "Forecast error as a percentage of predicted cost; null when predicted is zero."
 
   - name: rpt_run_rate
+    meta:
+      grain: one row for the report date
     description: "One-row month-to-date run-rate report: spend, projected month-end, budget and Actions minutes usage."
     data_tests:
       - not_null:
@@ -214,6 +226,8 @@ models:
         description: "Month-to-date Actions minutes as a percentage of the quota."
 
   - name: agg_spend_weekly
+    meta:
+      grain: one row per ISO week
     description: "Spend, runs, issues, budget, percent used and over-budget flag by ISO week (UTC) over the reporting window."
     data_tests:
       - unique:
@@ -243,6 +257,8 @@ models:
         description: "True when weekly spend exceeds the weekly budget."
 
   - name: agg_spend_monthly
+    meta:
+      grain: one row per calendar month
     description: "Spend, runs, issues, budget, percent used and over-budget flag by calendar month (UTC) over the reporting window."
     data_tests:
       - unique:
@@ -266,6 +282,8 @@ models:
         description: "True when monthly spend exceeds the monthly budget."
 
   - name: rpt_issue_target_compliance
+    meta:
+      grain: one row per issue, plus a summary row
     description: "Per issue: total spend, under-target and under-cap flags and number of runs, plus one summary row for all issues."
     data_tests:
       - not_null:
@@ -289,6 +307,8 @@ models:
         description: "True when spend is at or below the cap."
 
   - name: agg_spend_by_pr
+    meta:
+      grain: one row per pull request and issue
     description: "One row per pull request and issue for runs that recorded a PR."
     columns:
       - name: pr
@@ -309,6 +329,8 @@ models:
         description: "Outcome of the latest run."
 
   - name: fct_planned_work_forecast
+    meta:
+      grain: one row per open non-epic issue
     description: "One row per open non-epic issue with a cost estimate, basis, and range."
     data_tests:
       - unique:
@@ -344,6 +366,8 @@ models:
         description: "range, or not enough history when fewer than 5 issues have spend."
 
   - name: rpt_forecast_summary
+    meta:
+      grain: one row for the forecast
     description: "One row: selected-work forecast against remaining month and week budget."
     columns:
       - name: planned_count

@@ -1,0 +1,10 @@
+{
+  "metadata": {
+    "generated_at": "2026-11-11T12:00:00Z"
+  },
+  "results": [
+    {"status": "pass", "unique_id": "test.factory.assert_cost_recomputes"},
+    {"status": "pass", "unique_id": "test.factory.unique_stg_agent_runs_run_id"},
+    {"status": "warn", "unique_id": "test.factory.assert_forecast_error_within_100pct"}
+  ]
+}

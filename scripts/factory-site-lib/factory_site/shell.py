@@ -1,9 +1,8 @@
 """Page shell: skip link, brand header, primary nav, sample banner, footer."""
 from __future__ import annotations
 
-from string import Template
-
 from pathlib import Path
+from string import Template
 
 from .components import esc
 
@@ -87,6 +86,7 @@ def _page_assets(stem, legacy):
 
     A page also loads assets/<stem>.css and assets/<stem>.js when those files
     exist, so one page can ship its own sheet without editing the others.
+    Page sheets come after the legacy sheet so they can override it.
     """
     assets = Path(__file__).resolve().parent / "assets"
     css = []
@@ -95,9 +95,9 @@ def _page_assets(stem, legacy):
         css.append('<link rel="stylesheet" href="assets/legacy.css">')
         js.append('<script src="assets/legacy.js" defer></script>')
     if (assets / "{}.css".format(stem)).is_file():
-        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(stem))
+        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(esc(stem)))
     if (assets / "{}.js".format(stem)).is_file():
-        js.append('<script src="assets/{}.js" defer></script>'.format(stem))
+        js.append('<script src="assets/{}.js" defer></script>'.format(esc(stem)))
     return "\n".join(css), "\n".join(js)
 
 

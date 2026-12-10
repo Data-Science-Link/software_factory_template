@@ -132,9 +132,11 @@ def load_schema_catalog(root: Path) -> dict[str, dict]:
                     "description": (col.get("description") or "").strip()
                     or "no description",
                 }
+            meta = entry.get("meta") if isinstance(entry.get("meta"), dict) else {}
             catalog[name] = {
                 "description": (entry.get("description") or "").strip(),
                 "columns": columns,
+                "meta": meta,
                 "data_tests": entry.get("data_tests") or [],
                 "column_tests": [
                     (col.get("name"), col.get("data_tests") or [])
@@ -306,7 +308,11 @@ def build_offline_manifest(repo_root: Path | str = ".") -> dict:
             "original_file_path": rel if rel.startswith("models/") else f"models/{rel}",
             "path": path.name,
             "fqn": fqn,
-            "config": {"materialized": _materialization_for(rel, "model")},
+            "config": {
+                "materialized": _materialization_for(rel, "model"),
+                "meta": meta.get("meta") or {},
+            },
+            "meta": meta.get("meta") or {},
             "depends_on": {"nodes": parents},
             "columns": columns,
         }
@@ -352,6 +358,8 @@ def merge_manifests(base: dict | None, offline: dict) -> dict:
             patched["columns"] = off_node.get("columns") or {}
             if (off_node.get("description") or "").strip():
                 patched["description"] = off_node["description"]
+            if off_node.get("meta"):
+                patched["meta"] = off_node["meta"]
             if not (existing.get("depends_on") or {}).get("nodes") and off_node.get(
                 "depends_on"
             ):

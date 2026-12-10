@@ -11,5 +11,5 @@ from .financials import render_financials
 PAGES = (
     ("index.html", "About", "about", render_about, False),
     ("financials.html", "Financials", "financials", render_financials, False),
-    ("architecture.html", "Data & Architecture", "architecture", render_architecture, True),
+    ("architecture.html", "Data & Architecture", "architecture", render_architecture, False),
 )

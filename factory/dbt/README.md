@@ -71,6 +71,7 @@ Pin `as_of_date` for reproducible CFO windows and run-rate output.
 | mart | `rpt_forecast_summary` | Selected-work forecast against remaining month and week budget |
 
 Schema metadata: `models/staging/schema.yml`, `models/marts/schema.yml`, `models/marts/schema_cfo.yml`.
+Each model has `meta.grain` (one row per what). The Data & Architecture page reads that grain, and reads `target/run_results.json` when a live build has it.
 
 ## Singular tests (`tests/`)
 

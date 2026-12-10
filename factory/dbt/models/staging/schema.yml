@@ -2,6 +2,8 @@ version: 2
 
 models:
   - name: stg_agent_runs
+    meta:
+      grain: one row per run_id
     description: "Deduplicated agent runs from the agent_runs seed, with normalized model and UTC timestamps."
     data_tests:
       - unique:

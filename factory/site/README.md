@@ -9,8 +9,9 @@ uses the host repository's name. There are three pages:
 - **Financials** (`financials.html`) — executive summary, budget vs actual,
   spend by work type and model, cost per issue and PR, prediction accuracy,
   and the forecast of planned work at `#forecast`.
-- **Data & Architecture** (`architecture.html`) — today's dbt models and lineage
-  at `#dbt`, until #327 replaces it.
+- **Data & Architecture** (`architecture.html`) — system diagram, the path from a
+  run record to a mart, manifest lineage, the run-record contract, and the
+  decision cards. `dbt.html` redirects to `#dbt`.
 
 `backlog.html` and `dbt.html` are tiny redirects to those anchors. They are not
 tabs. `dbt-docs.html` is dbt's own static docs and is copied only by a live
@@ -19,8 +20,8 @@ build.
 JavaScript is progressive enhancement. The pages stay readable with it off.
 `assets/site.js` only cycles the theme, copies a snippet, and toggles "show
 more". `assets/about.js` selects a loop stage on About. Financials toggles
-and the work-type CSV live in `assets/financials.js`. Lineage highlight stays
-in `assets/legacy.js` while Data & Architecture still uses the old renderer.
+and the work-type CSV live in `assets/financials.js`. Data & Architecture
+loads `assets/architecture.js` for the diagram panel and lineage highlight.
 
 ## Module map
 
@@ -37,7 +38,7 @@ in `assets/legacy.js` while Data & Architecture still uses the old renderer.
 | `charts.py` | SVG charts (moved unchanged from `factory/site/charts.py`) |
 | `pages/` | One module per page. `PAGES` is the registry |
 | `legacy/` | Today's renderers, mapped in `scripts/factory-site-lib/LEGACY.md` |
-| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, page files such as `about.css` / `about.js` and `financials.css` / `financials.js`, plus `legacy.css` / `legacy.js` |
+| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, page files such as `about.css` / `about.js`, `financials.css` / `financials.js`, and `architecture.css` / `architecture.js`, plus `legacy.css` / `legacy.js` |
 
 ## How to add a page
 
