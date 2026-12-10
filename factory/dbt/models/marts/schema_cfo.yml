@@ -2,6 +2,8 @@ version: 2
 
 models:
   - name: mart_model_efficiency
+    meta:
+      grain: one row per model, harness, and provider
     description: >-
       Per model, harness, and provider: run volume, gate pass rate, cost totals and medians,
       token usage, and average duration for factory model-efficiency review.
@@ -43,6 +45,8 @@ models:
         description: "Mean run duration in seconds."
 
   - name: mart_monthly_cfo
+    meta:
+      grain: one row per calendar month
     description: >-
       Monthly CFO rollup over the three-month reporting window: spend, issue count,
       budget utilization, and gate pass rate for factory review and budget tracking.
@@ -78,6 +82,8 @@ models:
         description: "total_cost_usd divided by distinct_issues; null when distinct_issues is 0."
 
   - name: mart_spend_by_work_type
+    meta:
+      grain: one row per work type
     description: >-
       Spend rollup by normalized work type (coding, review, spec, fix, and similar):
       run volume, gate pass rate, token totals, and each type's share of total actual spend.

@@ -67,6 +67,7 @@ Pin `as_of_date` for reproducible CFO windows and run-rate output.
 | mart | `mart_spend_by_work_type` | Spend share by normalized work type |
 
 Schema metadata: `models/staging/schema.yml`, `models/marts/schema.yml`, `models/marts/schema_cfo.yml`.
+Each model has `meta.grain` (one row per what). The Data & Architecture page reads that grain, and reads `target/run_results.json` when a live build has it.
 
 ## Singular tests (`tests/`)
 
