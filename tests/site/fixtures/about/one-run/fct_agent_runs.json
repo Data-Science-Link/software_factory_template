@@ -1,0 +1,10 @@
+{
+  "model": "fct_agent_runs",
+  "rows": [
+    {
+      "run_id": "about-one",
+      "issue": 7,
+      "actual_cost_usd": 0.42
+    }
+  ]
+}

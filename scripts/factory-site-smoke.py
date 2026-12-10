@@ -516,26 +516,35 @@ def check_page(site_dir: Path, page: Path, result: SiteSmokeResult) -> None:
     for url in _external_urls(html, linked_css):
         result.add("external_url", rel, f"external URL {url}")
     if rel == "index.html":
-        if 'id="active-factory-config"' not in html:
-            result.add("active_factory_config", rel, "missing Active Factory Configuration card")
-        if 'id="factory-loop-interactive"' not in html:
-            result.add(
-                "factory_loop_interactive",
-                rel,
-                "missing interactive factory loop container",
-            )
-        if 'id="loop-stage-detail"' not in html:
-            result.add(
-                "factory_loop_interactive",
-                rel,
-                "missing loop stage detail panel",
-            )
-        if "loop-stage-btn" not in html:
-            result.add(
-                "factory_loop_interactive",
-                rel,
-                "missing loop stage buttons",
-            )
+        landmarks = (
+            'id="why"',
+            'id="how"',
+            'id="who"',
+            'id="try"',
+            'id="loop-stage-detail"',
+            'id="loop-return"',
+            'aria-live="polite"',
+            "dashboard for financial management",
+        )
+        for mark in landmarks:
+            if mark not in html:
+                result.add("about_landmarks", rel, "missing {}".format(mark))
+        for stage in (
+            "idea",
+            "triage",
+            "spec",
+            "human-review",
+            "build",
+            "review",
+            "verify",
+            "ship",
+            "monitor",
+            "feedback",
+        ):
+            if 'data-stage="{}"'.format(stage) not in html:
+                result.add("about_landmarks", rel, "missing stage {}".format(stage))
+        if 'id="active-factory-config"' in html or "Routing rules" in html:
+            result.add("about_landmarks", rel, "legacy architecture content still present")
 
 
 def validate_site(site_dir: Path) -> SiteSmokeResult:
@@ -554,8 +563,7 @@ def validate_site(site_dir: Path) -> SiteSmokeResult:
         "size_budget",
         "external_url",
         "redirect_page",
-        "active_factory_config",
-        "factory_loop_interactive",
+        "about_landmarks",
     ]
     if not site_dir.is_dir():
         result.add("site_dir", str(site_dir), "not a directory")

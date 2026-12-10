@@ -9,11 +9,13 @@ The shell in `shell.py` wraps this HTML. `assets/legacy.css` and
 `assets/legacy.js` are the old inline styles and script, loaded only while a
 page still sets `legacy=True`. Theme, copy buttons, and primary-nav keyboard
 behavior moved to `assets/site.js`; `legacy.js` keeps backlog filters, CSV
-export, the dbt lineage highlight, and the loop inspector.
+export, and the dbt lineage highlight. The About loop lives in `assets/about.js`.
+Loop-only rules that share a selector with Financials or dbt stay in
+`legacy.css` until those pages drop the legacy stylesheet.
 
 | Module | Replaced by | What it still draws |
 | --- | --- | --- |
-| `architecture.py`, `loop_stages.py` | #325 | About (`index.html`): pitch, loop, roles, models, routing |
+| `architecture.py`, `loop_stages.py` | #325, deleted | About is `pages/about.py`. Those two modules are gone. |
 | `financials.py`, `financials_data.py`, `financials_tables.py` | #326 | Financials cards, charts, marts |
 | `backlog.py` | #326 | Backlog sections, anchored at `#forecast` on Financials |
 | `dbt.py` | #327 | dbt models and lineage, anchored at `#dbt` on Data & Architecture |

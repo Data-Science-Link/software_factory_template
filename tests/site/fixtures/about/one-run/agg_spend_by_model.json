@@ -1,0 +1,6 @@
+{
+  "model": "agg_spend_by_model",
+  "rows": [
+    {"model_id": "fixture-model", "runs": 1, "spend_usd": 0.42}
+  ]
+}
