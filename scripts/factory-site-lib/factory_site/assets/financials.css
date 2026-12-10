@@ -7,9 +7,37 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--s3);
   margin: var(--s3) 0;
+  min-width: 0;
 }
 .kpi-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.kpi .stat { height: 100%; }
+.kpi {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.kpi .stat {
+  height: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+.kpi .meter,
+.kpi .gauge,
+.kpi svg {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.kpi .meter { overflow: hidden; }
+.kpi .gauge { height: 12px; }
+.kpi .stat-value, .kpi .stat-sub, .kpi .source-note {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
 .source-note, .health, .fresh { color: var(--muted); font-size: var(--fs-sm); }
 .fin-switch {
   display: flex;
@@ -59,6 +87,18 @@
 .fin-chart .bar { fill: var(--c1); }
 .fin-chart .bar-over { fill: var(--bad); }
 .fin-chart .budget-line { stroke: var(--muted); }
+.fin-chart .dot { fill: var(--c2); }
+.fin-chart .axis { stroke: var(--border); }
+.fin-chart .tick, .fin-chart .axis-label { fill: var(--muted); font-size: 11px; font-family: var(--font-sans); }
+.fin-chart .legend-text { fill: var(--text); font-size: 12px; font-family: var(--font-sans); }
+.forecast-scroll { max-width: 100%; overflow-x: auto; }
+.forecast-table { width: 100%; border-collapse: collapse; }
+.forecast-table th, .forecast-table td {
+  padding: 0.65rem 0.85rem;
+  vertical-align: top;
+}
+.forecast-table th:first-child, .forecast-table td:first-child { min-width: 10rem; }
+.forecast-table .num { text-align: right; white-space: nowrap; }
 html.fin-js tr.fin-extra { display: none; }
 html.fin-js .is-expanded tr.fin-extra { display: table-row; }
 .table-scroll { max-width: 100%; }
@@ -68,6 +108,39 @@ html.fin-js .is-expanded tr.fin-extra { display: table-row; }
 @media (max-width: 640px) {
   .kpi-grid, .kpi-secondary { grid-template-columns: 1fr; }
   .fin-switch button, .btn { min-height: 2.5rem; }
+  .forecast-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .forecast-table, .forecast-table tbody, .forecast-table tr, .forecast-table th, .forecast-table td {
+    display: block;
+    width: auto;
+    min-width: 0;
+  }
+  .forecast-table tr {
+    border: 1px solid var(--border);
+    border-radius: var(--r-card);
+    margin: 0 0 var(--s3);
+    padding: var(--s2) var(--s3);
+  }
+  .forecast-table th, .forecast-table td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--s3);
+    padding: var(--s2) 0;
+    text-align: right;
+    white-space: normal;
+  }
+  .forecast-table th::before, .forecast-table td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-weight: var(--fw-semibold);
+    text-align: left;
+    flex: 0 0 6.5rem;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .mini-bar, .meter-bar { transition: none; }

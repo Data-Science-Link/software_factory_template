@@ -51,6 +51,7 @@ from .financials_data import (
     month_spend,
     pacing,
     pct,
+    pr_scatter_points,
     prediction_points,
     short_model,
     spend_by_work_type,
@@ -227,12 +228,23 @@ def render_financials(ctx):
     parts.append(_budget_section(weekly, monthly, budget, as_of))
     parts.append(_spend_section(work_rows, by_model, efficiency, cfo_rows))
     parts.append(_issues_section(by_issue, prs, titles, repo_url, budget))
-    parts.append(_accuracy_section(actuals))
+    parts.append(_accuracy_section(actuals, prs))
     parts.append(
         _forecast_section(selected, everyone, rate, budget, repo_url, backlog, cfo_present, cfo_rows)
     )
     parts.append(_freshness(ctx, agent_rows, rate))
     return "\n".join(parts)
+
+
+def _nest(block, extra):
+    """Put a meter or chart inside the stat card so it cannot paint past the border."""
+    if not extra:
+        return '<div class="kpi">{}</div>'.format(block)
+    if block.endswith("</div>"):
+        block = block[:-6] + extra + "</div>"
+    else:
+        block = block + extra
+    return '<div class="kpi">{}</div>'.format(block)
 
 
 def _executive(ctx, rate, budget, budget_present, weekly, as_of, compliance, prs, agent_rows, selected):
@@ -276,24 +288,31 @@ def _executive(ctx, rate, budget, budget_present, weekly, as_of, compliance, prs
     avg = (sum(pr_values) / len(pr_values)) if pr_values else None
     series = normalize_weekly_series(weekly, as_of, n=8)
     spark = sparkline_svg([row["spend_usd"] for row in series])
-    avg_tile = (
-        '<div class="kpi">{}{}<p class="source-note">Merge flag is not collected; '
-        "this is the mean spend of runs that opened a PR.</p></div>"
-    ).format(stat("Avg per PR", money(avg) if avg is not None else "—", "last 8 weeks"), spark)
+    note = (
+        '<p class="source-note">Merge flag is not collected; '
+        "this is the mean spend of runs that opened a PR.</p>"
+    )
     tiles = (
         '<div class="kpi-grid">'
-        '<div class="kpi">{}{}</div>'
-        '<div class="kpi">{}{}</div>'
-        "{}"
-        '<div class="kpi">{}</div>'
+        "{week}{month}{avg}{comply}"
         "</div>"
     ).format(
-        stat("This week", money(week), week_sub, tone if weekly_budget and week > weekly_budget else ""),
-        progress_bar(week, weekly_budget or 1, "bad" if weekly_budget and week > weekly_budget else "ok"),
-        stat("Month to date", money(month), month_sub, tone if monthly_budget and month > monthly_budget else ""),
-        gauge_svg(month_pct if monthly_budget else 0),
-        avg_tile,
-        stat("Issues at or under target", comply, cap_sub, "bad" if counts and counts[2] else "ok"),
+        week=_nest(
+            stat("This week", money(week), week_sub, tone if weekly_budget and week > weekly_budget else ""),
+            progress_bar(week, weekly_budget or 1, "bad" if weekly_budget and week > weekly_budget else "ok"),
+        ),
+        month=_nest(
+            stat("Month to date", money(month), month_sub, tone if monthly_budget and month > monthly_budget else ""),
+            gauge_svg(month_pct if monthly_budget else 0),
+        ),
+        avg=_nest(
+            stat("Avg per PR", money(avg) if avg is not None else "—", "last 8 weeks"),
+            spark + note,
+        ),
+        comply=_nest(
+            stat("Issues at or under target", comply, cap_sub, "bad" if counts and counts[2] else "ok"),
+            "",
+        ),
     )
     secondary = (
         '<div class="kpi-grid kpi-secondary">'
@@ -409,22 +428,35 @@ def _issues_section(by_issue, prs, titles, repo_url, budget):
     )
 
 
-def _accuracy_section(actuals):
+def _accuracy_section(actuals, prs):
     points, missing, complexity = prediction_points(actuals)
     sentence, median_abs = bias_sentence(points)
     flag = ""
     if median_abs is not None and median_abs > 100:
         flag = callout("warn", "Recalibrate priors: median absolute error exceeds 100%.")
-    figure = ""
-    if points:
+    chart_points = pr_scatter_points(prs)
+    series_name = "Pull request"
+    if len(chart_points) < 2:
+        chart_points = points
+        series_name = "Issue"
+    if len(chart_points) >= 2:
         figure = svg_figure(
             "Predicted vs actual",
-            "Each point is one issue. The dashed line is perfect prediction.",
-            scatter_svg(points),
+            "Each point is one {}. The dashed line is perfect prediction.".format(series_name.lower()),
+            scatter_svg(chart_points, series_name=series_name),
             sentence,
         )
+    elif chart_points:
+        figure = empty_state(
+            "Not enough predictions to chart",
+            "Only 1 row has both a prediction and an actual. "
+            "A scatter needs at least two before a perfect-prediction line is meaningful.",
+        )
     else:
-        figure = empty_state("No prediction points", "No issue had both a prediction and an actual.")
+        figure = empty_state(
+            "No prediction points",
+            "No row had both a prediction and an actual.",
+        )
     comp_rows = []
     for row in complexity:
         comp_rows.append(

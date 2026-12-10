@@ -297,6 +297,22 @@ def compliance_counts(rows):
     return under, len(issues), over_cap
 
 
+def pr_scatter_points(rows):
+    """Predicted vs actual for pull requests that have both numbers."""
+    points = []
+    for row in rows:
+        pred = _num(row.get("predicted_usd"))
+        actual = _num(row.get("spend_usd"))
+        if pred is None or actual is None:
+            continue
+        label = "PR #{} predicted {} actual {}".format(
+            row.get("pr"), pred, actual
+        )
+        points.append({"x": pred, "y": actual, "label": label})
+    points.sort(key=lambda point: (point["x"], point["y"], point["label"]))
+    return points
+
+
 def prediction_points(rows):
     """Issue-level points, plus how many rows had no prediction."""
     points = []

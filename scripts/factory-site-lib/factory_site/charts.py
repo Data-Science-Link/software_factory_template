@@ -347,38 +347,87 @@ def hstack_svg(segments):
     return "".join(parts)
 
 
-def scatter_svg(points):
-    """Predicted (x) vs actual (y) with a y=x line."""
-    width, height = 360, 220
-    pad = 28
-    if not points:
+def _axis_money(value):
+    number = abs(float(value))
+    if number >= 1:
+        return "${:,.2f}".format(float(value))
+    return "${:,.4f}".format(float(value))
+
+
+def scatter_svg(points, x_name="Predicted", y_name="Actual", series_name="Pull request"):
+    """Predicted (x) vs actual (y). Needs two points; otherwise the caller explains why."""
+    if len(points) < 2:
         return ""
+    width, height = 560, 300
+    pad_l, pad_r, pad_t, pad_b = 72, 20, 36, 52
     xs = [float(p["x"]) for p in points]
     ys = [float(p["y"]) for p in points]
     peak = max(max(xs), max(ys), 0.01)
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
     parts = [_svg_open(width, height)]
 
     def cx(value):
-        return pad + (value / peak) * (width - pad * 2)
+        return pad_l + (value / peak) * plot_w
 
     def cy(value):
-        return height - pad - (value / peak) * (height - pad * 2)
+        return pad_t + plot_h - (value / peak) * plot_h
 
     parts.append(
-        '<line class="budget-line" x1="{a}" y1="{b}" x2="{c}" y2="{d}" '
-        'stroke="var(--muted)" stroke-dasharray="4 2" stroke-width="1.5"/>'.format(
-            a="{:.1f}".format(cx(0)), b="{:.1f}".format(cy(0)),
-            c="{:.1f}".format(cx(peak)), d="{:.1f}".format(cy(peak)),
+        '<line class="axis" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" stroke="var(--border)"/>'
+        '<line class="axis" x1="{x}" y1="{y1}" x2="{x}" y2="{y2}" stroke="var(--border)"/>'.format(
+            x1="{:.1f}".format(pad_l), x2="{:.1f}".format(pad_l + plot_w),
+            y="{:.1f}".format(pad_t + plot_h),
+            x="{:.1f}".format(pad_l),
+            y1="{:.1f}".format(pad_t), y2="{:.1f}".format(pad_t + plot_h),
+        )
+    )
+    for fraction in (0.0, 0.5, 1.0):
+        value = peak * fraction
+        parts.append(
+            '<text class="tick" x="{x:.1f}" y="{y:.1f}" text-anchor="middle">{label}</text>'
+            '<text class="tick" x="{yx:.1f}" y="{yy:.1f}" text-anchor="end">{label}</text>'.format(
+                x=cx(value), y=pad_t + plot_h + 16, yx=pad_l - 8, yy=cy(value) + 4,
+                label=esc(_axis_money(value)),
+            )
+        )
+    parts.append(
+        '<text class="axis-label" x="{x:.1f}" y="{y:.1f}" text-anchor="middle">{name}</text>'
+        '<text class="axis-label" x="{yx:.1f}" y="{yy:.1f}" text-anchor="start">{yname}</text>'.format(
+            x=pad_l + plot_w / 2, y=height - 8, name=esc(x_name),
+            yx=8, yy=16, yname=esc(y_name),
+        )
+    )
+    parts.append(
+        '<line class="budget-line" x1="{a:.1f}" y1="{b:.1f}" x2="{c:.1f}" y2="{d:.1f}" '
+        'stroke="var(--muted)" stroke-dasharray="4 3" stroke-width="1.5"/>'.format(
+            a=cx(0), b=cy(0), c=cx(peak), d=cy(peak),
         )
     )
     for point in points:
         parts.append(
-            '<circle class="dot" cx="{x:.1f}" cy="{y:.1f}" r="4" fill="var(--c2)">'
+            '<circle class="dot" cx="{x:.1f}" cy="{y:.1f}" r="5" fill="var(--c2)" '
+            'stroke="var(--surface)" stroke-width="1.5">'
             "<title>{title}</title></circle>".format(
                 x=cx(float(point["x"])), y=cy(float(point["y"])),
                 title=esc(point.get("label") or ""),
             )
         )
+    legend_x = pad_l + 8
+    legend_y = pad_t + 8
+    parts.append(
+        '<line class="budget-line" x1="{x:.1f}" y1="{y:.1f}" x2="{x2:.1f}" y2="{y:.1f}" '
+        'stroke="var(--muted)" stroke-dasharray="4 3" stroke-width="1.5"/>'
+        '<text class="legend-text" x="{tx:.1f}" y="{ty:.1f}">Perfect prediction</text>'
+        '<circle class="dot" cx="{dx:.1f}" cy="{dy:.1f}" r="4" fill="var(--c2)"/>'
+        '<text class="legend-text" x="{sx:.1f}" y="{sy:.1f}">{series}</text>'.format(
+            x=legend_x, x2=legend_x + 22, y=legend_y,
+            tx=legend_x + 28, ty=legend_y + 4,
+            dx=legend_x + 148, dy=legend_y,
+            sx=legend_x + 158, sy=legend_y + 4,
+            series=esc(series_name),
+        )
+    )
     parts.append("</svg>")
     return "".join(parts)
 
@@ -409,7 +458,7 @@ def gauge_svg(pct):
     except (TypeError, ValueError):
         value = 0.0
     return (
-        '<svg class="fin-chart" viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true">'
+        '<svg class="fin-chart gauge" viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true">'
         '<rect x="0" y="2" width="100" height="8" rx="4" fill="var(--surface-2)"/>'
         '<rect x="0" y="2" width="{w:.1f}" height="8" rx="4" fill="var(--c3)"/>'
         "</svg>"

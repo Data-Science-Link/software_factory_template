@@ -223,9 +223,10 @@ def _model_table(by_model, efficiency):
 def _forecast_table(rows, repo_url):
     if not rows:
         return ""
+    headers = ("Issue", "Priority", "Risk", "Estimate", "Range", "Basis")
     parts = [
-        "<table><thead><tr><th>Issue</th><th>Priority</th><th>Risk</th>"
-        "<th>Estimate</th><th>Range</th><th>Basis</th></tr></thead><tbody>"
+        '<div class="table-scroll forecast-scroll"><table class="forecast-table">',
+        "<thead><tr>" + "".join("<th>{}</th>".format(esc(name)) for name in headers) + "</tr></thead><tbody>",
     ]
     for row in rows:
         issue = row.get("issue")
@@ -235,18 +236,25 @@ def _forecast_table(rows, repo_url):
             range_txt = "not enough history"
         else:
             range_txt = "{} to {}".format(money(row.get("low_usd")), money(row.get("high_usd")))
-        parts.append(
-            "<tr><th>{}</th><td>{}</td><td>{}</td><td class=\"num\">{}</td>"
-            "<td>{}</td><td>{}</td></tr>".format(
-                _link(href, "#{} {}".format(issue, title)),
-                esc(row.get("priority") or ""),
-                esc(row.get("risk") or ""),
-                esc(money(row.get("estimate_usd"))),
-                esc(range_txt),
-                esc(row.get("predicted_basis") or ""),
+        cells = [
+            ("Issue", _link(href, "#{} {}".format(issue, title)), False),
+            ("Priority", esc(row.get("priority") or ""), False),
+            ("Risk", esc(row.get("risk") or ""), False),
+            ("Estimate", esc(money(row.get("estimate_usd"))), True),
+            ("Range", esc(range_txt), True),
+            ("Basis", esc(row.get("predicted_basis") or ""), False),
+        ]
+        parts.append("<tr>")
+        for index, (label, html, numeric) in enumerate(cells):
+            tag = "th" if index == 0 else "td"
+            cls = ' class="num"' if numeric else ""
+            parts.append(
+                '<{tag}{cls} data-label="{label}">{html}</{tag}>'.format(
+                    tag=tag, cls=cls, label=esc(label), html=html
+                )
             )
-        )
-    parts.append("</tbody></table>")
+        parts.append("</tr>")
+    parts.append("</tbody></table></div>")
     return "".join(parts)
 
 
