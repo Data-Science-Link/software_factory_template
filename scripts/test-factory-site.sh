@@ -61,44 +61,27 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 3: architecture lists every routing rule in order with its model ----
+# ---- test 3: about shows price chips from models.yaml, not the routing table ----
 root2="$tmpdir/root2"
 make_root "$root2" tests/site/fixtures/FACTORY.md tests/site/fixtures/models.yaml
 out2="$tmpdir/out2"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root2" --out "$out2" --now "2026-11-11 12:00:00" >/dev/null; then
   idx="$out2/index.html"
-  ok=1
-  grep -q "deepseek-ai/DeepSeek-V4-Pro-0813" "$idx" || ok=0
-  grep -q "deepseek-ai/DeepSeek-V4-Flash-0731" "$idx" || ok=0
-  # The routing-rules table renders each rule as a <tr><th>N</th>...<td>model</td></tr>
-  # row. Verify the rules appear as <th> cells in first-match order (2, 9, 3),
-  # each row carrying its model.
-  if ! "$PYTHON" - "$idx" <<'PY'
-import re, sys
+  if "$PYTHON" - "$idx" <<'PY'
+import sys
 html = open(sys.argv[1], encoding="utf-8").read()
-table = re.search(r"<h2>Routing rules \(first match wins\)</h2>(.*?)</table>", html, re.S)
-if not table:
-    raise SystemExit("no routing rules table")
-rows = re.findall(r"<tr>\s*<th>(\d+)</th>(.*?)</tr>", table.group(1), re.S)
-expect = [(2, "deepseek-ai/DeepSeek-V4-Pro-0813"),
-          (9, "deepseek-ai/DeepSeek-V4-Flash-0731"),
-          (3, "deepseek-ai/DeepSeek-V4-Flash-0731")]
-nums = [int(n) for n, _ in rows]
-if nums != [e[0] for e in expect]:
-    raise SystemExit("rule order mismatch: %r" % nums)
-for (n, body), (en, em) in zip(rows, expect):
-    if int(n) != en or em not in body:
-        raise SystemExit("rule %d missing model %s" % (n, em))
+if "Routing rules" in html:
+    raise SystemExit("routing table still on About")
+flash = html.find("deepseek-ai/DeepSeek-V4-Flash-0731")
+pro = html.find("deepseek-ai/DeepSeek-V4-Pro-0813")
+if flash < 0 or pro < 0 or flash > pro:
+    raise SystemExit("price chips missing or out of file order")
 PY
   then
-    ok=0
-  fi
-  if [ "$ok" = 1 ]; then
-    echo "PASS  architecture lists every routing rule in order with its model"
+    echo "PASS  about shows model price chips and not the routing-rules table"
     passed=$((passed + 1))
   else
-    echo "FAIL  architecture did not list every routing rule in order"
-    grep -n '<th>' "$idx" || true
+    echo "FAIL  about price chips missing or routing table still present"
     failed=$((failed + 1))
   fi
 else
@@ -106,9 +89,22 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 4: malicious string is html.escape-d (no raw <script>) ----
+# ---- test 4: malicious model ids are html.escape-d (no raw <script>) ----
 root3="$tmpdir/root3"
-make_root "$root3" tests/site/fixtures/malicious.md tests/site/fixtures/models.yaml
+bad_models="$tmpdir/bad-models.yaml"
+"$PYTHON" - "$bad_models" <<'PY'
+import sys
+import yaml
+with open("tests/site/fixtures/models.yaml", encoding="utf-8") as handle:
+    data = yaml.safe_load(handle)
+data["models"] = [
+    {"id": "<script>alert(1)</script>", "price_in_per_mtok": 0.01, "price_out_per_mtok": 0.02},
+    {"id": "<img src=x onerror=alert(1)>", "price_in_per_mtok": 0.01, "price_out_per_mtok": 0.02},
+]
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    yaml.safe_dump(data, handle, sort_keys=False)
+PY
+make_root "$root3" tests/site/fixtures/malicious.md "$bad_models"
 out3="$tmpdir/out3"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root3" --out "$out3" --now "2026-11-11 12:00:00" >/dev/null; then
   idx3="$out3/index.html"
@@ -116,10 +112,10 @@ if "$PYTHON" scripts/factory-site.py --repo-root "$root3" --out "$out3" --now "2
      && ! grep -qF "<img src=x onerror=alert(1)>" "$idx3" \
      && grep -qF "&lt;script&gt;alert(1)&lt;/script&gt;" "$idx3" \
      && grep -qF "&lt;img src=x onerror=alert(1)&gt;" "$idx3"; then
-    echo "PASS  malicious string is html.escape-d (no raw <script>)"
+    echo "PASS  malicious model id is html.escape-d (no raw <script>)"
     passed=$((passed + 1))
   else
-    echo "FAIL  malicious string was not escaped"
+    echo "FAIL  malicious model id was not escaped"
     grep -n "script\|img" "$idx3" || true
     failed=$((failed + 1))
   fi
@@ -136,12 +132,12 @@ sed 's/^## Loop$/## The Loop/' "$root4/.factory/FACTORY.md" >"$tmpdir/renamed.md
 cp "$tmpdir/renamed.md" "$root4/.factory/FACTORY.md"
 out4="$tmpdir/out4"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root4" --out "$out4" --now "2026-11-11 12:00:00" >/dev/null; then
-  if grep -q "section not found in FACTORY.md" "$out4/index.html"; then
-    echo "PASS  renamed FACTORY.md heading shows section-not-found note, not a crash"
+  if grep -q 'data-stage="feedback"' "$out4/index.html" \
+     && ! grep -q "section not found in FACTORY.md" "$out4/index.html"; then
+    echo "PASS  renamed FACTORY.md heading still renders the built-in loop"
     passed=$((passed + 1))
   else
-    echo "FAIL  renamed FACTORY.md heading did not show section-not-found note"
-    grep -n "not found" "$out4/index.html" || true
+    echo "FAIL  renamed FACTORY.md heading broke the About loop"
     failed=$((failed + 1))
   fi
 else
@@ -165,12 +161,13 @@ PY
 make_root "$root5" tests/site/fixtures/FACTORY.md "$no_checks_yaml"
 out5="$tmpdir/out5"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root5" --out "$out5" --now "2026-11-11 12:00:00" >/dev/null; then
-  if grep -q "checks not found in models.yaml" "$out5/index.html" \
+  if grep -q 'id="how"' "$out5/index.html" \
+     && ! grep -q "checks not found in models.yaml" "$out5/index.html" \
      && ! grep -q "section not found in FACTORY.md" "$out5/index.html"; then
-    echo "PASS  missing models.yaml key fails softly without a FACTORY.md section-not-found note"
+    echo "PASS  missing models.yaml checks key still renders About"
     passed=$((passed + 1))
   else
-    echo "FAIL  missing models.yaml key did not fail softly without the FACTORY.md note"
+    echo "FAIL  missing models.yaml checks key broke About or leaked a not-found note"
     grep -n "not found" "$out5/index.html" || true
     failed=$((failed + 1))
   fi
@@ -293,59 +290,49 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 12: loop and roles cells render **bold** as <strong>, not literal ** ----
+# ---- test 12: about loop has no literal ** and no legacy Roles table ----
 if "$PYTHON" - "$idx10" <<'PY'
-import re, sys
+import sys
 html = open(sys.argv[1], encoding="utf-8").read()
 if "**" in html:
     raise SystemExit("literal ** still present")
-roles = re.search(r"<h2>Roles</h2>\s*<table>.*?</table>", html, re.S)
-if not roles or "<strong>CEO</strong>" not in roles.group(0):
-    raise SystemExit("Roles table missing <strong>CEO</strong>")
-if "<strong>Intake</strong>" not in html:
-    raise SystemExit("loop card missing <strong>Intake</strong>")
+if 'data-stage="idea"' not in html or 'data-stage="feedback"' not in html:
+    raise SystemExit("loop stages missing")
+if "<h2>Roles</h2>" in html:
+    raise SystemExit("legacy Roles table still on About")
 PY
 then
-  echo "PASS  loop and Roles cells render bold emphasis as <strong>"
+  echo "PASS  about loop has no literal ** and no legacy Roles table"
   passed=$((passed + 1))
 else
-  echo "FAIL  loop or Roles cells still use literal ** or omit <strong>"
+  echo "FAIL  about loop still has literal ** or the legacy Roles table"
   failed=$((failed + 1))
 fi
 
-# ---- test 13: Rule 1 When cell has no double-escaped apostrophe entities ----
+# ---- test 13: about has no routing-rules table and no double-escaped entities ----
 root11="$tmpdir/root11"
 make_root "$root11" .factory/FACTORY.md .factory/models.yaml
 out11="$tmpdir/out11"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root11" --out "$out11" --now "2026-11-11 12:00:00" >/dev/null; then
   if "$PYTHON" - "$out11/index.html" <<'PY'
-import re, sys
+import sys
 html = open(sys.argv[1], encoding="utf-8").read()
-block = re.search(
-    r"<h2>Routing rules \(first match wins\)</h2>\s*<table>.*?</table>",
-    html,
-    re.S,
-)
-if not block:
-    raise SystemExit("routing rules table missing")
-row = re.search(r"<th>1</th>.*?<td>(.*?)</td>\s*<td>(.*?)</td>", block.group(0), re.S)
-if not row:
-    raise SystemExit("rule 1 row missing")
-when = row.group(2)
-if "&#x27;" in when or "&amp;#x27;" in when:
-    raise SystemExit("When cell still double-escaped: %r" % when)
-if "any=" not in when:
-    raise SystemExit("unexpected When text: %r" % when)
+if "Routing rules" in html:
+    raise SystemExit("routing rules table still on About")
+if "&amp;#x27;" in html or "&amp;quot;" in html or "&amp;apos;" in html:
+    raise SystemExit("double-escaped entity")
+if "Michael" in html or "Grok Bot" in html:
+    raise SystemExit("personal name in About")
 PY
   then
-    echo "PASS  Rule 1 When cell shows readable text without &#x27; double-escaping"
+    echo "PASS  about has no routing table, double-escaped entities, or personal names"
     passed=$((passed + 1))
   else
-    echo "FAIL  Rule 1 When cell still has double-escaped apostrophes"
+    echo "FAIL  about still has a routing table, a double-escaped entity, or a personal name"
     failed=$((failed + 1))
   fi
 else
-  echo "FAIL  renderer crashed for Rule 1 When check"
+  echo "FAIL  renderer crashed for About copy check"
   failed=$((failed + 1))
 fi
 
@@ -486,7 +473,7 @@ grep -qF 'id="forecast"' site/financials.html || ok14=0
 grep -qF 'data-fin-switch="forecast"' site/financials.html || ok14=0
 grep -qF 'id="financials-export-work-type-csv"' site/financials.html || ok14=0
 grep -qF 'class="copy-btn"' site/index.html || ok14=0
-grep -qF 'id="quickstart-cmd-0"' site/index.html || ok14=0
+grep -qF 'id="try"' site/index.html || ok14=0
 if [ "$ok14" = 1 ]; then
   echo "PASS  theme toggle, forecast toggle, CSV export, and copy buttons render"
   passed=$((passed + 1))
@@ -496,27 +483,30 @@ else
 fi
 # (renumbered: UX controls are test 16 after mart tests 14–15)
 
-# ---- test 17: Active Factory Configuration card on architecture tab ----
-if grep -q 'id="active-factory-config"' "$idx10" \
-   && grep -q "Active Factory Configuration" "$idx10"; then
-  echo "PASS  architecture tab renders Active Factory Configuration card"
+# ---- test 17: legacy Active Factory Configuration card is gone from About ----
+if ! grep -q 'id="active-factory-config"' "$idx10" \
+   && grep -q 'id="how"' "$idx10" \
+   && grep -q "How it works" "$idx10"; then
+  echo "PASS  about replaced the Active Factory Configuration card"
   passed=$((passed + 1))
 else
-  echo "FAIL  Active Factory Configuration card missing from architecture tab"
+  echo "FAIL  legacy configuration card still on About, or the loop section is missing"
   failed=$((failed + 1))
 fi
 
-# ---- test 18: interactive nine-stage loop controls ----
+# ---- test 18: ten-stage loop, detail panel, and return arrow ----
 ok18=1
-grep -q 'id="factory-loop-interactive"' "$idx10" || ok18=0
 grep -q 'id="loop-stage-detail"' "$idx10" || ok18=0
-grep -q 'class="loop-stage-btn"' "$idx10" || ok18=0
+grep -q 'id="loop-return"' "$idx10" || ok18=0
+grep -q 'aria-live="polite"' "$idx10" || ok18=0
+grep -q 'data-stage="review"' "$idx10" || ok18=0
+grep -q 'data-stage="ship"' "$idx10" || ok18=0
 grep -q 'data-stage="feedback"' "$idx10" || ok18=0
 if [ "$ok18" = 1 ]; then
-  echo "PASS  architecture tab has interactive nine-stage loop inspector"
+  echo "PASS  about has the ten-stage loop, detail panel, and return arrow"
   passed=$((passed + 1))
 else
-  echo "FAIL  interactive loop stages missing from architecture tab"
+  echo "FAIL  ten-stage loop controls missing from About"
   failed=$((failed + 1))
 fi
 

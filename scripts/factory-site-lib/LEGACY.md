@@ -9,11 +9,12 @@ The shell in `shell.py` wraps this HTML. `assets/legacy.css` and
 `assets/legacy.js` are the old inline styles and script, loaded only while a
 page still sets `legacy=True`. Theme, copy buttons, and primary-nav keyboard
 behavior moved to `assets/site.js`; `legacy.js` keeps the dbt lineage
-highlight and the loop inspector. Financials and Backlog left this tree in #326.
+highlight. The About loop lives in `assets/about.js`. Financials and Backlog
+left this tree in #326; their page script is `assets/financials.js`.
 
 | Module | Replaced by | What it still draws |
 | --- | --- | --- |
-| `architecture.py`, `loop_stages.py` | #325 | About (`index.html`): pitch, loop, roles, models, routing |
+| `architecture.py`, `loop_stages.py` | #325, deleted | About is `pages/about.py`. Those two modules are gone. |
 | `dbt.py` | #327 | dbt models and lineage, anchored at `#dbt` on Data & Architecture |
 | `common.py`, `shell.py`, `build_helpers.py` | whichever issue deletes the last caller | shared escape/markdown helpers, the old tab shell (unused by the new shell), git version helpers |
 

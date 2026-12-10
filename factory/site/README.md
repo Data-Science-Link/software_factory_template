@@ -3,8 +3,9 @@
 A static dashboard generated from this repository's own records. The header
 uses the host repository's name. There are three pages:
 
-- **About** (`index.html`) — today's architecture content (pitch, loop, roles,
-  models, routing), inside the new shell, until #325 replaces it.
+- **About** (`index.html`) — the pitch: why this factory, the 10-stage loop,
+  who does each job, and a six-step how-to. It says the site is the dashboard
+  for financial management and for how the factory is used.
 - **Financials** (`financials.html`) — executive summary, budget vs actual,
   spend by work type and model, cost per issue and PR, prediction accuracy,
   and the forecast of planned work at `#forecast`.
@@ -17,8 +18,9 @@ build.
 
 JavaScript is progressive enhancement. The pages stay readable with it off.
 `assets/site.js` only cycles the theme, copies a snippet, and toggles "show
-more". Filters, CSV export, lineage highlight, and the loop inspector live in
-`assets/legacy.js` and load only while a page still shows the old content.
+more". `assets/about.js` selects a loop stage on About. Financials toggles
+and the work-type CSV live in `assets/financials.js`. Lineage highlight stays
+in `assets/legacy.js` while Data & Architecture still uses the old renderer.
 
 ## Module map
 
@@ -35,7 +37,7 @@ more". Filters, CSV export, lineage highlight, and the loop inspector live in
 | `charts.py` | SVG charts (moved unchanged from `factory/site/charts.py`) |
 | `pages/` | One module per page. `PAGES` is the registry |
 | `legacy/` | Today's renderers, mapped in `scripts/factory-site-lib/LEGACY.md` |
-| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, plus `legacy.css` / `legacy.js` and per-page `financials.css` / `financials.js` |
+| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, page files such as `about.css` / `about.js` and `financials.css` / `financials.js`, plus `legacy.css` / `legacy.js` |
 
 ## How to add a page
 
