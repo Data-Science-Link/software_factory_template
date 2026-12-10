@@ -1,0 +1,673 @@
+/* Temporary styles for the moved Architecture, Financials, Backlog, and dbt
+   renderers. Loaded only on pages that still contain .legacy content.
+   Colors point at tokens.css so this file has no theme of its own. */
+.legacy {
+  --fs-bg: var(--bg);
+  --fs-surface: var(--surface);
+  --fs-text: var(--text);
+  --fs-muted: var(--muted);
+  --fs-border: var(--border);
+  --fs-th-bg: var(--surface-2);
+  --fs-row-alt: var(--surface-2);
+  --fs-pitch-bg: var(--accent-soft);
+  --fs-note-bg: var(--surface-2);
+  --fs-accent: var(--accent);
+  --fs-accent-soft: var(--accent-soft);
+  --fs-shadow: var(--shadow);
+  color: var(--text);
+}
+.legacy svg text { fill: var(--text); }
+
+.legacy * {
+  box-sizing: border-box;
+}
+
+.legacy {
+  margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    line-height: 1.5;
+    color: var(--text);
+    background: var(--bg);
+}
+
+.legacy .content {
+  max-width: 60rem;
+    margin: 1.25rem auto;
+    padding: 0 1.25rem;
+}
+
+.legacy table {
+  border-collapse: collapse;
+    width: 100%;
+    margin: 1rem 0;
+}
+
+.legacy th, .legacy td {
+  border: 1px solid var(--border);
+    padding: 0.5rem 0.6rem;
+    text-align: left;
+    vertical-align: top;
+}
+
+.legacy th {
+  background: var(--surface-2);
+}
+
+.legacy tr:nth-child(even) td {
+  background: var(--surface-2);
+}
+
+.legacy ol, .legacy ul {
+  padding-left: 1.5rem;
+}
+
+.legacy h2 {
+  margin-top: 1.5rem;
+    border-bottom: 2px solid var(--border);
+    padding-bottom: 0.25rem;
+}
+
+.legacy .note {
+  background: var(--surface-2);
+    border: 1px solid var(--warn);
+    border-radius: 0.25rem;
+    padding: 0.75rem 1rem;
+    margin: 1rem 0;
+}
+
+.legacy .placeholder {
+  background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 0.25rem;
+    padding: 1.5rem;
+    margin: 1.25rem 0;
+}
+
+.legacy .pitch {
+  background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 1rem 1.25rem;
+    margin: 1rem 0;
+}
+
+.legacy .pitch p {
+  margin: 0;
+}
+
+.legacy .pitch code {
+  background: var(--accent-soft);
+    border-radius: 0.2rem;
+    padding: 0 0.25rem;
+}
+
+.legacy .loop-diagram {
+  display: block;
+    width: 100%;
+    max-width: 40rem;
+    height: auto;
+    margin: 1rem 0;
+}
+
+.legacy .dbt-lineage {
+  display: block;
+    width: 100%;
+    max-width: 48rem;
+    height: auto;
+    margin: 1rem 0;
+}
+
+.legacy .dbt-model {
+  margin: 1.5rem 0;
+    padding: 0.75rem 0;
+    border-top: 1px solid var(--border);
+}
+
+.legacy .loop-cards {
+  display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+    gap: 0.75rem;
+    margin: 1rem 0;
+}
+
+.legacy .loop-card {
+  background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.35rem;
+    padding: 0.75rem 0.9rem;
+}
+
+.legacy .loop-card-title {
+  margin: 0 0 0.35rem;
+    font-size: 1rem;
+    color: var(--text);
+}
+
+.legacy .loop-card-desc {
+  margin: 0;
+    font-size: 0.9rem;
+    color: var(--muted);
+}
+
+.legacy .human-decides {
+  background: var(--surface-2);
+    border: 1px solid var(--warn);
+    border-radius: 0.25rem;
+    padding: 0.75rem 1.25rem;
+    margin: 1.25rem 0;
+}
+
+.legacy .human-decides h3 {
+  margin: 0 0 0.35rem;
+}
+
+.legacy .depth-links {
+  margin: 1.25rem 0;
+}
+
+.legacy .depth-links h3 {
+  margin: 0 0 0.35rem;
+}
+
+.legacy .depth-links ul {
+  margin: 0;
+}
+
+.legacy .cards {
+  display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 1rem;
+    margin: 1rem 0;
+}
+
+.legacy .card {
+  background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 0.75rem 1rem;
+    min-width: 8rem;
+    text-align: center;
+}
+
+.legacy .card h3 {
+  margin: 0 0 0.5rem;
+    font-size: 1rem;
+    color: var(--muted);
+}
+
+.legacy .card .amount {
+  font-size: 1.5rem;
+    font-weight: bold;
+    margin: 0.25rem 0;
+}
+
+.legacy .card.warn {
+  background: var(--surface)bf0;
+    border-color: var(--warn);
+}
+
+.legacy .card.warn .amount {
+  color: var(--warn);
+}
+
+.legacy .cards.warn {
+  border: 2px solid var(--warn);
+    background: var(--surface)3e0;
+    border-radius: 0.25rem;
+}
+
+.legacy .warn .card {
+  background: var(--surface)bf0;
+    border-color: var(--warn);
+}
+
+.legacy .warn .card .amount {
+  color: var(--warn);
+}
+
+.legacy .card-label {
+  display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.legacy .card-value {
+  display: block;
+    font-size: 1.5rem;
+    font-weight: 600;
+}
+
+@media (max-width: 640px) {
+.legacy .content {
+  margin: 0.75rem auto;
+      padding: 0 0.75rem;
+}
+
+.legacy th, .legacy td {
+  padding: 0.4rem 0.4rem;
+}
+
+.legacy .cards {
+  grid-template-columns: 1fr;
+}
+
+}
+
+.legacy {
+  background: var(--fs-bg);
+    color: var(--fs-text);
+}
+
+.legacy th {
+  background: var(--fs-th-bg); border-color: var(--fs-border);
+}
+
+.legacy td {
+  border-color: var(--fs-border);
+}
+
+.legacy tr:nth-child(even) td {
+  background: var(--fs-row-alt);
+}
+
+.legacy .pitch {
+  background: var(--fs-pitch-bg); border-color: var(--fs-border);
+}
+
+.legacy .note, .legacy .placeholder, .legacy .loop-card, .legacy .card, .legacy .human-decides {
+  background: var(--fs-surface);
+    border-color: var(--fs-border);
+    color: var(--fs-text);
+}
+
+.legacy .quickstart-intro {
+  color: var(--fs-muted); margin-top: 0;
+}
+
+.legacy .codeblock-wrap {
+  position: relative;
+    margin: 0.75rem 0 1rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.35rem;
+    background: var(--fs-surface);
+    box-shadow: var(--fs-shadow);
+}
+
+.legacy .codeblock {
+  margin: 0;
+    padding: 0.75rem 4.5rem 0.75rem 1rem;
+    overflow-x: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+}
+
+.legacy .codeblock code {
+  background: transparent; padding: 0;
+}
+
+.legacy .copy-btn, .legacy .btn-secondary, .legacy .filter-pill {
+  font: inherit;
+    cursor: pointer;
+    border-radius: 0.3rem;
+    border: 1px solid var(--fs-border);
+    background: var(--fs-surface);
+    color: var(--fs-text);
+}
+
+.legacy .copy-btn {
+  position: absolute;
+    top: 0.5rem;
+    right: 0.5rem;
+    padding: 0.2rem 0.55rem;
+    font-size: 0.75rem;
+}
+
+.legacy .copy-btn:hover, .legacy .btn-secondary:hover, .legacy .filter-pill:hover {
+  border-color: var(--fs-accent);
+}
+
+.legacy .copy-btn.is-copied {
+  border-color: var(--ok); color: var(--ok);
+}
+
+.legacy .financials-runs-toolbar, .legacy .financials-work-type-toolbar {
+  margin: 0.5rem 0 0.75rem;
+}
+
+.legacy .financials-pacing {
+  margin: 0 0 1.25rem;
+    padding: 1rem 1.1rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.35rem;
+    background: var(--fs-surface);
+    box-shadow: var(--fs-shadow);
+}
+
+.legacy .financials-pacing-head {
+  display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.legacy .financials-pacing-badge {
+  display: inline-block;
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    background: var(--fs-accent-soft);
+}
+
+.legacy .financials-pacing--watch .financials-pacing-badge {
+  border-color: var(--warn);
+    background: var(--surface-2);
+    color: var(--warn);
+}
+
+.legacy .financials-pacing--over-budget .financials-pacing-badge {
+  border-color: var(--bad);
+    background: var(--surface-2);
+    color: var(--bad);
+}
+
+.legacy .financials-pacing--no-cap .financials-pacing-badge {
+  border-color: var(--fs-muted);
+    background: var(--fs-row-alt);
+    color: var(--fs-muted);
+    text-transform: none;
+}
+
+.legacy .financials-pacing-summary {
+  margin: 0;
+    font-size: 0.92rem;
+    color: var(--fs-text);
+    flex: 1 1 14rem;
+}
+
+.legacy .financials-pacing-hint-label {
+  margin: 0 0 0.35rem;
+    font-size: 0.85rem;
+    color: var(--fs-muted);
+}
+
+.legacy .backlog-filter-toolbar {
+  display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.65rem 1rem;
+    margin-top: 0.35rem;
+}
+
+.legacy .btn-secondary {
+  padding: 0.4rem 0.85rem;
+    font-size: 0.9rem;
+    background: var(--fs-accent-soft);
+    border-color: var(--fs-accent);
+}
+
+.legacy .backlog-filter {
+  margin: 0.75rem 0 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.35rem;
+    background: var(--fs-surface);
+    box-shadow: var(--fs-shadow);
+}
+
+.legacy .backlog-search {
+  width: 100%;
+    max-width: 24rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.3rem;
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    font: inherit;
+}
+
+.legacy .backlog-search-label {
+  display: block;
+    font-size: 0.85rem;
+    color: var(--fs-muted);
+    margin-bottom: 0.35rem;
+}
+
+.legacy .filter-pills {
+  display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin: 0.75rem 0 0.35rem;
+}
+
+.legacy .filter-pill {
+  padding: 0.3rem 0.7rem;
+    font-size: 0.85rem;
+}
+
+.legacy .filter-pill.is-active {
+  background: var(--fs-accent-soft);
+    border-color: var(--fs-accent);
+    font-weight: 600;
+}
+
+.legacy .backlog-filter-count {
+  margin: 0.35rem 0 0;
+    font-size: 0.85rem;
+    color: var(--fs-muted);
+}
+
+.legacy .sortable-table th.sortable {
+  cursor: pointer;
+    user-select: none;
+}
+
+.legacy .sortable-table th.sortable::after {
+  content: " \2195";
+    font-size: 0.75rem;
+    color: var(--fs-muted);
+}
+
+.legacy .sortable-table th.sortable[data-sort-dir="asc"]::after {
+  content: " \2191";
+}
+
+.legacy .sortable-table th.sortable[data-sort-dir="desc"]::after {
+  content: " \2193";
+}
+
+.legacy .dbt-filter {
+  margin: 0.75rem 0 1rem;
+    padding: 0.75rem 1rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.35rem;
+    background: var(--fs-surface);
+    box-shadow: var(--fs-shadow);
+}
+
+.legacy .dbt-search {
+  width: 100%;
+    max-width: 24rem;
+    padding: 0.45rem 0.6rem;
+    border: 1px solid var(--fs-border);
+    border-radius: 0.3rem;
+    background: var(--fs-bg);
+    color: var(--fs-text);
+    font: inherit;
+}
+
+.legacy .dbt-filter-toolbar {
+  display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: center;
+    margin-top: 0.5rem;
+}
+
+.legacy .dbt-filter-count {
+  font-size: 0.85rem; color: var(--fs-muted); margin: 0.35rem 0 0;
+}
+
+.legacy .dbt-meta-badge {
+  display: inline-block;
+    font-size: 0.8rem;
+    padding: 0.1rem 0.45rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--fs-border);
+    background: var(--fs-accent-soft);
+    color: var(--fs-text);
+}
+
+.legacy #dbt-models-table tbody tr.is-filtered-out {
+  display: none;
+}
+
+.legacy .dbt-model.is-filtered-out {
+  display: none;
+}
+
+.legacy .dbt-lineage .dbt-lineage-node {
+  cursor: pointer;
+}
+
+.legacy .dbt-lineage.is-muted .dbt-lineage-node, .legacy .dbt-lineage.is-muted .dbt-lineage-edge {
+  opacity: 0.22;
+}
+
+.legacy .dbt-lineage.is-muted .dbt-lineage-node.is-lineage-focus, .legacy .dbt-lineage.is-muted .dbt-lineage-node.is-lineage-related, .legacy .dbt-lineage.is-muted .dbt-lineage-edge.is-lineage-focus {
+  opacity: 1;
+}
+
+.legacy .dbt-lineage-node.is-lineage-focus rect {
+  stroke: var(--fs-accent); stroke-width: 2.2;
+}
+
+.legacy .dbt-lineage-node.is-lineage-related rect {
+  stroke: var(--fs-accent); stroke-width: 1.6;
+}
+
+.legacy .config-summary.card {
+  margin: 1rem 0 1.25rem;
+    padding: 1rem 1.15rem;
+    border-radius: 0.35rem;
+    box-shadow: var(--fs-shadow);
+}
+
+.legacy .config-summary h3 {
+  margin: 0 0 0.75rem; font-size: 1.05rem;
+}
+
+.legacy .config-dl {
+  margin: 0; display: grid; grid-template-columns: 9rem 1fr; gap: 0.45rem 1rem;
+}
+
+.legacy .config-dl dt {
+  margin: 0; font-weight: 600; color: var(--fs-muted);
+}
+
+.legacy .config-dl dd {
+  margin: 0;
+}
+
+.legacy .note-inline {
+  color: var(--fs-muted); font-style: italic;
+}
+
+.legacy .config-tier-list {
+  margin: 0.25rem 0 0; padding-left: 1.25rem;
+}
+
+.legacy .factory-loop-interactive {
+  margin: 0.75rem 0 1.5rem;
+}
+
+.legacy .loop-stage-bar {
+  display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+}
+
+.legacy .loop-stage-btn {
+  font: inherit;
+    font-size: 0.82rem;
+    padding: 0.35rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--fs-border);
+    background: var(--fs-surface);
+    color: var(--fs-text);
+    cursor: pointer;
+}
+
+.legacy .loop-stage-btn:hover {
+  border-color: var(--fs-accent);
+}
+
+.legacy .loop-stage-btn:focus-visible {
+  outline: 2px solid var(--fs-accent);
+    outline-offset: 2px;
+}
+
+.legacy .loop-stage-btn.is-active {
+  background: var(--fs-accent-soft);
+    border-color: var(--fs-accent);
+    font-weight: 600;
+}
+
+.legacy .loop-stage-detail {
+  border: 1px solid var(--fs-border);
+    border-radius: 0.35rem;
+    padding: 0.85rem 1rem;
+    background: var(--fs-surface);
+    box-shadow: var(--fs-shadow);
+    margin-bottom: 0.85rem;
+}
+
+.legacy .loop-stage-detail h3 {
+  margin: 0 0 0.5rem; font-size: 1.05rem;
+}
+
+.legacy .loop-stage-detail dl {
+  margin: 0.35rem 0 0;
+}
+
+.legacy .loop-stage-detail dt {
+  font-weight: 600; margin-top: 0.35rem;
+}
+
+.legacy .loop-stage-detail dd {
+  margin: 0.15rem 0 0 0; color: var(--fs-text);
+}
+
+.legacy .loop-stage-placeholder {
+  margin: 0; color: var(--fs-muted);
+}
+
+@media print {
+.legacy .copy-btn, .legacy .btn-secondary, .legacy .backlog-filter, .legacy .dbt-filter, .legacy .filter-pills, .legacy .loop-stage-bar, .legacy .financials-runs-toolbar, .legacy .financials-work-type-toolbar, .legacy .financials-pacing-hint {
+  display: none !important;
+}
+
+.legacy {
+  background: var(--surface); color: #000;
+}
+
+.legacy .content {
+  max-width: none; margin: 0; padding: 0.5rem 0;
+}
+
+.legacy table, .legacy .card, .legacy .loop-stage-detail, .legacy .config-summary {
+  break-inside: avoid;
+      page-break-inside: avoid;
+}
+
+.legacy a[href]::after {
+  content: none !important;
+}
+
+}

@@ -213,6 +213,10 @@ need = (
     'data-total-cost="0.400000"',
     "exportWorkTypeCsv",
 )
+root = __import__("pathlib").Path(sys.argv[1]).parent
+script = root / "assets" / "legacy.js"
+if script.is_file():
+    html += "\n" + script.read_text(encoding="utf-8")
 for n in need:
     if n not in html:
         raise SystemExit("missing %r" % n)
@@ -237,11 +241,11 @@ if [ -f tests/site/fixtures/issues.json ]; then
     --data "$backlog_data" \
     --out "$out_full" \
     --now "$PINNED_NOW" >/dev/null
-  if grep -q 'id="backlog-filter-reset"' "$out_full/backlog.html" \
-     && grep -q 'aria-live="polite"' "$out_full/backlog.html" \
-     && grep -q 'id="backlog-filter-count"' "$out_full/backlog.html" \
-     && grep -q "issues</p>" "$out_full/backlog.html" \
-     && grep -q "resetBacklogFilters" "$out_full/backlog.html"; then
+  if grep -q 'id="backlog-filter-reset"' "$out_full/financials.html" \
+     && grep -q 'aria-live="polite"' "$out_full/financials.html" \
+     && grep -q 'id="backlog-filter-count"' "$out_full/financials.html" \
+     && grep -q "issues</p>" "$out_full/financials.html" \
+     && grep -q "resetBacklogFilters" "$out_full/assets/legacy.js"; then
     pass "Backlog tab exposes reset filters and live issue count"
   else
     fail "Backlog tab exposes reset filters and live issue count"

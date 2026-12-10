@@ -1,71 +1,86 @@
 # Factory site
 
-A small static four-tab website generated from the factory's own source files:
+A static dashboard generated from this repository's own records. The header
+uses the host repository's name. There are three pages:
 
-- **Architecture** (`index.html`) — a newcomer pitch, an inline SVG loop diagram,
-  one card per loop step, a "What a human decides" box and depth links to the docs,
-  followed by the roles, merge authority, models and prices, routing rules and guard
-  checks tables, read from `.factory/FACTORY.md` and `.factory/models.yaml`.
-- **Financials** (`financials.html`) — a CFO-style view with headline cost cards, budget vs spend charts,
-  per-issue economics, model/work-type breakdown, prediction accuracy, and data freshness.
-  Reads from `site-data/marts/*.json` (from issue #170) only, offline, with no JS and no
-  chart library. Every number is asserted against the fixture values.
-- **Backlog** (`backlog.html`) — summary cards, a priority × risk count table, an
-  epic list with done/total, and a sorted issue table linking to each issue, always
-  showing titles (issue #172). The data comes from `site-data/backlog.json`,
-  produced by `scripts/factory-backlog.py`.
-- **dbt** (`dbt.html`) — model table, column and test metadata, inline SVG lineage
-  (seeds → staging → marts) and links to full static dbt docs (`dbt-docs.html` when
-  a live build runs `dbt docs generate --static`). Driven by
-  `factory/dbt/target/manifest.json` (committed fixture in `--sample` builds).
+- **About** (`index.html`) — today's architecture content (pitch, loop, roles,
+  models, routing), inside the new shell, until #325 replaces it.
+- **Financials** (`financials.html`) — today's spend view, then the backlog of
+  planned work at `#forecast`, until #326 replaces it.
+- **Data & Architecture** (`architecture.html`) — today's dbt models and lineage
+  at `#dbt`, until #327 replaces it.
 
-The renderer is `scripts/factory-site.py`. It uses only the Python standard library
-(`string.Template`) and PyYAML, applies `html.escape` to every text value, and emits
-no JavaScript and no external CSS, fonts or images (styling is the single in-repo
-`factory/site/style.css`, which is also phone-readable).
+`backlog.html` and `dbt.html` are tiny redirects to those anchors. They are not
+tabs. `dbt-docs.html` is dbt's own static docs and is copied only by a live
+build.
 
-## Build
+JavaScript is progressive enhancement. The pages stay readable with it off.
+`assets/site.js` only cycles the theme, copies a snippet, and toggles "show
+more". Filters, CSV export, lineage highlight, and the loop inspector live in
+`assets/legacy.js` and load only while a page still shows the old content.
+
+## Module map
+
+`scripts/factory-site.py` is a thin entry point. The package is
+`scripts/factory-site-lib/factory_site/` so a product-repo install that copies
+`scripts/` picks it up.
+
+| Module | Role |
+| --- | --- |
+| `build.py` | Flags, load inputs, write pages, copy assets, write redirects |
+| `identity.py` | Repo name (`--repo`, then env, then git origin, then directory name) and template-repo links |
+| `shell.py` | One page shell: skip link, brand, nav, sample banner, footer |
+| `components.py` | Shared card, stat, pill, section, table, empty state, badge, callout, figure, copy snippet, meter |
+| `charts.py` | SVG charts (moved unchanged from `factory/site/charts.py`) |
+| `pages/` | One module per page. `PAGES` is the registry |
+| `legacy/` | Today's renderers, mapped in `scripts/factory-site-lib/LEGACY.md` |
+| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, plus `legacy.css` / `legacy.js` |
+
+## How to add a page
+
+1. Add `pages/<name>.py` with a `render(ctx)` function. `ctx` has `identity`,
+   `repo_root`, `data_dir`, `out_dir`, `models`, `build_time`, `data_mode`,
+   and `factory_version`.
+2. Register `(filename, label, stem, render, legacy)` in `pages/__init__.py`.
+   `legacy=True` loads the old stylesheet and script.
+3. Use `components.py` and the token names. Do not add a color or a look-alike
+   component.
+4. Give the page an anchor id when another URL should land on a section.
+
+## Tokens
+
+All color, type, and spacing live in `assets/tokens.css`. Light and dark are
+the same names under `:root` and `[data-theme="dark"]`. Later pages use those
+names and add no new colors. Chart series are `--c1` through `--c6`, in order.
+
+## Size budgets
+
+Enforced by `scripts/factory-site-smoke.py`:
+
+- each primary page: 80 KB or less
+- each redirect: 1 KB or less
+- `tokens.css` + `base.css` + `components.css`: 30 KB or less
+- `site.js`: 8 KB or less
+- no `http(s)` URL in a stylesheet `href`, a `src`, or a CSS `url()` (an
+  `<a href>` to GitHub or docs is fine)
+
+## Sample vs live
+
+`bash scripts/factory-site-build.sh --sample` (and `--offline`) passes
+`--data-mode sample`. The page shows a banner, "Sample data" in the footer,
+and a sample badge. A live build passes `--data-mode live` and says "live
+data". Sample builds read committed fixtures and do not call the network.
 
 ```bash
 bash scripts/factory-site-build.sh --sample
+python3 -m http.server -d site
 ```
 
-Writes `site/index.html`, `site/financials.html`, `site/backlog.html` and
-`site/dbt.html` into the gitignored `site/` directory, entirely offline, from the
-committed fixtures under `tests/site/fixtures/` and `tests/site-data/sample-marts/`.
-It never invokes `scripts/factory-collect-runs.py` and makes no network calls. The
-full (non-`--sample`) build also runs the collect, export and live backlog stages in
-order (the live backlog stage calls `gh issue list` and is only run by the deploy
-job, never in the offline sample build).
-
-## Backlog data
-
-`scripts/factory-backlog.py --from-json tests/site/fixtures/issues.json --out site-data/backlog.json`
-builds the Backlog data offline from the committed fixture (a GitHub API-shaped
-issues list). Live mode runs `gh issue list --state open --limit 500 --json
-number,title,labels,createdAt,updatedAt,url,subIssuesSummary`; pull requests are
-excluded and labels are normalized into `priority`, `risk` and `status`, with
-`title` always included. Epic issues carry `done`/`total` from
-`subIssuesSummary` when present.
-
-For a byte-identical second build, pin the build time:
+Pin the clock when you need a byte-identical second build:
 
 ```bash
-SOURCE_DATE_EPOCH=$(date +%s) bash scripts/factory-site-build.sh --sample
-# or
-scripts/factory-site.py --out site --data site-data --now "2026-11-11 12:00:00"
+python3 scripts/factory-site.py --out site --data site-data --repo-root . \
+  --data-mode sample --now "2026-11-11 12:00:00"
 ```
 
-## Preview locally
-
-```bash
-python -m http.server -d site
-```
-
-then open <http://localhost:8000/> in a browser.
-
-## How it ships
-
-The generated `site/` and `site-data/` directories are gitignored and never
-committed. Publishing to GitHub Pages is issue #56; until then the build script is
-the one command a future deploy job and the remaining tab sub-issues will build on.
+`site/` and `site-data/` are gitignored.

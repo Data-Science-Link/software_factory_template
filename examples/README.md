@@ -102,6 +102,5 @@ python3 scripts/factory-site.py \
   --data "$tmpdir/site-data" \
   --out "$tmpdir/site" \
   --now "2026-11-20 12:00:00"
-cp factory/site/style.css "$tmpdir/site/style.css"
 python3 scripts/factory-site-smoke.py "$tmpdir/site"
 ```

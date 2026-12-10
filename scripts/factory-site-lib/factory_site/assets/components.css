@@ -1,0 +1,119 @@
+/* Shared components. Tones: ok, warn, bad, info. Status is never color alone. */
+a { color: var(--accent); }
+.card, .stat, .callout, .empty, .figure, .copy-snippet {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+}
+.card {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  padding: var(--s4);
+  margin: var(--s3) 0;
+}
+.card h3 { margin: 0 0 var(--s2); font-size: var(--fs-lg); }
+.card-body { color: var(--text); }
+.card-ok { border-color: var(--ok); }
+.card-warn { border-color: var(--warn); }
+.card-bad { border-color: var(--bad); }
+.card-info { border-color: var(--accent); }
+.stat {
+  padding: var(--s4);
+  display: grid;
+  gap: var(--s1);
+}
+.stat-label { color: var(--muted); font-size: var(--fs-sm); }
+.stat-value { font-size: var(--fs-2xl); font-weight: var(--fw-bold); }
+.stat-sub { color: var(--muted); font-size: var(--fs-sm); }
+.stat-icon { font-size: var(--fs-lg); }
+.stat-ok .stat-value { color: var(--ok); }
+.stat-warn .stat-value { color: var(--warn); }
+.stat-bad .stat-value { color: var(--bad); }
+.pill, .badge {
+  display: inline-block;
+  border-radius: var(--r-pill);
+  padding: 0 var(--s3);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+}
+.pill-ok { color: var(--ok); border-color: var(--ok); }
+.pill-warn { color: var(--warn); border-color: var(--warn); }
+.pill-bad { color: var(--bad); border-color: var(--bad); }
+.pill-info, .badge { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.section { margin: var(--s6) 0; }
+.section h2 { font-size: var(--fs-xl); margin: 0 0 var(--s2); }
+.section h2 a { color: inherit; text-decoration: none; }
+.lede { color: var(--muted); margin-top: 0; }
+.table-scroll { overflow-x: auto; margin: var(--s3) 0; }
+.table-scroll table { border-collapse: collapse; width: 100%; font-size: var(--fs-sm); }
+.table-scroll caption {
+  text-align: left;
+  font-weight: var(--fw-semibold);
+  margin-bottom: var(--s2);
+}
+.table-scroll th, .table-scroll td {
+  border-bottom: 1px solid var(--border);
+  padding: var(--s2) var(--s3);
+  text-align: left;
+}
+.table-scroll th { color: var(--muted); font-weight: var(--fw-semibold); }
+.table-scroll .num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--font-mono); }
+.empty, .callout, .figure, .copy-snippet { padding: var(--s4); margin: var(--s3) 0; }
+.empty-title { margin: 0 0 var(--s2); font-weight: var(--fw-semibold); }
+.empty-hint { margin: 0 0 var(--s3); color: var(--muted); }
+.callout p { margin: 0; }
+.callout-info { background: var(--accent-soft); border-color: var(--accent); }
+.callout-ok { border-color: var(--ok); }
+.callout-warn { border-color: var(--warn); }
+.callout-bad { border-color: var(--bad); }
+.figure { margin-left: 0; margin-right: 0; }
+.figure svg { max-width: 100%; height: auto; }
+.figure figcaption { color: var(--muted); font-size: var(--fs-sm); margin-top: var(--s2); }
+.copy-snippet { position: relative; }
+.copy-label { margin: 0 0 var(--s2); color: var(--muted); font-size: var(--fs-sm); }
+.copy-snippet pre {
+  margin: 0;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+.copy-btn, .btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--on-accent);
+  background: var(--accent);
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: var(--s2) var(--s4);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+.copy-snippet .copy-btn { position: absolute; top: var(--s3); right: var(--s3); }
+.meter {
+  position: relative;
+  height: 1.25rem;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+.meter-bar { display: block; height: 100%; background: var(--accent); }
+.meter-ok .meter-bar { background: var(--ok); }
+.meter-warn .meter-bar { background: var(--warn); }
+.meter-bad .meter-bar { background: var(--bad); }
+.meter-value {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+}

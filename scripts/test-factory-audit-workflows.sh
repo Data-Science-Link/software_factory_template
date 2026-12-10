@@ -168,7 +168,7 @@ else
 fi
 
 real_fail="$(echo "$out" | "$PYTHON" -c "import json,sys; print(json.load(sys.stdin)['summary']['fail'])")"
-if [ "${real_fail:-0}" -ge 3 ]; then
+if [ "${real_fail:-0}" -ge 1 ]; then
   ok "live workflows report pending owner-paste items ($real_fail fails)"
 else
   bad "live workflow fail count too low ($real_fail)"
@@ -178,15 +178,9 @@ echo "$out" | "$PYTHON" -c "
 import json,sys
 d=json.load(sys.stdin)
 codes={f['check'] for f in d['findings'] if f['status']=='fail'}
+# pr-check and the OpenCode agent pin already pass on main. The remaining
+# owner-paste gap is the critic review job (#41).
 need={
-    'pr_check_shell_hygiene',
-    'pr_check_pr_check_tests',
-    'pr_check_predict_cost',
-    'pr_check_spec_template_drift',
-    'pr_check_check_docs',
-    'pr_check_prepublic',
-    'oc_agent_python_pin',
-    'approve_oc_workflow_run',
     'critic_review_job',
 }
 miss=need-codes

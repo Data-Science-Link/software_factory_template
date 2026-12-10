@@ -1,17 +1,20 @@
 # Ready to paste into .github/workflows/reusable-factory-site.yml in the template repository (owner paste, #156).
 # Product repos call this file at a pinned tag; callers live under docs/reusable-workflows/callers/.
-# Factory site (#56, epic #169): builds the static factory site (scripts/factory-site-build.sh
-# -> site/) and publishes it. Visibility is checked at run time (D1): a PUBLIC repo deploys to
-# GitHub Pages (Settings -> Pages -> Source: GitHub Actions); a PRIVATE repo only uploads a
-# downloadable `factory-site` artifact and never touches Pages.
+# Factory site (#56, epic #169, shell #324): builds the static factory site
+# (scripts/factory-site-build.sh -> site/) and publishes it. Visibility is checked
+# at run time: a PUBLIC repo deploys to GitHub Pages (Settings -> Pages -> Source:
+# GitHub Actions); a PRIVATE repo only uploads a downloadable `factory-site`
+# artifact and never touches Pages.
 # GITHUB_TOKEN only: no DeepInfra secret, no model calls. Owner paste (high risk).
+# Checkout and install run once, in the build job. Deploy only publishes the
+# artifact that job already uploaded.
 name: reusable-factory-site
 
 on:
   workflow_call:
     inputs:
       factory_ref:
-        description: Semver tag on software_factory_template (must match the @ref on the caller uses line).
+        description: Semver tag on the template repository (must match the @ref on the caller uses line).
         type: string
         required: true
 
@@ -64,44 +67,18 @@ jobs:
           if [ ! -f .factory/models.yaml ]; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
+          # A product repo has no factory/dbt of its own. Copy the template project
+          # so pip and the site build can see requirements-dbt.txt and the models.
+          if [ ! -f factory/dbt/dbt_project.yml ]; then
+            mkdir -p factory
+            rm -rf factory/dbt
+            cp -a "$tpl/factory/dbt" factory/dbt
+          fi
 
       - name: Harden runner (audit egress)
         uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
           egress-policy: audit
-
-
-      - name: Check out product repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check out factory template (pinned ref)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: "{{TEMPLATE_REPO}}"
-          ref: ${{ inputs.factory_ref }}
-          path: factory-template
-          persist-credentials: false
-
-      - name: Install factory tooling from template
-        run: |
-          set -euo pipefail
-          tpl="${GITHUB_WORKSPACE}/factory-template"
-          [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
-          rm -rf scripts
-          cp -a "$tpl/scripts" scripts
-          cp "$tpl/requirements-factory.txt" requirements-factory.txt
-          cp "$tpl/opencode.json" opencode.json
-          mkdir -p .factory
-          for f in FACTORY.md DOCS.md actions-security.md; do
-            [ -f "$tpl/.factory/$f" ] && cp "$tpl/.factory/$f" ".factory/$f"
-          done
-          rm -rf .factory/skills
-          cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
-            cp "$tpl/.factory/models.yaml" .factory/models.yaml
-          fi
 
       - name: Detect repo visibility
         id: vis
@@ -127,6 +104,8 @@ jobs:
       - name: Build the site
         env:
           GH_TOKEN: ${{ github.token }}
+          FACTORY_REF: ${{ inputs.factory_ref }}
+          FACTORY_TEMPLATE_REPO: "{{TEMPLATE_REPO}}"
         run: bash scripts/factory-site-build.sh
 
       - name: Upload Pages artifact (public repo)
@@ -156,75 +135,10 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Check out product repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check out factory template (pinned ref)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: "{{TEMPLATE_REPO}}"
-          ref: ${{ inputs.factory_ref }}
-          path: factory-template
-          persist-credentials: false
-
-      - name: Install factory tooling from template
-        run: |
-          set -euo pipefail
-          tpl="${GITHUB_WORKSPACE}/factory-template"
-          [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
-          rm -rf scripts
-          cp -a "$tpl/scripts" scripts
-          cp "$tpl/requirements-factory.txt" requirements-factory.txt
-          cp "$tpl/opencode.json" opencode.json
-          mkdir -p .factory
-          for f in FACTORY.md DOCS.md actions-security.md; do
-            [ -f "$tpl/.factory/$f" ] && cp "$tpl/.factory/$f" ".factory/$f"
-          done
-          rm -rf .factory/skills
-          cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
-            cp "$tpl/.factory/models.yaml" .factory/models.yaml
-          fi
-
       - name: Harden runner (audit egress)
         uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
         with:
           egress-policy: audit
-
-
-      - name: Check out product repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Check out factory template (pinned ref)
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: "{{TEMPLATE_REPO}}"
-          ref: ${{ inputs.factory_ref }}
-          path: factory-template
-          persist-credentials: false
-
-      - name: Install factory tooling from template
-        run: |
-          set -euo pipefail
-          tpl="${GITHUB_WORKSPACE}/factory-template"
-          [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
-          rm -rf scripts
-          cp -a "$tpl/scripts" scripts
-          cp "$tpl/requirements-factory.txt" requirements-factory.txt
-          cp "$tpl/opencode.json" opencode.json
-          mkdir -p .factory
-          for f in FACTORY.md DOCS.md actions-security.md; do
-            [ -f "$tpl/.factory/$f" ] && cp "$tpl/.factory/$f" ".factory/$f"
-          done
-          rm -rf .factory/skills
-          cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
-            cp "$tpl/.factory/models.yaml" .factory/models.yaml
-          fi
 
       - name: Deploy to GitHub Pages
         id: deployment

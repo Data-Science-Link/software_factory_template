@@ -128,11 +128,9 @@ fi
 # Build the render fixtures into a temp repo-root.
 make_root() {
   local root="$1" fact="$2" models="$3"
-  mkdir -p "$root/.factory" "$root/factory/site" "$root/site-data"
+  mkdir -p "$root/.factory" "$root/site-data"
   cp "$fact" "$root/.factory/FACTORY.md"
   cp "$models" "$root/.factory/models.yaml"
-  cp factory/site/base.html "$root/factory/site/base.html"
-  cp factory/site/style.css "$root/factory/site/style.css"
 }
 
 root="$tmpdir/root"
@@ -144,7 +142,7 @@ if ! "$PYTHON" scripts/factory-site.py --repo-root "$root" --data "$root/site-da
   echo "FAIL  renderer crashed while building the Backlog tab"
   exit 1
 fi
-page="$out/backlog.html"
+page="$out/financials.html"
 
 # ---- test 6: a title with HTML is html.escape-d (no raw <script>) ----
 if ! grep -qF "<script>alert(1)</script>" "$page" \
@@ -161,6 +159,10 @@ fi
 if "$PYTHON" - "$page" <<'PY'
 import re, sys
 html = open(sys.argv[1], encoding="utf-8").read()
+start = html.find('id="forecast"')
+if start < 0:
+    raise SystemExit("forecast anchor missing")
+html = html[start:]
 if "This tab is not available yet" in html:
     raise SystemExit("placeholder shown instead of the Backlog tab")
 if 'class="cards"' not in html:
@@ -195,12 +197,12 @@ fi
 out2="$tmpdir/out2"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root" --data "$root/site-data" \
   --out "$out2" --now "2026-11-11 12:00:00" >/dev/null \
-  && diff "$out/backlog.html" "$out2/backlog.html" >/dev/null; then
+  && diff "$out/financials.html" "$out2/financials.html" >/dev/null; then
   echo "PASS  the render is deterministic with a pinned build time"
   passed=$((passed + 1))
 else
   echo "FAIL  the render is not deterministic with a pinned build time"
-  diff "$out/backlog.html" "$out2/backlog.html" || true
+  diff "$out/financials.html" "$out2/financials.html" || true
   failed=$((failed + 1))
 fi
 
@@ -213,11 +215,12 @@ cp "$empty" "$root2/site-data/backlog.json"
 out3="$tmpdir/out3"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root2" --data "$root2/site-data" \
   --out "$out3" --now "2026-11-11 12:00:00" >/dev/null; then
-  page3="$out3/backlog.html"
-  if grep -q "This tab is not available yet" "$page3"; then
+  page3="$out3/financials.html"
+  forecast3="$(sed -n '/id="forecast"/,$p' "$page3")"
+  if printf '%s\n' "$forecast3" | grep -q "This tab is not available yet"; then
     echo "FAIL  empty issues list rendered the placeholder instead of the tab"
     failed=$((failed + 1))
-  elif grep -q "High priority" "$page3" && grep -q "Open issues" "$page3"; then
+  elif printf '%s\n' "$forecast3" | grep -q "High priority" && printf '%s\n' "$forecast3" | grep -q "Open issues"; then
     echo "PASS  an empty issues list renders the Backlog tab with zero counts, not the placeholder"
     passed=$((passed + 1))
   else
@@ -287,7 +290,7 @@ cp "$labeled" "$root4/site-data/backlog.json"
 out4="$tmpdir/out-labeled"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root4" --data "$root4/site-data" \
   --out "$out4" --now "2026-11-11 12:00:00" >/dev/null; then
-  page4="$out4/backlog.html"
+  page4="$out4/financials.html"
   if grep -q "backlog-unlabeled" "$page4" || grep -q 'card-label">Unlabeled' "$page4"; then
     echo "FAIL  fully labeled backlog still shows an unlabeled notice or card"
     failed=$((failed + 1))

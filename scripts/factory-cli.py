@@ -173,7 +173,7 @@ COMMANDS: tuple[CommandSpec, ...] = (
         "site",
         "Spend & Site",
         "factory-site.py",
-        "Render the static four-tab factory site from source files.",
+        "Render the factory dashboard (About, Financials, Data & Architecture).",
     ),
     CommandSpec(
         "site-smoke",

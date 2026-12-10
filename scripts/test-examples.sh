@@ -238,8 +238,6 @@ if [ "$site_build_rc" -ne 0 ] || [ ! -f "$site_out/financials.html" ]; then
 else
   ok "factory-site.py preview from sample-runs"
 fi
-cp factory/site/style.css "$site_out/style.css"
-
 fin="$site_out/financials.html"
 set +e
 smoke_out="$("$PYTHON" scripts/factory-site-smoke.py "$site_out" 2>&1)"
