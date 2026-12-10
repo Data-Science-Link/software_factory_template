@@ -1,0 +1,23 @@
+{
+  "model": "rpt_issue_target_compliance",
+  "rows": [
+    {
+      "issue": 7,
+      "runs": 1,
+      "spend_usd": 0.42,
+      "issue_target_usd": 0.25,
+      "issue_cap_usd": 2,
+      "under_target": false,
+      "under_cap": true
+    },
+    {
+      "issue": null,
+      "runs": 1,
+      "spend_usd": 0.42,
+      "issue_target_usd": 0.25,
+      "issue_cap_usd": 2,
+      "under_target": false,
+      "under_cap": true
+    }
+  ]
+}
