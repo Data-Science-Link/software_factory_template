@@ -1,0 +1,11 @@
+[
+  {
+    "planned_count": 1,
+    "forecast_usd": 0.006123,
+    "low_usd": 0.006123,
+    "high_usd": 0.006123,
+    "month_budget_remaining": 9.5,
+    "week_budget_remaining": 1.8,
+    "verdict": "Planned work fits the monthly budget"
+  }
+]

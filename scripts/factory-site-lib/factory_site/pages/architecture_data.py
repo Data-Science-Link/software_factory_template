@@ -31,6 +31,8 @@ INTERNAL_MARTS = set()
 # One sentence per singular test. A drift test fails when a new assert_*.sql has none.
 SINGULAR_SENTENCES = {
     "assert_actions_minutes_under_warn": "Actions minutes stay under the warning percent of the monthly quota.",
+    "assert_agg_spend_by_pr_matches_runs": "PR spend matches the sum of run costs that recorded a pull request.",
+    "assert_agg_spend_by_pr_unique": "Each pull request and issue pair appears once.",
     "assert_actual_cost_non_negative": "Staging actual cost is never negative.",
     "assert_cfo_monthly_matches_runs": "Monthly CFO spend matches the sum of the underlying run costs.",
     "assert_cost_recomputes": "Recomputed cost from tokens times price matches the stored cost.",
@@ -42,6 +44,8 @@ SINGULAR_SENTENCES = {
     "assert_model_efficiency_counts_match_runs": "Efficiency run counts match the fact table.",
     "assert_monthly_budget_math": "Monthly budget percent matches spend divided by budget.",
     "assert_no_negative_run_costs": "No fact-table run cost is negative.",
+    "assert_planned_work_estimate_bounds": "Planned-work estimates stay between zero and the issue cap.",
+    "assert_planned_work_range_order": "The low, the point estimate, and the high stay in that order.",
     "assert_token_counts_non_negative": "Token counts are never negative, and cached tokens do not exceed input tokens.",
     "assert_weekly_budget_math": "Weekly budget percent matches spend divided by budget.",
     "assert_work_type_spend_matches_runs": "Spend by work type matches the sum of run costs.",

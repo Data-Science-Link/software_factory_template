@@ -1,0 +1,14 @@
+[
+  {
+    "issue": 5,
+    "title": "Selected work that does not fit",
+    "priority": "high",
+    "risk": "normal",
+    "is_selected": true,
+    "estimate_usd": 20.0,
+    "low_usd": 20.0,
+    "high_usd": 20.0,
+    "predicted_basis": "target default",
+    "range_note": "not enough history"
+  }
+]

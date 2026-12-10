@@ -263,14 +263,13 @@ fi
   --out "$out_all" \
   --data "$data_all" \
   --now "$PINNED_NOW" >/dev/null
-if grep -q 'id="financials-pacing-banner"' "$out_all/financials.html" \
+if grep -q 'id="summary"' "$out_all/financials.html" \
    && grep -q 'id="financials-export-work-type-csv"' "$out_all/financials.html" \
-   && grep -q 'id="backlog-filter-reset"' "$out_all/financials.html" \
-   && grep -q 'Showing' "$out_all/financials.html" \
-   && grep -q 'issues</p>' "$out_all/financials.html"; then
-  pass "sample build wires Financials pacing and Backlog reset/count controls"
+   && grep -q 'id="forecast"' "$out_all/financials.html" \
+   && grep -q 'data-fin-switch="forecast"' "$out_all/financials.html"; then
+  pass "sample build wires the Financials summary, CSV export, and forecast"
 else
-  fail "sample build wires Financials pacing and Backlog reset/count controls"
+  fail "sample build wires the Financials summary, CSV export, and forecast"
 fi
 
 # ---- 11. Wide graph: seven-plus children downstream of fct ----

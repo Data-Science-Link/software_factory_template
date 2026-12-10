@@ -81,19 +81,24 @@ def render_tabs(pages, current_filename):
     return "\n      ".join(parts)
 
 
-def page_assets(stem, legacy):
-    """Page CSS/JS when those files exist, plus legacy assets while legacy=True."""
+def _page_assets(stem, legacy):
+    """Legacy sheets stay on pages that still embed the old renderer.
+
+    A page also loads assets/<stem>.css and assets/<stem>.js when those files
+    exist, so one page can ship its own sheet without editing the others.
+    Page sheets come after the legacy sheet so they can override it.
+    """
     assets = Path(__file__).resolve().parent / "assets"
     css = []
     js = []
-    if (assets / "{}.css".format(stem)).is_file():
-        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(esc(stem)))
     if legacy:
         css.append('<link rel="stylesheet" href="assets/legacy.css">')
         js.append('<script src="assets/legacy.js" defer></script>')
+    if (assets / "{}.css".format(stem)).is_file():
+        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(esc(stem)))
     if (assets / "{}.js".format(stem)).is_file():
         js.append('<script src="assets/{}.js" defer></script>'.format(esc(stem)))
-    return "".join(css), "".join(js)
+    return "\n".join(css), "\n".join(js)
 
 
 def render_page(identity, page, content_html, meta, tabs_html):
@@ -119,7 +124,7 @@ def render_page(identity, page, content_html, meta, tabs_html):
     repo_link = ""
     if identity.get("url"):
         repo_link = ' · <a href="{}">Repository</a>'.format(esc(identity["url"]))
-    extra_css, extra_js = page_assets(stem, legacy)
+    extra_css, extra_js = _page_assets(stem, legacy)
     mode_label = "sample data" if meta.get("data_mode") == "sample" else "live data"
     return _PAGE.substitute(
         title=esc(title),

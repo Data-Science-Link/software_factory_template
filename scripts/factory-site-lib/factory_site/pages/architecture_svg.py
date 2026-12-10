@@ -241,7 +241,7 @@ def system_svg(wide=True):
             )
     for x1, y1, x2, y2 in segments:
         parts.append(
-            '<path class="arch-arrow" d="M{:.1f},{:.1f} L{:.1f},{:.1f}"/>'.format(x1, y1, x2, y2)
+            '<path class="arch-arrow" d="M{:.0f},{:.0f}L{:.0f},{:.0f}"/>'.format(x1, y1, x2, y2)
         )
     for block in BLOCKS:
         x, y, w, h = boxes[block["id"]]
@@ -434,8 +434,8 @@ def _node(item, x, y, w, h, layer):
     return (
         '<a class="dbt-lineage-node layer-{layer}" href="{href}" data-model="{model}" '
         'data-layer="{layer}" aria-label="{name}">'
-        '<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="6"/>'
-        '<text x="{cx:.1f}" y="{cy:.1f}" text-anchor="middle">{label}</text></a>'
+        '<rect x="{x:.0f}" y="{y:.0f}" width="{w:.0f}" height="{h:.0f}" rx="6"/>'
+        '<text x="{cx:.0f}" y="{cy:.0f}" text-anchor="middle">{label}</text></a>'
     ).format(
         layer=esc(layer), href=esc(href), model=esc(model), name=esc(name),
         x=x, y=y, w=w, h=h, cx=x + w / 2, cy=y + h / 2 + 4, label=esc(label),
@@ -450,7 +450,7 @@ def _edge(src, dst, from_name, to_name):
         x2 = dst[0] + dst[2]
         y2 = dst[1] + dst[3] / 2
         bulge = 22
-        path = "M{:.1f},{:.1f} C{:.1f},{:.1f} {:.1f},{:.1f} {:.1f},{:.1f}".format(
+        path = "M{:.0f},{:.0f}C{:.0f},{:.0f} {:.0f},{:.0f} {:.0f},{:.0f}".format(
             x1, y1, x1 + bulge, y1, x2 + bulge, y2, x2, y2
         )
     else:
@@ -459,7 +459,7 @@ def _edge(src, dst, from_name, to_name):
         x2 = dst[0]
         y2 = dst[1] + dst[3] / 2
         mx = (x1 + x2) / 2
-        path = "M{:.1f},{:.1f} C{:.1f},{:.1f} {:.1f},{:.1f} {:.1f},{:.1f}".format(
+        path = "M{:.0f},{:.0f}C{:.0f},{:.0f} {:.0f},{:.0f} {:.0f},{:.0f}".format(
             x1, y1, mx, y1, mx, y2, x2, y2
         )
     return (

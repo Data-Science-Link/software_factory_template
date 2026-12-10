@@ -39,6 +39,9 @@ TABLES = (
     "mart_model_efficiency",
     "mart_monthly_cfo",
     "mart_spend_by_work_type",
+    "agg_spend_by_pr",
+    "fct_planned_work_forecast",
+    "rpt_forecast_summary",
 )
 
 SCHEMA_FILES = (

@@ -162,7 +162,9 @@
         var id = node.getAttribute("data-model") || "";
         var nodeLayer = node.getAttribute("data-layer") || "";
         var match = document.getElementById("model-" + id);
-        var blob = match ? (match.getAttribute("data-search") || "").toLowerCase() : id.toLowerCase();
+        var blob = match
+          ? ((match.getAttribute("data-search") || "") + " " + (match.textContent || "")).toLowerCase()
+          : id.toLowerCase();
         var ok = (!query || blob.indexOf(query) !== -1) && (layer === "all" || nodeLayer === layer || nodeLayer === "site");
         node.style.display = ok ? "" : "none";
       });

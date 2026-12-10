@@ -305,3 +305,84 @@ models:
         description: "True when spend is at or below the target."
       - name: under_cap
         description: "True when spend is at or below the cap."
+
+  - name: agg_spend_by_pr
+    meta:
+      grain: one row per pull request and issue
+    description: "One row per pull request and issue for runs that recorded a PR."
+    columns:
+      - name: pr
+        description: "Pull request number."
+        data_tests:
+          - not_null
+      - name: issue
+        description: "Issue number the PR's runs belong to."
+      - name: runs
+        description: "Runs that touched this PR and issue."
+      - name: spend_usd
+        description: "Sum of actual cost in USD."
+      - name: predicted_usd
+        description: "Sum of predicted cost in USD."
+      - name: first_run_at_utc
+        description: "Earliest run start in UTC."
+      - name: last_outcome
+        description: "Outcome of the latest run."
+
+  - name: fct_planned_work_forecast
+    meta:
+      grain: one row per open non-epic issue
+    description: "One row per open non-epic issue with a cost estimate, basis, and range."
+    data_tests:
+      - unique:
+          column_name: issue
+      - not_null:
+          column_name: issue
+      - not_null:
+          column_name: estimate_usd
+    columns:
+      - name: issue
+        description: "Issue number."
+      - name: title
+        description: "Issue title from the backlog seed."
+      - name: priority
+        description: "priority label, or none."
+      - name: risk
+        description: "risk label, or unlabeled."
+      - name: is_selected
+        description: "True when the issue carries factory:selected."
+      - name: estimate_usd
+        description: "Point estimate in USD, never above the issue cap."
+      - name: predicted_basis
+        description: "approved spec, history median, or target default."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["approved spec", "history median", "target default"]
+      - name: low_usd
+        description: "Low end of the range, or the point estimate when history is thin."
+      - name: high_usd
+        description: "High end of the range, or the point estimate when history is thin."
+      - name: range_note
+        description: "range, or not enough history when fewer than 5 issues have spend."
+
+  - name: rpt_forecast_summary
+    meta:
+      grain: one row for the forecast
+    description: "One row: selected-work forecast against remaining month and week budget."
+    columns:
+      - name: planned_count
+        description: "Selected non-epic issues."
+        data_tests:
+          - not_null
+      - name: forecast_usd
+        description: "Sum of selected estimates."
+      - name: low_usd
+        description: "Sum of selected lows."
+      - name: high_usd
+        description: "Sum of selected highs."
+      - name: month_budget_remaining
+        description: "Monthly budget minus month-to-date variable spend."
+      - name: week_budget_remaining
+        description: "Weekly budget minus trailing-seven-day spend."
+      - name: verdict
+        description: "Whether selected work fits the remaining monthly budget."

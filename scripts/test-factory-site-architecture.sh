@@ -11,7 +11,21 @@ ROOT="$(pwd)"
 passed=0
 failed=0
 tmpdir="$(mktemp -d)"
-trap 'rm -rf "$tmpdir"' EXIT
+results="$ROOT/factory/dbt/target/run_results.json"
+saved="$tmpdir/run_results.saved.json"
+moved=0
+cleanup() {
+  if [ "${moved:-0}" -eq 1 ] && [ -f "$saved" ]; then
+    mkdir -p "$(dirname "$results")"
+    mv "$saved" "$results"
+  fi
+  rm -rf "$tmpdir"
+}
+trap cleanup EXIT
+if [ -f "$results" ]; then
+  mv "$results" "$saved"
+  moved=1
+fi
 
 pass() { echo "PASS  $1"; passed=$((passed + 1)); }
 fail() { echo "FAIL  $1"; failed=$((failed + 1)); }

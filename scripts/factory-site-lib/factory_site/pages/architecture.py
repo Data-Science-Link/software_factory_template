@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from html import escape
 from pathlib import Path
 
 from ..components import callout, card, data_table, empty_state, esc, sample_badge, section, svg_figure
@@ -377,7 +378,9 @@ def _contract_section(ctx, manifest):
         text = json.dumps(record, sort_keys=True, separators=(", ", ": "))
         body.append(
             "<details><summary>Example record</summary>"
-            '<pre class="example-record"><code>{}</code></pre></details>'.format(esc(text))
+            '<pre class="example-record"><code>{}</code></pre></details>'.format(
+                escape(text, quote=False)
+            )
         )
     else:
         body.append(empty_state(
@@ -459,7 +462,6 @@ def _catalog(manifest, nodes):
         uid = node.get("unique_id") or ""
         name = node.get("name") or ""
         layer = layer_of(node)
-        blob = " ".join([name, layer, grain_of(node)])
         ups = _names(upstream.get(uid) or [], by_id)
         downs = _names(downstream.get(uid) or [], by_id)
         up_html = ", ".join(
@@ -468,23 +470,21 @@ def _catalog(manifest, nodes):
         down_html = ", ".join(
             '<a href="#model-{}">{}</a>'.format(esc(item), esc(item)) for item in downs
         ) or "(none)"
-        cols = column_names(node)
+        cols = column_names(node, limit=4)
         tests = test_names.get(uid) or []
         parts.append(
-            '<section class="dbt-model" id="model-{name}" data-search="{blob}" data-layer="{layer}">'
+            '<section class="dbt-model" id="model-{name}" data-layer="{layer}">'
             "<h3>{name}</h3><p>{desc}</p>"
-            "<p><strong>Layer.</strong> {layer}. <strong>Grain.</strong> {grain}. "
-            "<strong>Columns.</strong> {cols}. <strong>Tests.</strong> {tests}.</p>"
+            "<p>Layer {layer}. Grain {grain}. Columns {cols}. Tests {tests}.</p>"
             "<p><strong>Upstream:</strong> {up}</p>"
             "<p><strong>Downstream:</strong> {down}</p>"
-            "<p><strong>Feeds:</strong> {feed}</p></section>".format(
+            "<p>Feeds {feed}</p></section>".format(
                 name=esc(name),
-                blob=esc(blob),
                 layer=esc(layer),
                 desc=esc(description_of(node)),
                 grain=esc(grain_of(node)),
-                cols=esc(", ".join(cols) if cols else "none listed"),
-                tests=esc("{} ({})".format(len(tests), ", ".join(tests)) if tests else "none listed"),
+                cols=esc(", ".join(cols) if cols else "none"),
+                tests=esc(str(len(tests))),
                 up=up_html,
                 down=down_html,
                 feed=esc(feeds_of(name, layer) or "not a page mart"),

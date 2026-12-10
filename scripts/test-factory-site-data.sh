@@ -303,6 +303,28 @@ else
   failed=$((failed + 1))
 fi
 
+# ---- CFO and model-efficiency marts are copied, or derived when the export omits them ----
+cfo_src="$tmpdir/cfo-src"
+cfo_out="$tmpdir/cfo-out"
+mkdir -p "$cfo_src"
+cp tests/site-data/sample-marts/*.json "$cfo_src/"
+rm -f "$cfo_src/mart_monthly_cfo.json" "$cfo_src/mart_model_efficiency.json"
+if "$PYTHON" scripts/factory-site-data.py --source "$cfo_src" --out "$cfo_out" >/dev/null \
+  && "$PYTHON" - "$cfo_out/mart_monthly_cfo.json" "$cfo_out/mart_model_efficiency.json" <<'PY'
+import json, sys
+for path in sys.argv[1:]:
+    rows = json.load(open(path, encoding="utf-8")).get("rows") or []
+    if not rows:
+        raise SystemExit("empty " + path)
+PY
+then
+  echo "PASS  missing CFO and model-efficiency marts are derived from fct_agent_runs"
+  passed=$((passed + 1))
+else
+  echo "FAIL  missing CFO and model-efficiency marts are derived from fct_agent_runs"
+  failed=$((failed + 1))
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed"
 if [ "$failed" -gt 0 ]; then
