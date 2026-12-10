@@ -482,15 +482,13 @@ ok14=1
 for page in index.html financials.html architecture.html; do
   grep -qF 'id="theme-toggle"' "site/$page" || ok14=0
 done
-grep -qF 'id="backlog-filter-bar"' site/financials.html || ok14=0
-grep -qF 'data-filter="high-priority"' site/financials.html || ok14=0
-grep -qF 'id="backlog-filter-count"' site/financials.html || ok14=0
-grep -qF 'id="financials-export-csv"' site/financials.html || ok14=0
-grep -qF 'id="financials-runs-table"' site/financials.html || ok14=0
+grep -qF 'id="forecast"' site/financials.html || ok14=0
+grep -qF 'data-fin-switch="forecast"' site/financials.html || ok14=0
+grep -qF 'id="financials-export-work-type-csv"' site/financials.html || ok14=0
 grep -qF 'class="copy-btn"' site/index.html || ok14=0
 grep -qF 'id="quickstart-cmd-0"' site/index.html || ok14=0
 if [ "$ok14" = 1 ]; then
-  echo "PASS  theme toggle, backlog filters, CSV export, and copy buttons render"
+  echo "PASS  theme toggle, forecast toggle, CSV export, and copy buttons render"
   passed=$((passed + 1))
 else
   echo "FAIL  UX controls missing from sample site HTML"

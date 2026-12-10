@@ -1,0 +1,32 @@
+[
+  {
+    "month_start": "2026-09-01",
+    "run_count": 0,
+    "distinct_issues": 0,
+    "total_cost_usd": 0.0,
+    "monthly_budget_usd": 10.0,
+    "budget_used_pct": 0.0,
+    "pass_rate_pct": null,
+    "avg_cost_per_issue_usd": null
+  },
+  {
+    "month_start": "2026-10-01",
+    "run_count": 0,
+    "distinct_issues": 0,
+    "total_cost_usd": 0.0,
+    "monthly_budget_usd": 10.0,
+    "budget_used_pct": 0.0,
+    "pass_rate_pct": null,
+    "avg_cost_per_issue_usd": null
+  },
+  {
+    "month_start": "2026-11-01",
+    "run_count": 4,
+    "distinct_issues": 4,
+    "total_cost_usd": 0.032112,
+    "monthly_budget_usd": 10.0,
+    "budget_used_pct": 0.32112,
+    "pass_rate_pct": 50.0,
+    "avg_cost_per_issue_usd": 0.008028
+  }
+]

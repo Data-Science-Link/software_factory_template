@@ -1,0 +1,17 @@
+[
+  {
+    "model": "deepseek-ai/deepseek-v4-flash-0731",
+    "harness": "opencode-github-action",
+    "provider": "deepinfra",
+    "efficiency_grain_key": "deepseek-ai/deepseek-v4-flash-0731::opencode-github-action::deepinfra",
+    "run_count": 4,
+    "passed_count": 2,
+    "pass_rate_pct": 50.0,
+    "total_cost_usd": 0.032112,
+    "avg_cost_usd": 0.008028,
+    "median_cost_usd": 0.009933,
+    "cost_per_passed_run_usd": 0.016056,
+    "total_tokens": 1256800,
+    "avg_duration_seconds": 417.75
+  }
+]
