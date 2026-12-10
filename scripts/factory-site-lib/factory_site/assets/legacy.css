@@ -331,79 +331,6 @@
   border-color: var(--ok); color: var(--ok);
 }
 
-.legacy .financials-runs-toolbar, .legacy .financials-work-type-toolbar {
-  margin: 0.5rem 0 0.75rem;
-}
-
-.legacy .financials-pacing {
-  margin: 0 0 1.25rem;
-    padding: 1rem 1.1rem;
-    border: 1px solid var(--fs-border);
-    border-radius: 0.35rem;
-    background: var(--fs-surface);
-    box-shadow: var(--fs-shadow);
-}
-
-.legacy .financials-pacing-head {
-  display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.65rem 1rem;
-    margin-bottom: 0.75rem;
-}
-
-.legacy .financials-pacing-badge {
-  display: inline-block;
-    font-size: 0.85rem;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    text-transform: uppercase;
-    padding: 0.25rem 0.65rem;
-    border-radius: 999px;
-    border: 1px solid var(--fs-border);
-    background: var(--fs-accent-soft);
-}
-
-.legacy .financials-pacing--watch .financials-pacing-badge {
-  border-color: var(--warn);
-    background: var(--surface-2);
-    color: var(--warn);
-}
-
-.legacy .financials-pacing--over-budget .financials-pacing-badge {
-  border-color: var(--bad);
-    background: var(--surface-2);
-    color: var(--bad);
-}
-
-.legacy .financials-pacing--no-cap .financials-pacing-badge {
-  border-color: var(--fs-muted);
-    background: var(--fs-row-alt);
-    color: var(--fs-muted);
-    text-transform: none;
-}
-
-.legacy .financials-pacing-summary {
-  margin: 0;
-    font-size: 0.92rem;
-    color: var(--fs-text);
-    flex: 1 1 14rem;
-}
-
-.legacy .financials-pacing-hint-label {
-  margin: 0 0 0.35rem;
-    font-size: 0.85rem;
-    color: var(--fs-muted);
-}
-
-.legacy .backlog-filter-toolbar {
-  display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.65rem 1rem;
-    margin-top: 0.35rem;
-}
-
 .legacy .btn-secondary {
   padding: 0.4rem 0.85rem;
     font-size: 0.9rem;
@@ -411,55 +338,11 @@
     border-color: var(--fs-accent);
 }
 
-.legacy .backlog-filter {
-  margin: 0.75rem 0 1rem;
-    padding: 0.75rem 1rem;
-    border: 1px solid var(--fs-border);
-    border-radius: 0.35rem;
-    background: var(--fs-surface);
-    box-shadow: var(--fs-shadow);
-}
-
-.legacy .backlog-search {
-  width: 100%;
-    max-width: 24rem;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid var(--fs-border);
-    border-radius: 0.3rem;
-    background: var(--fs-bg);
-    color: var(--fs-text);
-    font: inherit;
-}
-
 .legacy .backlog-search-label {
   display: block;
     font-size: 0.85rem;
     color: var(--fs-muted);
     margin-bottom: 0.35rem;
-}
-
-.legacy .filter-pills {
-  display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem;
-    margin: 0.75rem 0 0.35rem;
-}
-
-.legacy .filter-pill {
-  padding: 0.3rem 0.7rem;
-    font-size: 0.85rem;
-}
-
-.legacy .filter-pill.is-active {
-  background: var(--fs-accent-soft);
-    border-color: var(--fs-accent);
-    font-weight: 600;
-}
-
-.legacy .backlog-filter-count {
-  margin: 0.35rem 0 0;
-    font-size: 0.85rem;
-    color: var(--fs-muted);
 }
 
 .legacy .sortable-table th.sortable {

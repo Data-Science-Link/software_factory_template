@@ -1,0 +1,41 @@
+[
+  {
+    "issue": 5,
+    "title": "A title with <script>alert(1)</script> & stuff \ud83d\ude00",
+    "priority": "low",
+    "risk": "low",
+    "is_selected": true,
+    "estimate_usd": 0.006123,
+    "low_usd": 0.006123,
+    "high_usd": 0.006123,
+    "predicted_basis": "history median",
+    "range_note": "not enough history",
+    "url": "https://github.com/example/factory/issues/5"
+  },
+  {
+    "issue": 2,
+    "title": "Fix the deploy script",
+    "priority": "high",
+    "risk": "medium",
+    "is_selected": false,
+    "estimate_usd": 0.006123,
+    "low_usd": 0.006123,
+    "high_usd": 0.006123,
+    "predicted_basis": "history median",
+    "range_note": "not enough history",
+    "url": "https://github.com/example/factory/issues/2"
+  },
+  {
+    "issue": 3,
+    "title": "A task with no labels",
+    "priority": "none",
+    "risk": "unlabeled",
+    "is_selected": false,
+    "estimate_usd": 0.006123,
+    "low_usd": 0.006123,
+    "high_usd": 0.006123,
+    "predicted_basis": "history median",
+    "range_note": "not enough history",
+    "url": "https://github.com/example/factory/issues/3"
+  }
+]

@@ -155,41 +155,32 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 7: the tab renders summary cards, priority x risk table, epic list and sorted table ----
+# ---- test 7: forecast section links issues and shows epic progress ----
 if "$PYTHON" - "$page" <<'PY'
-import re, sys
+import sys
 html = open(sys.argv[1], encoding="utf-8").read()
 start = html.find('id="forecast"')
 if start < 0:
     raise SystemExit("forecast anchor missing")
 html = html[start:]
 if "This tab is not available yet" in html:
-    raise SystemExit("placeholder shown instead of the Backlog tab")
-if 'class="cards"' not in html:
-    raise SystemExit("summary cards missing")
-if "Risk \\ Priority" not in html:
-    raise SystemExit("priority x risk table missing")
-if "2 / 5 done" not in html:
-    raise SystemExit("epic list with done/total missing")
-if 'href="https://github.com/example/factory/issues/1"' not in html:
-    raise SystemExit("issue link missing")
-if 'href="https://github.com/example/factory/issues/2"' not in html:
-    raise SystemExit("issue link missing")
-if 'href="https://github.com/example/factory/issues/5"' not in html:
-    raise SystemExit("issue link missing")
-# Sorted issue table: high priority (1,2) before low (5) before none (3).
-tbl = re.search(r'<table id="backlog-issues-table">(.*?)</table>', html, re.S)
-if not tbl:
-    raise SystemExit("no backlog issues table")
-rows = re.findall(r"<tr[^>]*>\s*<th>(high|low|none)</th>", tbl.group(1))
-if rows != ["high", "high", "low", "none"]:
-    raise SystemExit("issue table not sorted by priority: %r" % rows)
+    raise SystemExit("placeholder shown instead of the forecast")
+for href in (
+    "https://github.com/example/factory/issues/2",
+    "https://github.com/example/factory/issues/5",
+):
+    if href not in html:
+        raise SystemExit("missing %s" % href)
+if "2/5 done" not in html:
+    raise SystemExit("epic progress missing")
+if "target default" not in html and "history median" not in html:
+    raise SystemExit("estimate basis missing")
 PY
 then
-  echo "PASS  the Backlog tab renders summary cards, priority x risk table, epic list and sorted issue table with links"
+  echo "PASS  the forecast section links issues and shows epic progress"
   passed=$((passed + 1))
 else
-  echo "FAIL  the Backlog tab did not render the expected content"
+  echo "FAIL  the forecast section did not render the expected content"
   failed=$((failed + 1))
 fi
 
@@ -218,13 +209,13 @@ if "$PYTHON" scripts/factory-site.py --repo-root "$root2" --data "$root2/site-da
   page3="$out3/financials.html"
   forecast3="$(sed -n '/id="forecast"/,$p' "$page3")"
   if printf '%s\n' "$forecast3" | grep -q "This tab is not available yet"; then
-    echo "FAIL  empty issues list rendered the placeholder instead of the tab"
+    echo "FAIL  empty issues list rendered the placeholder instead of the forecast"
     failed=$((failed + 1))
-  elif printf '%s\n' "$forecast3" | grep -q "High priority" && printf '%s\n' "$forecast3" | grep -q "Open issues"; then
-    echo "PASS  an empty issues list renders the Backlog tab with zero counts, not the placeholder"
+  elif printf '%s\n' "$forecast3" | grep -q "Nothing is selected for the factory yet"; then
+    echo "PASS  an empty issues list renders the forecast empty state, not the placeholder"
     passed=$((passed + 1))
   else
-    echo "FAIL  empty issues list did not render the full Backlog tab"
+    echo "FAIL  empty issues list did not render the forecast empty state"
     failed=$((failed + 1))
   fi
 else
@@ -232,25 +223,18 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 10: unlabeled count and triage note when issues lack priority/risk labels ----
+# ---- test 10: unlabeled count on the forecast health line ----
 if "$PYTHON" - "$page" <<'PY'
-import re, sys
+import sys
 html = open(sys.argv[1], encoding="utf-8").read()
-if "Unlabeled issues:" not in html or "backlog-unlabeled" not in html:
-    raise SystemExit("unlabeled notice missing")
-if "priority:high" not in html or "risk:low" not in html:
-    raise SystemExit("label how-to text missing")
-# Fixture issue #3 has no priority/risk labels -> 1 unlabeled.
-if not re.search(r'Unlabeled issues:</strong>\s*1 open issue', html):
-    raise SystemExit("unlabeled count wrong (expected 1)")
-if not re.search(r'card-label">Unlabeled</span><span class="card-value">1</span>', html):
-    raise SystemExit("Unlabeled summary card missing or wrong count")
+if "1 unlabeled" not in html:
+    raise SystemExit("unlabeled count missing")
 PY
 then
-  echo "PASS  backlog tab shows unlabeled count and triage note for partly labeled issues"
+  echo "PASS  forecast health line counts unlabeled issues"
   passed=$((passed + 1))
 else
-  echo "FAIL  backlog tab did not render the unlabeled count or triage note"
+  echo "FAIL  forecast health line did not count unlabeled issues"
   failed=$((failed + 1))
 fi
 
@@ -291,11 +275,11 @@ out4="$tmpdir/out-labeled"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root4" --data "$root4/site-data" \
   --out "$out4" --now "2026-11-11 12:00:00" >/dev/null; then
   page4="$out4/financials.html"
-  if grep -q "backlog-unlabeled" "$page4" || grep -q 'card-label">Unlabeled' "$page4"; then
-    echo "FAIL  fully labeled backlog still shows an unlabeled notice or card"
+  if grep -q "unlabeled" "$page4"; then
+    echo "FAIL  fully labeled backlog still shows an unlabeled count"
     failed=$((failed + 1))
   else
-    echo "PASS  fully labeled backlog omits unlabeled notice and summary card"
+    echo "PASS  fully labeled backlog omits the unlabeled count"
     passed=$((passed + 1))
   fi
 else

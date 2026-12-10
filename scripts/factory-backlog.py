@@ -269,6 +269,7 @@ def normalize_item(item, issues_index, sub_issues_by_epic):
         "priority": normalize_priority(names),
         "risk": normalize_risk(names),
         "status": normalize_status(names),
+        "selected": "factory:selected" in names,
     }
     if "epic" in names:
         done, total = epic_done_total(item, issues_index, sub_issues_by_epic)

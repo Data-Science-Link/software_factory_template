@@ -36,9 +36,19 @@ EXPORTED_MODELS = (
     "rpt_issue_target_compliance",
 )
 
-# Optional CFO marts: exported when present in --source, else derived from fct_agent_runs.
+# Derived when the dbt JSON is missing. Present files are copied as-is.
 OPTIONAL_DERIVED_MARTS = (
     "mart_spend_by_work_type",
+    "mart_model_efficiency",
+    "mart_monthly_cfo",
+    "agg_spend_by_pr",
+)
+
+# Copied when the dbt export wrote them. A missing file is left absent so the
+# page can build the forecast from backlog.json instead of an empty stand-in.
+COPY_IF_PRESENT = (
+    "fct_planned_work_forecast",
+    "rpt_forecast_summary",
 )
 
 DEFAULT_BUDGET = {
@@ -235,6 +245,223 @@ def compute_mart_spend_by_work_type(agent_rows):
         )
     )
     return out
+
+
+def _median(values):
+    ordered = sorted(values)
+    count = len(ordered)
+    if count == 0:
+        return None
+    mid = count // 2
+    if count % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2.0
+
+
+def _month_floor(day):
+    return date(day.year, day.month, 1)
+
+
+def _shift_month(day, delta):
+    index = day.month - 1 + delta
+    year = day.year + index // 12
+    month = index % 12 + 1
+    return date(year, month, 1)
+
+
+def compute_mart_model_efficiency(agent_rows):
+    """Mirror mart_model_efficiency.sql when the dbt JSON was not exported."""
+    groups = {}
+    for row in agent_rows:
+        if not isinstance(row, dict):
+            continue
+        model = row.get("model_id") or ""
+        harness = row.get("harness") or ""
+        provider = row.get("provider") or ""
+        key = (str(model), str(harness), str(provider))
+        bucket = groups.setdefault(
+            key,
+            {"costs": [], "passed": 0, "runs": 0, "tokens": 0, "duration": 0.0},
+        )
+        bucket["runs"] += 1
+        cost = safe_float(row.get("actual_cost_usd"))
+        bucket["costs"].append(cost)
+        if row.get("gate_passed"):
+            bucket["passed"] += 1
+        bucket["tokens"] += (
+            safe_int(row.get("tokens_in"))
+            + safe_int(row.get("tokens_out"))
+            + safe_int(row.get("tokens_reasoning"))
+        )
+        bucket["duration"] += safe_float(row.get("duration_s"))
+    out = []
+    for (model, harness, provider), bucket in groups.items():
+        runs = bucket["runs"]
+        passed = bucket["passed"]
+        total = sum(bucket["costs"])
+        out.append(
+            {
+                "model": model,
+                "harness": harness,
+                "provider": provider,
+                "efficiency_grain_key": "{}::{}::{}".format(model, harness, provider),
+                "run_count": runs,
+                "passed_count": passed,
+                "pass_rate_pct": round(passed / runs * 100.0, 6) if runs else None,
+                "total_cost_usd": round(total, 6),
+                "avg_cost_usd": (total / runs) if runs else None,
+                "median_cost_usd": _median(bucket["costs"]),
+                "cost_per_passed_run_usd": (total / passed) if passed else None,
+                "total_tokens": bucket["tokens"],
+                "avg_duration_seconds": (bucket["duration"] / runs) if runs else None,
+            }
+        )
+    out.sort(key=lambda r: (-r["total_cost_usd"], r["efficiency_grain_key"]))
+    return out
+
+
+def compute_mart_monthly_cfo(agent_rows, budget, as_of):
+    """Mirror the three-month mart_monthly_cfo window. Empty when there are no runs."""
+    if not agent_rows:
+        return []
+    monthly_budget = safe_float(budget.get("monthly_usd"), 0.0)
+    end = _month_floor(as_of)
+    months = [_shift_month(end, -2), _shift_month(end, -1), end]
+    grouped = {month: {"runs": 0, "issues": set(), "cost": 0.0, "passed": 0} for month in months}
+    for row in agent_rows:
+        if not isinstance(row, dict):
+            continue
+        raw = str(row.get("run_date") or "")[:10]
+        try:
+            run_day = date.fromisoformat(raw)
+        except ValueError:
+            continue
+        month = _month_floor(run_day)
+        if month not in grouped:
+            continue
+        bucket = grouped[month]
+        bucket["runs"] += 1
+        issue = row.get("issue")
+        if issue is not None:
+            bucket["issues"].add(issue)
+        bucket["cost"] += safe_float(row.get("actual_cost_usd"))
+        if row.get("gate_passed"):
+            bucket["passed"] += 1
+    out = []
+    for month in months:
+        bucket = grouped[month]
+        runs = bucket["runs"]
+        issues = len(bucket["issues"])
+        cost = bucket["cost"]
+        if monthly_budget > 0:
+            used = round(cost / monthly_budget * 100.0, 6)
+        else:
+            used = None
+        out.append(
+            {
+                "month_start": month.isoformat(),
+                "run_count": runs,
+                "distinct_issues": issues,
+                "total_cost_usd": round(cost, 6),
+                "monthly_budget_usd": monthly_budget,
+                "budget_used_pct": used,
+                "pass_rate_pct": round(bucket["passed"] / runs * 100.0, 6) if runs else None,
+                "avg_cost_per_issue_usd": (cost / issues) if issues else None,
+            }
+        )
+    return out
+
+
+def compute_agg_spend_by_pr(agent_rows):
+    """One row per (pr, issue) for runs that recorded a pull request."""
+    groups = {}
+    for row in agent_rows:
+        if not isinstance(row, dict):
+            continue
+        pr = row.get("pr")
+        if pr is None or pr == "":
+            continue
+        issue = row.get("issue")
+        key = (pr, issue)
+        bucket = groups.setdefault(
+            key,
+            {
+                "runs": 0,
+                "spend_usd": 0.0,
+                "predicted_usd": 0.0,
+                "first_run_at_utc": None,
+                "last_outcome": None,
+                "last_at": None,
+            },
+        )
+        bucket["runs"] += 1
+        bucket["spend_usd"] += safe_float(row.get("actual_cost_usd"))
+        bucket["predicted_usd"] += safe_float(row.get("predicted_cost_usd"))
+        started = row.get("started_at_utc")
+        if started and (bucket["first_run_at_utc"] is None or str(started) < str(bucket["first_run_at_utc"])):
+            bucket["first_run_at_utc"] = started
+        if started and (bucket["last_at"] is None or str(started) >= str(bucket["last_at"])):
+            bucket["last_at"] = started
+            bucket["last_outcome"] = row.get("outcome")
+    out = []
+    for (pr, issue), bucket in groups.items():
+        out.append(
+            {
+                "pr": pr,
+                "issue": issue,
+                "runs": bucket["runs"],
+                "spend_usd": round(bucket["spend_usd"], 6),
+                "predicted_usd": round(bucket["predicted_usd"], 6),
+                "first_run_at_utc": bucket["first_run_at_utc"],
+                "last_outcome": bucket["last_outcome"],
+            }
+        )
+    out.sort(key=lambda r: (-r["spend_usd"], str(r["pr"]), str(r["issue"])))
+    return out
+
+
+def derive_optional_mart(model, agent_rows, budget, as_of):
+    if model == "mart_spend_by_work_type":
+        return compute_mart_spend_by_work_type(agent_rows)
+    if model == "mart_model_efficiency":
+        return compute_mart_model_efficiency(agent_rows)
+    if model == "mart_monthly_cfo":
+        return compute_mart_monthly_cfo(agent_rows, budget, as_of)
+    if model == "agg_spend_by_pr":
+        return compute_agg_spend_by_pr(agent_rows)
+    return []
+
+
+def _budget_and_as_of(source: Path, agent_rows):
+    budget = dict(DEFAULT_BUDGET)
+    as_of = None
+    rpt_path = source / "rpt_run_rate.json"
+    if rpt_path.is_file():
+        try:
+            rows = normalize_rows(load_json(rpt_path))
+        except (OSError, ValueError):
+            rows = []
+        if rows:
+            row = rows[0]
+            raw = str(row.get("as_of_date") or "")[:10]
+            try:
+                as_of = date.fromisoformat(raw)
+            except ValueError:
+                as_of = None
+            if row.get("deepinfra_budget_usd") is not None:
+                budget["monthly_usd"] = safe_float(
+                    row.get("deepinfra_budget_usd"), budget["monthly_usd"]
+                )
+    if as_of is None:
+        dates = []
+        for row in agent_rows:
+            raw = str(row.get("run_date") or "")[:10]
+            try:
+                dates.append(date.fromisoformat(raw))
+            except ValueError:
+                continue
+        as_of = max(dates) if dates else date(2026, 11, 11)
+    return budget, as_of
 
 
 def _write_mart_payload(out: Path, model: str, rows) -> None:
@@ -812,10 +1039,7 @@ def synthesize_marts_from_runs(
     _write_mart_payload(out, "fct_agent_runs", agent_rows)
 
     for model in OPTIONAL_DERIVED_MARTS:
-        if model == "mart_spend_by_work_type":
-            rows = compute_mart_spend_by_work_type(agent_rows)
-        else:
-            rows = []
+        rows = derive_optional_mart(model, agent_rows, budget, as_of)
         rows = [sort_value(r) for r in rows]
         rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
         _write_mart_payload(out, model, rows)
@@ -850,14 +1074,22 @@ def export_from_source(source: Path, out: Path) -> None:
         agent_rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
         _write_mart_payload(out, "fct_agent_runs", agent_rows)
 
+    budget, as_of = _budget_and_as_of(source, agent_rows)
     for model in OPTIONAL_DERIVED_MARTS:
         src = source / f"{model}.json"
         if src.is_file():
             rows = normalize_rows(load_json(src))
-        elif model == "mart_spend_by_work_type":
-            rows = compute_mart_spend_by_work_type(agent_rows)
         else:
-            rows = []
+            rows = derive_optional_mart(model, agent_rows, budget, as_of)
+        rows = [sort_value(r) for r in rows]
+        rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+        _write_mart_payload(out, model, rows)
+
+    for model in COPY_IF_PRESENT:
+        src = source / f"{model}.json"
+        if not src.is_file():
+            continue
+        rows = normalize_rows(load_json(src))
         rows = [sort_value(r) for r in rows]
         rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
         _write_mart_payload(out, model, rows)

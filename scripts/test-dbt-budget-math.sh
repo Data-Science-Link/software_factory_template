@@ -35,9 +35,18 @@ vars="$("$PYTHON" scripts/factory-budget-vars.py | "$PYTHON" -c "import json,sys
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
+ensure_planned_work() {
+  local dir="$1"
+  if [ ! -f "$dir/planned_work.csv" ]; then
+    printf '%s\n' 'issue,title,priority,risk,status,is_selected,predicted_cost_usd,predicted_basis' \
+      >"$dir/planned_work.csv"
+  fi
+}
+
 run_dbt_build() {
   local seeds_path="$1"
   local label="$2"
+  ensure_planned_work "$seeds_path"
   local log="$tmpdir/dbt-${label}.log"
   local factory_seeds_dir="$seeds_path"
   if [[ "$seeds_path" != /* ]]; then
@@ -67,6 +76,7 @@ run_dbt_build() {
 
 # ---- 1. Weekly/monthly budget math float edge case ----
 log="$(mktemp)"
+ensure_planned_work "$BUDGET_MATH_SEEDS"
 if (
   cd "$DBT_DIR"
   FACTORY_SEEDS_DIR="../../$BUDGET_MATH_SEEDS" dbt build --profiles-dir . --vars "$vars"

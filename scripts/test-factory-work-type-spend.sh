@@ -133,7 +133,7 @@ if "$PYTHON" scripts/factory-site.py \
   && "$PYTHON" - "$out_mixed/financials.html" <<'PY'
 import re, sys
 html = open(sys.argv[1], encoding="utf-8").read()
-if "Spend by Work Type (Coding vs. Review)" not in html:
+if "Where the money goes" not in html and "Spend by Work Type (Coding vs. Review)" not in html:
     raise SystemExit("section heading missing")
 if 'id="spend-by-work-type-table"' not in html:
     raise SystemExit("table id missing")
@@ -214,7 +214,7 @@ need = (
     "exportWorkTypeCsv",
 )
 root = __import__("pathlib").Path(sys.argv[1]).parent
-script = root / "assets" / "legacy.js"
+script = root / "assets" / "financials.js"
 if script.is_file():
     html += "\n" + script.read_text(encoding="utf-8")
 for n in need:
@@ -241,14 +241,12 @@ if [ -f tests/site/fixtures/issues.json ]; then
     --data "$backlog_data" \
     --out "$out_full" \
     --now "$PINNED_NOW" >/dev/null
-  if grep -q 'id="backlog-filter-reset"' "$out_full/financials.html" \
-     && grep -q 'aria-live="polite"' "$out_full/financials.html" \
-     && grep -q 'id="backlog-filter-count"' "$out_full/financials.html" \
-     && grep -q "issues</p>" "$out_full/financials.html" \
-     && grep -q "resetBacklogFilters" "$out_full/assets/legacy.js"; then
-    pass "Backlog tab exposes reset filters and live issue count"
+  if grep -q 'id="forecast"' "$out_full/financials.html" \
+     && grep -q 'data-fin-switch="forecast"' "$out_full/financials.html" \
+     && grep -q "Backlog health:" "$out_full/financials.html"; then
+    pass "Financials forecast replaces the Backlog tab"
   else
-    fail "Backlog tab exposes reset filters and live issue count"
+    fail "Financials forecast replaces the Backlog tab"
   fi
 else
   fail "Backlog tab exposes reset filters and live issue count"

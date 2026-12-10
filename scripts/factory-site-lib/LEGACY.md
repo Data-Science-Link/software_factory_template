@@ -8,16 +8,13 @@ functions emit. It is split into modules because one file would be about
 The shell in `shell.py` wraps this HTML. `assets/legacy.css` and
 `assets/legacy.js` are the old inline styles and script, loaded only while a
 page still sets `legacy=True`. Theme, copy buttons, and primary-nav keyboard
-behavior moved to `assets/site.js`; `legacy.js` keeps backlog filters, CSV
-export, and the dbt lineage highlight. The About loop lives in `assets/about.js`.
-Loop-only rules that share a selector with Financials or dbt stay in
-`legacy.css` until those pages drop the legacy stylesheet.
+behavior moved to `assets/site.js`; `legacy.js` keeps the dbt lineage
+highlight. The About loop lives in `assets/about.js`. Financials and Backlog
+left this tree in #326; their page script is `assets/financials.js`.
 
 | Module | Replaced by | What it still draws |
 | --- | --- | --- |
 | `architecture.py`, `loop_stages.py` | #325, deleted | About is `pages/about.py`. Those two modules are gone. |
-| `financials.py`, `financials_data.py`, `financials_tables.py` | #326 | Financials cards, charts, marts |
-| `backlog.py` | #326 | Backlog sections, anchored at `#forecast` on Financials |
 | `dbt.py` | #327 | dbt models and lineage, anchored at `#dbt` on Data & Architecture |
 | `common.py`, `shell.py`, `build_helpers.py` | whichever issue deletes the last caller | shared escape/markdown helpers, the old tab shell (unused by the new shell), git version helpers |
 
