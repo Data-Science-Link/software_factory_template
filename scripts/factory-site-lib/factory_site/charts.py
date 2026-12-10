@@ -359,7 +359,7 @@ def scatter_svg(points, x_name="Predicted", y_name="Actual", series_name="Pull r
     if len(points) < 2:
         return ""
     width, height = 560, 300
-    pad_l, pad_r, pad_t, pad_b = 72, 20, 36, 52
+    pad_l, pad_r, pad_t, pad_b = 92, 20, 28, 52
     xs = [float(p["x"]) for p in points]
     ys = [float(p["y"]) for p in points]
     peak = max(max(xs), max(ys), 0.01)
@@ -391,11 +391,14 @@ def scatter_svg(points, x_name="Predicted", y_name="Actual", series_name="Pull r
                 label=esc(_axis_money(value)),
             )
         )
+    y_label_x = 16
+    y_label_y = pad_t + plot_h / 2
     parts.append(
         '<text class="axis-label" x="{x:.1f}" y="{y:.1f}" text-anchor="middle">{name}</text>'
-        '<text class="axis-label" x="{yx:.1f}" y="{yy:.1f}" text-anchor="start">{yname}</text>'.format(
+        '<text class="axis-label" x="{yx:.1f}" y="{yy:.1f}" text-anchor="middle" '
+        'transform="rotate(-90 {yx:.1f} {yy:.1f})">{yname}</text>'.format(
             x=pad_l + plot_w / 2, y=height - 8, name=esc(x_name),
-            yx=8, yy=16, yname=esc(y_name),
+            yx=y_label_x, yy=y_label_y, yname=esc(y_name),
         )
     )
     parts.append(
@@ -413,8 +416,8 @@ def scatter_svg(points, x_name="Predicted", y_name="Actual", series_name="Pull r
                 title=esc(point.get("label") or ""),
             )
         )
-    legend_x = pad_l + 8
-    legend_y = pad_t + 8
+    legend_x = pad_l + 12
+    legend_y = pad_t + 22
     parts.append(
         '<line class="budget-line" x1="{x:.1f}" y1="{y:.1f}" x2="{x2:.1f}" y2="{y:.1f}" '
         'stroke="var(--muted)" stroke-dasharray="4 3" stroke-width="1.5"/>'
