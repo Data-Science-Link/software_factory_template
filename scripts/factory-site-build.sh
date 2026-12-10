@@ -10,11 +10,12 @@
 # Stages, in order:
 #   1. collect runs  -> scripts/factory-collect-runs.py      (SKIPPED in --sample / --offline)
 #   2. seeds         -> factory/dbt/runs_to_seeds.py
-#   3. budget vars + dbt build
-#   4. dbt export    -> scripts/factory-site-dbt-export.py (live only)
-#   4b. normalize    -> scripts/factory-site-data.py
-#   4c. backlog      -> scripts/factory-backlog.py            (fixture when offline)
-#   5. render        -> scripts/factory-site.py
+#   3. backlog       -> scripts/factory-backlog.py then factory/dbt/backlog_to_seed.py
+#                      (live, before dbt; fixture after export when offline)
+#   4. budget vars + dbt build
+#   5. dbt export    -> scripts/factory-site-dbt-export.py (live only)
+#   6. normalize     -> scripts/factory-site-data.py
+#   7. render        -> scripts/factory-site.py
 #
 # With --sample or --offline, committed fixtures and/or --runs-dir stand in for live
 # data; scripts/factory-collect-runs.py is never invoked and no network call is made
@@ -137,7 +138,18 @@ else
   run_py "seeds" factory/dbt/runs_to_seeds.py --runs 'site-data/runs/*.json'
 fi
 
-# 3. budget vars + dbt build (live only; never offline/sample)
+# 3. backlog before dbt on the live path so planned_work exists for the forecast marts
+if [ "$NO_NETWORK" = 1 ]; then
+  echo "SKIP  backlog before dbt (offline/sample uses the fixture after export)"
+else
+  run_py "backlog (live gh issue list)" scripts/factory-backlog.py \
+    --out site-data/backlog.json
+  run_py "planned-work seed" factory/dbt/backlog_to_seed.py \
+    --backlog site-data/backlog.json \
+    --out "$DBT_DIR/seeds"
+fi
+
+# 4. budget vars + dbt build (live only; never offline/sample)
 if [ "$NO_NETWORK" = 1 ]; then
   echo "SKIP  dbt build (offline/sample never runs live dbt)"
   echo "SKIP  dbt docs (offline/sample offline build)"
@@ -221,7 +233,7 @@ else
     --out site-data/marts
 fi
 
-# 4b. backlog
+# 4b. backlog fixture for offline/sample (live backlog already ran before dbt)
 if [ "$NO_NETWORK" = 1 ]; then
   echo "RUN   backlog (offline, from fixture)"
   if [ "$DRY_RUN" = 1 ]; then
@@ -233,9 +245,6 @@ if [ "$NO_NETWORK" = 1 ]; then
       --from-json tests/site/fixtures/issues.json \
       --out site-data/backlog.json
   fi
-else
-  run_py "backlog (live gh issue list)" scripts/factory-backlog.py \
-    --out site-data/backlog.json
 fi
 
 # Offline manifest fixture for dbt tab (--sample / --offline)

@@ -1,0 +1,2 @@
+issue,title,priority,risk,status,is_selected,predicted_cost_usd,predicted_basis
+9001,Fixture planned issue,low,low,factory:selected,true,,

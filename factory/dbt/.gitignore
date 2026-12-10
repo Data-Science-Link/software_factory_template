@@ -1,2 +1,3 @@
 logs/
 *.duckdb
+seeds/planned_work.csv

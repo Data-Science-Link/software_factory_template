@@ -46,6 +46,16 @@ seeds:
         runner: varchar
         outcome: varchar
         gate_passed: boolean
+    planned_work:
+      +column_types:
+        issue: integer
+        title: varchar
+        priority: varchar
+        risk: varchar
+        status: varchar
+        is_selected: boolean
+        predicted_cost_usd: double
+        predicted_basis: varchar
 
 flags:
   send_anonymous_usage_stats: false
