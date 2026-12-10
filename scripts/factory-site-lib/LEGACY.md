@@ -16,7 +16,7 @@ export, the dbt lineage highlight, and the loop inspector.
 | `architecture.py`, `loop_stages.py` | #325 | About (`index.html`): pitch, loop, roles, models, routing |
 | `financials.py`, `financials_data.py`, `financials_tables.py` | #326 | Financials cards, charts, marts |
 | `backlog.py` | #326 | Backlog sections, anchored at `#forecast` on Financials |
-| `dbt.py` | #327 | dbt models and lineage, anchored at `#dbt` on Data & Architecture |
+| `dbt.py` | #327, deleted | Data & Architecture now renders `pages/architecture.py`. `dbt.html` still redirects to `#dbt`. |
 | `common.py`, `shell.py`, `build_helpers.py` | whichever issue deletes the last caller | shared escape/markdown helpers, the old tab shell (unused by the new shell), git version helpers |
 
 `depth_links()` now emits absolute template-repo URLs. That is the one

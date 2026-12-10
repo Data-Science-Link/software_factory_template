@@ -1,6 +1,7 @@
 """Page shell: skip link, brand header, primary nav, sample banner, footer."""
 from __future__ import annotations
 
+from pathlib import Path
 from string import Template
 
 from .components import esc
@@ -80,9 +81,24 @@ def render_tabs(pages, current_filename):
     return "\n      ".join(parts)
 
 
+def page_assets(stem, legacy):
+    """Page CSS/JS when those files exist, plus legacy assets while legacy=True."""
+    assets = Path(__file__).resolve().parent / "assets"
+    css = []
+    js = []
+    if (assets / "{}.css".format(stem)).is_file():
+        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(esc(stem)))
+    if legacy:
+        css.append('<link rel="stylesheet" href="assets/legacy.css">')
+        js.append('<script src="assets/legacy.js" defer></script>')
+    if (assets / "{}.js".format(stem)).is_file():
+        js.append('<script src="assets/{}.js" defer></script>'.format(esc(stem)))
+    return "".join(css), "".join(js)
+
+
 def render_page(identity, page, content_html, meta, tabs_html):
     """Render one primary page. `page` is a PAGES tuple."""
-    filename, label, _stem, _render, legacy = page
+    filename, label, stem, _render, legacy = page
     name = identity.get("name") or "this repository"
     title = "{} · {} · factory dashboard".format(label, name)
     description = (
@@ -103,11 +119,7 @@ def render_page(identity, page, content_html, meta, tabs_html):
     repo_link = ""
     if identity.get("url"):
         repo_link = ' · <a href="{}">Repository</a>'.format(esc(identity["url"]))
-    extra_css = ""
-    extra_js = ""
-    if legacy:
-        extra_css = '<link rel="stylesheet" href="assets/legacy.css">'
-        extra_js = '<script src="assets/legacy.js" defer></script>'
+    extra_css, extra_js = page_assets(stem, legacy)
     mode_label = "sample data" if meta.get("data_mode") == "sample" else "live data"
     return _PAGE.substitute(
         title=esc(title),

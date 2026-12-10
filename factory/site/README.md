@@ -7,8 +7,9 @@ uses the host repository's name. There are three pages:
   models, routing), inside the new shell, until #325 replaces it.
 - **Financials** (`financials.html`) — today's spend view, then the backlog of
   planned work at `#forecast`, until #326 replaces it.
-- **Data & Architecture** (`architecture.html`) — today's dbt models and lineage
-  at `#dbt`, until #327 replaces it.
+- **Data & Architecture** (`architecture.html`) — system diagram, the path from a
+  run record to a mart, manifest lineage, the run-record contract, and the
+  decision cards. `dbt.html` redirects to `#dbt`.
 
 `backlog.html` and `dbt.html` are tiny redirects to those anchors. They are not
 tabs. `dbt-docs.html` is dbt's own static docs and is copied only by a live
@@ -16,8 +17,9 @@ build.
 
 JavaScript is progressive enhancement. The pages stay readable with it off.
 `assets/site.js` only cycles the theme, copies a snippet, and toggles "show
-more". Filters, CSV export, lineage highlight, and the loop inspector live in
-`assets/legacy.js` and load only while a page still shows the old content.
+more". Filters, CSV export, and the loop inspector live in `assets/legacy.js`
+and load only while a page still shows the old content. Data & Architecture
+loads `assets/architecture.js` for the diagram panel and lineage highlight.
 
 ## Module map
 
