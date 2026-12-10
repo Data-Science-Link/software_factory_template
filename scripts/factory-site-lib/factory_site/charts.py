@@ -258,3 +258,159 @@ def svg_chart_monthly(monthly_data, monthly_budget_usd, as_of_date=None):
     table_parts.append("</tbody></table>")
 
     return "\n".join(svg_parts), "\n".join(table_parts)
+
+
+def _svg_open(width, height):
+    return (
+        '<svg class="fin-chart" viewBox="0 0 {w} {h}" width="100%" '
+        'preserveAspectRatio="xMidYMid meet">'
+    ).format(w=width, h=height)
+
+
+def combo_svg(series, budget):
+    """Bar series with a dashed budget line. Over-budget bars are labeled."""
+    count = len(series)
+    if count == 0:
+        return ""
+    width, height = 640, 220
+    pad_l, pad_r, pad_b, pad_t = 12, 12, 32, 18
+    inner_w = width - pad_l - pad_r
+    inner_h = height - pad_b - pad_t
+    slot = inner_w / count
+    bar_w = slot * 0.62
+    spends = [float(row.get("spend_usd") or 0) for row in series]
+    chart_max = max(max(spends), budget if budget and budget > 0 else 0, 0.01)
+    parts = [_svg_open(width, height)]
+    if budget and budget > 0:
+        y_line = pad_t + inner_h - (budget / chart_max) * inner_h
+        parts.append(
+            '<line class="budget-line" x1="{x1}" y1="{y}" x2="{x2}" y2="{y}" '
+            'stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 2"/>'.format(
+                x1=pad_l, x2=width - pad_r, y="{:.2f}".format(y_line)
+            )
+        )
+    for index, (row, spend) in enumerate(zip(series, spends)):
+        bar_h = (spend / chart_max) * inner_h
+        x = pad_l + index * slot + (slot - bar_w) / 2
+        y = pad_t + inner_h - bar_h
+        over = bool(budget and budget > 0 and spend > budget)
+        css = "bar-over" if over else "bar"
+        fill = "var(--bad)" if over else "var(--c1)"
+        label = str(row.get("label") or "")
+        parts.append(
+            '<rect class="{css}" x="{x:.2f}" y="{y:.2f}" width="{w:.2f}" height="{h:.2f}" '
+            'fill="{fill}"><title>{title}</title></rect>'.format(
+                css=css, x=x, y=y, w=bar_w, h=max(bar_h, 0.0), fill=fill,
+                title=esc("{} {}".format(label, spend)),
+            )
+        )
+        if over:
+            parts.append(
+                '<text class="over-label" x="{x:.2f}" y="{y:.2f}" fill="var(--bad)" '
+                'font-size="11">over</text>'.format(x=x, y=max(y - 3, 11))
+            )
+        short = label[-6:] if len(label) > 7 else label
+        parts.append(
+            '<text x="{x:.2f}" y="{y}" text-anchor="middle" fill="var(--muted)" '
+            'font-size="9">{label}</text>'.format(
+                x=x + bar_w / 2, y=height - 8, label=esc(short)
+            )
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def hstack_svg(segments):
+    """One horizontal stacked bar. segments: label, value, fill."""
+    total = sum(max(float(seg.get("value") or 0), 0.0) for seg in segments)
+    width, height = 640, 36
+    parts = [_svg_open(width, height)]
+    if total <= 0:
+        parts.append('<rect x="0" y="8" width="640" height="20" fill="var(--surface-2)"/>')
+        parts.append("</svg>")
+        return "".join(parts)
+    cursor = 0.0
+    for seg in segments:
+        value = max(float(seg.get("value") or 0), 0.0)
+        if value <= 0:
+            continue
+        span = width * value / total
+        parts.append(
+            '<rect x="{x:.2f}" y="8" width="{w:.2f}" height="20" fill="{fill}">'
+            "<title>{title}</title></rect>".format(
+                x=cursor, w=span, fill=seg.get("fill") or "var(--c1)",
+                title=esc("{} {}".format(seg.get("label") or "", value)),
+            )
+        )
+        cursor += span
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def scatter_svg(points):
+    """Predicted (x) vs actual (y) with a y=x line."""
+    width, height = 360, 220
+    pad = 28
+    if not points:
+        return ""
+    xs = [float(p["x"]) for p in points]
+    ys = [float(p["y"]) for p in points]
+    peak = max(max(xs), max(ys), 0.01)
+    parts = [_svg_open(width, height)]
+
+    def cx(value):
+        return pad + (value / peak) * (width - pad * 2)
+
+    def cy(value):
+        return height - pad - (value / peak) * (height - pad * 2)
+
+    parts.append(
+        '<line class="budget-line" x1="{a}" y1="{b}" x2="{c}" y2="{d}" '
+        'stroke="var(--muted)" stroke-dasharray="4 2" stroke-width="1.5"/>'.format(
+            a="{:.1f}".format(cx(0)), b="{:.1f}".format(cy(0)),
+            c="{:.1f}".format(cx(peak)), d="{:.1f}".format(cy(peak)),
+        )
+    )
+    for point in points:
+        parts.append(
+            '<circle class="dot" cx="{x:.1f}" cy="{y:.1f}" r="4" fill="var(--c2)">'
+            "<title>{title}</title></circle>".format(
+                x=cx(float(point["x"])), y=cy(float(point["y"])),
+                title=esc(point.get("label") or ""),
+            )
+        )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def sparkline_svg(values):
+    clean = [float(v) for v in values]
+    if not clean:
+        return ""
+    width, height = 120, 32
+    low, high = min(clean), max(clean)
+    span = high - low or 1.0
+    step = width / max(len(clean) - 1, 1)
+    coords = []
+    for index, value in enumerate(clean):
+        x = index * step
+        y = height - 2 - ((value - low) / span) * (height - 4)
+        coords.append("{:.1f},{:.1f}".format(x, y))
+    return (
+        '<svg class="fin-chart" viewBox="0 0 {w} {h}" width="120" height="32" aria-hidden="true">'
+        '<polyline fill="none" stroke="var(--c2)" stroke-width="1.5" points="{pts}"/>'
+        "</svg>"
+    ).format(w=width, h=height, pts=" ".join(coords))
+
+
+def gauge_svg(pct):
+    try:
+        value = max(0.0, min(100.0, float(pct)))
+    except (TypeError, ValueError):
+        value = 0.0
+    return (
+        '<svg class="fin-chart" viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true">'
+        '<rect x="0" y="2" width="100" height="8" rx="4" fill="var(--surface-2)"/>'
+        '<rect x="0" y="2" width="{w:.1f}" height="8" rx="4" fill="var(--c3)"/>'
+        "</svg>"
+    ).format(w=value)

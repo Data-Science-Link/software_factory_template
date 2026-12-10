@@ -1,0 +1,74 @@
+/* Financials page. Uses the shared tokens only. */
+.fin-num, .stat-value, .source-note, .num {
+  font-variant-numeric: tabular-nums;
+}
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--s3);
+  margin: var(--s3) 0;
+}
+.kpi-secondary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.kpi .stat { height: 100%; }
+.source-note, .health, .fresh { color: var(--muted); font-size: var(--fs-sm); }
+.fin-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin: var(--s2) 0 var(--s3);
+}
+.fin-switch button, .btn, .fin-sortable button {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  padding: var(--s1) var(--s3);
+  cursor: pointer;
+}
+.fin-switch button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  font-weight: var(--fw-semibold);
+}
+.fin-switch button:focus-visible, .btn:focus-visible, .fin-sortable button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.mini {
+  position: relative;
+  display: block;
+  height: 10px;
+  background: var(--surface-2);
+  border-radius: var(--r-pill);
+  min-width: 4.5rem;
+}
+.mini-bar {
+  display: block;
+  height: 100%;
+  background: var(--c1);
+  border-radius: var(--r-pill);
+}
+.mini-tick {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 14px;
+  background: var(--text);
+}
+.fin-chart .bar { fill: var(--c1); }
+.fin-chart .bar-over { fill: var(--bad); }
+.fin-chart .budget-line { stroke: var(--muted); }
+html.fin-js tr.fin-extra { display: none; }
+html.fin-js .is-expanded tr.fin-extra { display: table-row; }
+.table-scroll { max-width: 100%; }
+@media (max-width: 960px) {
+  .kpi-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 640px) {
+  .kpi-grid, .kpi-secondary { grid-template-columns: 1fr; }
+  .fin-switch button, .btn { min-height: 2.5rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-bar, .meter-bar { transition: none; }
+}

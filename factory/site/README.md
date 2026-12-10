@@ -5,8 +5,9 @@ uses the host repository's name. There are three pages:
 
 - **About** (`index.html`) — today's architecture content (pitch, loop, roles,
   models, routing), inside the new shell, until #325 replaces it.
-- **Financials** (`financials.html`) — today's spend view, then the backlog of
-  planned work at `#forecast`, until #326 replaces it.
+- **Financials** (`financials.html`) — executive summary, budget vs actual,
+  spend by work type and model, cost per issue and PR, prediction accuracy,
+  and the forecast of planned work at `#forecast`.
 - **Data & Architecture** (`architecture.html`) — today's dbt models and lineage
   at `#dbt`, until #327 replaces it.
 
@@ -34,7 +35,7 @@ more". Filters, CSV export, lineage highlight, and the loop inspector live in
 | `charts.py` | SVG charts (moved unchanged from `factory/site/charts.py`) |
 | `pages/` | One module per page. `PAGES` is the registry |
 | `legacy/` | Today's renderers, mapped in `scripts/factory-site-lib/LEGACY.md` |
-| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, plus `legacy.css` / `legacy.js` |
+| `assets/` | `tokens.css`, `base.css`, `components.css`, `site.js`, plus `legacy.css` / `legacy.js` and per-page `financials.css` / `financials.js` |
 
 ## How to add a page
 

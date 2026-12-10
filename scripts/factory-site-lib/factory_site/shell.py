@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from string import Template
 
+from pathlib import Path
+
 from .components import esc
 
 _PAGE = Template(
@@ -80,9 +82,28 @@ def render_tabs(pages, current_filename):
     return "\n      ".join(parts)
 
 
+def _page_assets(stem, legacy):
+    """Legacy sheets stay on pages that still embed the old renderer.
+
+    A page also loads assets/<stem>.css and assets/<stem>.js when those files
+    exist, so one page can ship its own sheet without editing the others.
+    """
+    assets = Path(__file__).resolve().parent / "assets"
+    css = []
+    js = []
+    if legacy:
+        css.append('<link rel="stylesheet" href="assets/legacy.css">')
+        js.append('<script src="assets/legacy.js" defer></script>')
+    if (assets / "{}.css".format(stem)).is_file():
+        css.append('<link rel="stylesheet" href="assets/{}.css">'.format(stem))
+    if (assets / "{}.js".format(stem)).is_file():
+        js.append('<script src="assets/{}.js" defer></script>'.format(stem))
+    return "\n".join(css), "\n".join(js)
+
+
 def render_page(identity, page, content_html, meta, tabs_html):
     """Render one primary page. `page` is a PAGES tuple."""
-    filename, label, _stem, _render, legacy = page
+    filename, label, stem, _render, legacy = page
     name = identity.get("name") or "this repository"
     title = "{} · {} · factory dashboard".format(label, name)
     description = (
@@ -103,11 +124,7 @@ def render_page(identity, page, content_html, meta, tabs_html):
     repo_link = ""
     if identity.get("url"):
         repo_link = ' · <a href="{}">Repository</a>'.format(esc(identity["url"]))
-    extra_css = ""
-    extra_js = ""
-    if legacy:
-        extra_css = '<link rel="stylesheet" href="assets/legacy.css">'
-        extra_js = '<script src="assets/legacy.js" defer></script>'
+    extra_css, extra_js = _page_assets(stem, legacy)
     mode_label = "sample data" if meta.get("data_mode") == "sample" else "live data"
     return _PAGE.substitute(
         title=esc(title),
