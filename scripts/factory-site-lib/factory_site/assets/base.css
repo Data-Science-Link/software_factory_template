@@ -2,7 +2,10 @@
 *,
 *::before,
 *::after { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
+/* scroll-padding and scroll-margin add. Padding clears the sticky header;
+   the section margin is a small extra so the heading is not flush with it. */
+html { scroll-behavior: smooth; scroll-padding-top: 8.5rem; }
+.section { scroll-margin-top: 0.5rem; }
 body {
   margin: 0;
   background: var(--bg);
@@ -119,6 +122,7 @@ main { padding: var(--s5) 0 var(--s7); }
   outline-offset: 2px;
 }
 @media (max-width: 640px) {
+  html { scroll-padding-top: 18rem; }
   .wrap { padding-left: 16px; padding-right: 16px; }
   .brand-name { font-size: var(--fs-lg); }
   .header-bar {

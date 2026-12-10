@@ -68,6 +68,24 @@ else
   fail "sections are in order and block fields are on the page"
 fi
 
+if "$PYTHON" - <<'PY'
+import sys
+sys.path.insert(0, "scripts/factory-site-lib")
+from factory_site.pages.architecture_svg import diagram_problems
+
+problems = diagram_problems(True) + diagram_problems(False)
+if problems:
+    raise SystemExit("diagram overlap: " + "; ".join(problems))
+css = open("scripts/factory-site-lib/factory_site/assets/base.css", encoding="utf-8").read()
+if "scroll-padding-top" not in css or "scroll-margin-top" not in css:
+    raise SystemExit("sticky header offset missing from base.css")
+PY
+then
+  pass "diagram edges and labels do not overlap, and anchors clear the header"
+else
+  fail "diagram edges and labels do not overlap, and anchors clear the header"
+fi
+
 if "$PYTHON" - "$html" <<'PY'
 import sys
 sys.path.insert(0, "scripts/factory-site-lib")

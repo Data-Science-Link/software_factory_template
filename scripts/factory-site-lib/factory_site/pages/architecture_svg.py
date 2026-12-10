@@ -15,68 +15,243 @@ from .architecture_data import (
 _NS = 'xmlns="http://www.w3.org/2000/svg"'
 
 
-def _lane_index(lane):
-    for index, item in enumerate(LANES):
-        if item[0] == lane:
-            return index
-    return 0
+_BOX_H = 56
+_LABEL_CHAR = 6.5
 
 
-def _wide_box(block):
-    lane = _lane_index(block["lane"])
-    mates = [item for item in BLOCKS if item["lane"] == block["lane"]]
-    index = mates.index(block)
-    count = len(mates)
-    y = 18 + lane * 128
-    gap = 16
-    width = (1000 - 32 - gap * (count - 1)) / count
-    x = 16 + index * (width + gap)
-    return x, y + 28, width, 72
+def _lane_origin(index):
+    return 8 + index * 158
+
+
+def _wide_positions():
+    """Column-aligned boxes. Connected blocks share an x so edges stay straight."""
+    h = _BOX_H
+    y = [_lane_origin(i) + 32 for i in range(4)]
+    return {
+        "owner": (16, y[0], 148, h),
+        "manager": (176, y[0], 168, h),
+        "issues": (16, y[1], 328, h),
+        "actions": (416, y[1], 156, h),
+        "pr": (628, y[1], 140, h),
+        "pages": (858, y[1], 166, h),
+        "deepinfra": (16, y[2], 150, h),
+        "opencode": (416, y[2], 156, h),
+        "cursor": (760, y[2], 220, h),
+        "record": (16, y[3], 150, h),
+        "check": (246, y[3], 150, h),
+        "dbt": (452, y[3], 140, h),
+        "marts": (648, y[3], 150, h),
+        "site": (854, y[3], 170, h),
+    }
+
+
+def _narrow_positions():
+    """One column. A gutter on the right carries edges that skip a block."""
+    boxes = {}
+    y = 4
+    last_lane = None
+    for block in BLOCKS:
+        if block["lane"] != last_lane:
+            y += 20
+            last_lane = block["lane"]
+        boxes[block["id"]] = (8, y, 248, 40)
+        y += 64
+    return boxes, y + 8
+
+
+def system_geometry(wide=True):
+    """Boxes, axis-aligned edge segments, and label anchors.
+
+    Labels use SVG text-anchor. y is the baseline. Returns
+    (boxes, segments, labels, size) where size is (width, height).
+    """
+    if wide:
+        boxes = _wide_positions()
+        segments, labels = _wide_routes(boxes)
+        height = _lane_origin(len(LANES) - 1) + 150
+        return boxes, segments, labels, (1040, height)
+    boxes, height = _narrow_positions()
+    segments, labels = _narrow_routes(boxes)
+    return boxes, segments, labels, (380, height)
+
+
+def _wide_routes(boxes):
+    segments = []
+    labels = []
+
+    def vertical(src_id, dst_id, label, side):
+        src = boxes[src_id]
+        dst = boxes[dst_id]
+        x = src[0] + src[2] / 2.0
+        y1 = src[1] + src[3]
+        y2 = dst[1]
+        segments.append((x, y1, x, y2))
+        mid = (y1 + y2) / 2.0 + 4
+        if side == "left":
+            labels.append((x - 8, mid, label, "end"))
+        else:
+            labels.append((x + 8, mid, label, "start"))
+
+    def horizontal(src_id, dst_id, label):
+        src = boxes[src_id]
+        dst = boxes[dst_id]
+        y = src[1] + src[3] / 2.0
+        if dst[0] >= src[0]:
+            x1 = src[0] + src[2]
+            x2 = dst[0]
+        else:
+            x1 = src[0]
+            x2 = dst[0] + dst[2]
+        segments.append((x1, y, x2, y))
+        labels.append(((x1 + x2) / 2.0, y - 8, label, "middle"))
+
+    vertical("owner", "issues", "selects", "left")
+    vertical("manager", "issues", "specs", "right")
+    horizontal("issues", "actions", "/oc run")
+    horizontal("actions", "pr", "opens")
+    horizontal("pr", "pages", "after merge")
+    vertical("actions", "opencode", "job", "right")
+    horizontal("opencode", "deepinfra", "tokens")
+    vertical("deepinfra", "record", "spend", "right")
+    horizontal("record", "check", "cost_check")
+    horizontal("check", "dbt", "seed")
+    horizontal("dbt", "marts", "marts")
+    horizontal("marts", "site", "JSON")
+    return segments, labels
+
+
+def _narrow_routes(boxes):
+    """Adjacent hops sit in the gap under a box. Skips use one right-hand gutter."""
+    order = [block["id"] for block in BLOCKS]
+    index = {name: pos for pos, name in enumerate(order)}
+    segments = []
+    labels = []
+    gutter = 312
+    for arrow in ARROWS:
+        src = boxes[arrow["src"]]
+        dst = boxes[arrow["dst"]]
+        label = arrow["label"]
+        hop = index[arrow["dst"]] - index[arrow["src"]]
+        if hop == 1:
+            x = src[0] + src[2] - 8
+            y1 = src[1] + src[3]
+            y2 = dst[1]
+            segments.append((x, y1, x, y2))
+            labels.append((x - 6, (y1 + y2) / 2.0 + 4, label, "end"))
+        else:
+            y1 = src[1] + src[3] / 2.0
+            y2 = dst[1] + dst[3] / 2.0
+            x_edge = src[0] + src[2]
+            segments.append((x_edge, y1, gutter, y1))
+            segments.append((gutter, y1, gutter, y2))
+            segments.append((gutter, y2, dst[0] + dst[2], y2))
+            labels.append((gutter + 6, y1 - 2, label, "start"))
+    return segments, labels
+
+
+def diagram_problems(wide=True):
+    """Empty when no edge or label intersects a block, another label, or the frame."""
+    boxes, segments, labels, (frame_w, frame_h) = system_geometry(wide)
+    problems = []
+    rects = list(boxes.items())
+
+    def inside(x, y):
+        return 2 <= x <= frame_w - 2 and 2 <= y <= frame_h - 2
+
+    def hits_box(x0, y0, x1, y1, pad=1.5):
+        left, right = sorted((x0, x1))
+        top, bottom = sorted((y0, y1))
+        left += pad
+        right -= pad
+        top += pad
+        bottom -= pad
+        if right <= left or bottom <= top:
+            return None
+        for name, (bx, by, bw, bh) in rects:
+            if right > bx and left < bx + bw and bottom > by and top < by + bh:
+                return name
+        return None
+
+    for x1, y1, x2, y2 in segments:
+        name = hits_box(x1, y1, x2, y2)
+        if name:
+            problems.append("segment through {}".format(name))
+        if not inside(x1, y1) or not inside(x2, y2):
+            problems.append("segment outside the frame")
+    label_rects = []
+    for x, y, text, anchor in labels:
+        width = max(1, len(text)) * _LABEL_CHAR
+        height = 12
+        if anchor == "middle":
+            left = x - width / 2.0
+        elif anchor == "end":
+            left = x - width
+        else:
+            left = x
+        top = y - 10
+        rect = (left, top, width, height, text)
+        for name, (bx, by, bw, bh) in rects:
+            if left + width > bx and left < bx + bw and top + height > by and top < by + bh:
+                problems.append("label {} hits {}".format(text, name))
+        for other in label_rects:
+            if (
+                left + width > other[0]
+                and left < other[0] + other[2]
+                and top + height > other[1]
+                and top < other[1] + other[3]
+            ):
+                problems.append("label {} hits {}".format(text, other[4]))
+        if left < 2 or top < 2 or left + width > frame_w - 2 or top + height > frame_h - 2:
+            problems.append("label {} outside the frame".format(text))
+        label_rects.append(rect)
+    return problems
 
 
 def system_svg(wide=True):
-    boxes = {}
-    parts = []
+    boxes, segments, labels, (width, height) = system_geometry(wide)
     if wide:
-        height = 18 + len(LANES) * 128
-        parts.append(
-            '<svg class="arch-svg arch-wide" viewBox="0 0 1000 {}" role="img" '
-            'aria-label="Factory system architecture in four lanes">'.format(height)
-        )
+        parts = [
+            '<svg class="arch-svg arch-wide" viewBox="0 0 {:.0f} {:.0f}" role="img" '
+            'aria-label="Factory system architecture in four lanes">'.format(width, height)
+        ]
         for index, (lane, label) in enumerate(LANES):
-            y = 18 + index * 128
+            y = _lane_origin(index)
             parts.append(
-                '<rect class="arch-lane" x="8" y="{}" width="984" height="118" rx="12"/>'.format(y)
+                '<rect class="arch-lane" x="8" y="{}" width="1024" height="142" rx="12"/>'.format(y)
             )
             parts.append(
                 '<text class="arch-lane-label" x="20" y="{}">{}</text>'.format(y + 18, esc(label))
             )
-        for block in BLOCKS:
-            x, y, w, h = _wide_box(block)
-            boxes[block["id"]] = (x, y, w, h)
-            parts.append(_block(block, x, y, w, h))
     else:
-        height = 24 + len(BLOCKS) * 76 + len(LANES) * 22
-        parts.append(
-            '<svg class="arch-svg arch-stack" viewBox="0 0 360 {}" role="img" '
-            'aria-label="Factory system architecture, stacked for a narrow screen">'.format(height)
-        )
+        parts = [
+            '<svg class="arch-svg arch-stack" viewBox="0 0 {:.0f} {:.0f}" role="img" '
+            'aria-label="Factory system architecture, stacked for a narrow screen">'.format(
+                width, height
+            )
+        ]
         last_lane = None
-        y = 8
         for block in BLOCKS:
-            if block["lane"] != last_lane:
-                label = dict(LANES).get(block["lane"], block["lane"])
-                parts.append(
-                    '<text class="arch-lane-label" x="8" y="{}">{}</text>'.format(y + 14, esc(label))
-                )
-                y += 22
-                last_lane = block["lane"]
-            boxes[block["id"]] = (8, y, 344, 48)
-            parts.append(_block(block, 8, y, 344, 48))
-            y += 76
-    for arrow in ARROWS:
-        if arrow["src"] in boxes and arrow["dst"] in boxes:
-            parts.append(_arrow(boxes[arrow["src"]], boxes[arrow["dst"]], arrow["label"], wide))
+            if block["lane"] == last_lane:
+                continue
+            last_lane = block["lane"]
+            label = dict(LANES).get(block["lane"], block["lane"])
+            y = boxes[block["id"]][1] - 16
+            parts.append(
+                '<text class="arch-lane-label" x="8" y="{}">{}</text>'.format(y, esc(label))
+            )
+    for x1, y1, x2, y2 in segments:
+        parts.append(
+            '<path class="arch-arrow" d="M{:.1f},{:.1f} L{:.1f},{:.1f}"/>'.format(x1, y1, x2, y2)
+        )
+    for block in BLOCKS:
+        x, y, w, h = boxes[block["id"]]
+        parts.append(_block(block, x, y, w, h))
+    for x, y, text, anchor in labels:
+        parts.append(
+            '<text class="arch-arrow-label" x="{:.1f}" y="{:.1f}" text-anchor="{}">{}</text>'.format(
+                x, y, anchor, esc(text)
+            )
+        )
     parts.append("</svg>")
     return "".join(parts)
 
@@ -93,34 +268,6 @@ def _block(block, x, y, w, h):
     ).format(
         id=esc(block["id"]), x=x, y=y, w=w, h=h, cx=cx, cy=cy, title=esc(title),
     )
-
-
-def _center(box):
-    x, y, w, h = box
-    return x + w / 2, y + h / 2
-
-
-def _arrow(src, dst, label, wide):
-    x1, y1 = _center(src)
-    x2, y2 = _center(dst)
-    # Leave the boxes: start at the edge facing the target.
-    if abs(y2 - y1) > abs(x2 - x1):
-        y1 = src[1] + src[3] if y2 > y1 else src[1]
-        y2 = dst[1] if y2 > y1 else dst[1] + dst[3]
-    else:
-        x1 = src[0] + src[2] if x2 > x1 else src[0]
-        x2 = dst[0] if x2 > x1 else dst[0] + dst[2]
-    mx = (x1 + x2) / 2
-    my = (y1 + y2) / 2
-    path = "M{:.1f},{:.1f} C{:.1f},{:.1f} {:.1f},{:.1f} {:.1f},{:.1f}".format(
-        x1, y1, x1, my, x2, my, x2, y2
-    )
-    if not wide and abs(x2 - x1) < 8:
-        path = "M{:.1f},{:.1f} L{:.1f},{:.1f}".format(x1, y1, x2, y2)
-    return (
-        '<path class="arch-arrow" d="{path}"/>'
-        '<text class="arch-arrow-label" x="{mx:.1f}" y="{my:.1f}">{label}</text>'
-    ).format(path=path, mx=mx, my=my - 4, label=esc(label))
 
 
 def pipeline_svg(wide=True):

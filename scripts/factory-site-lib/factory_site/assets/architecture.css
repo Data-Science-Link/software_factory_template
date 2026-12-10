@@ -35,7 +35,7 @@
 .arch-lane-label, .arch-sub, .lineage-col { fill: var(--muted); font-size: 12px; font-family: var(--font-sans); }
 .arch-block-label, .dbt-lineage text { fill: var(--text); font-size: 13px; font-family: var(--font-sans); }
 .arch-arrow { fill: none; stroke: var(--c6); stroke-width: 1.4; }
-.arch-arrow-label { fill: var(--muted); font-size: 11px; font-family: var(--font-sans); text-anchor: middle; }
+.arch-arrow-label { fill: var(--muted); font-size: 11px; font-family: var(--font-sans); pointer-events: none; }
 .arch-wide, .pipe-wide { display: block; }
 .lineage-wide { display: block; }
 .arch-stack, .pipe-stack, .lineage-stack { display: none; }
