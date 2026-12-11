@@ -18,16 +18,77 @@ set -euo pipefail
 # Key name: the optional third argument, else FACTORY_DEEPINFRA_KEY_NAME,
 # else the only key on the account (scripts/deepinfra-cost.sh picks it, and
 # stops with the list of names if there is more than one).
-# Needs DEEPINFRA_API_KEY (read by scripts/deepinfra-cost.sh), gh, git, jq, awk.
-# The key is never printed. gh must be able to reach its token: in Cursor,
-# run this script outside the agent sandbox (the sandbox can't read the
-# macOS Keychain).
+# A Cursor cloud agent, and any non-owner context with no DEEPINFRA_API_KEY,
+# prints one Cost: line and exits 0. The key is never printed.
+# Factory DeepInfra keys live only in the repo's GitHub Actions secrets
+# (inference-only, per-key spend limit). Cloud agents run without secrets.
+# When a measurement does run, gh must be able to reach its token: in desktop
+# Cursor, run this script outside the agent sandbox (the sandbox can't read
+# the macOS Keychain).
+#
+# scripts/test-factory-cost.sh sets FACTORY_COST_UNDER_TEST=1 so it can pick
+# a context. Real runs leave that unset; a cloud agent cannot opt into
+# measuring spend by setting FACTORY_COST_CONTEXT.
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 reader="$here/deepinfra-cost.sh"
 
 usage() { echo "Usage: $0 <start|end> <issue-number> [key-name]" >&2; exit 1; }
 die()   { echo "ERROR: $*" >&2; exit 1; }
+
+# Sets COST_SKIP_LINE when this process must not call DeepInfra.
+# Returns 0 to continue (skip line set, or measurement allowed).
+# Returns 1 after an owner-facing error when the key is absent in an owner shell.
+# Keep this function identical in scripts/deepinfra-cost.sh.
+factory_cost_context() {
+  local cloud=0 non_owner=0 key_set=0 mode=""
+  COST_SKIP_LINE=""
+  [ -n "${DEEPINFRA_API_KEY:-}" ] && key_set=1
+
+  if [ "${FACTORY_COST_UNDER_TEST:-}" = "1" ]; then
+    mode="${FACTORY_COST_CONTEXT:-}"
+    case "$mode" in
+      owner) ;;
+      non-owner) non_owner=1 ;;
+      cursor-cloud) cloud=1; non_owner=1 ;;
+      "")
+        echo "ERROR: FACTORY_COST_UNDER_TEST=1 requires FACTORY_COST_CONTEXT=owner, non-owner, or cursor-cloud." >&2
+        return 1
+        ;;
+      *)
+        echo "ERROR: FACTORY_COST_CONTEXT must be owner, non-owner, or cursor-cloud." >&2
+        return 1
+        ;;
+    esac
+  else
+    # Cursor cloud VMs set CURSOR_AGENT and ship /opt/cursor/cloud-agent-tools.
+    # CURSOR_CLOUD_AGENT covers a cloud agent that names itself directly.
+    # A desktop agent may set CURSOR_AGENT without that directory.
+    if [ -n "${CURSOR_CLOUD_AGENT:-}" ]; then
+      cloud=1
+    fi
+    if [ -n "${CURSOR_AGENT:-}" ] && [ -d /opt/cursor/cloud-agent-tools ]; then
+      cloud=1
+    fi
+    if [ "$cloud" -eq 1 ] || [ -n "${CURSOR_AGENT:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ]; then
+      non_owner=1
+    fi
+  fi
+
+  if [ "$cloud" -eq 1 ]; then
+    COST_SKIP_LINE="Cost: not measured (Cursor cloud agent)"
+    return 0
+  fi
+  if [ "$key_set" -eq 0 ] && [ "$non_owner" -eq 1 ]; then
+    COST_SKIP_LINE="Cost: not measured (DEEPINFRA_API_KEY absent)"
+    return 0
+  fi
+  if [ "$key_set" -eq 0 ]; then
+    echo "ERROR: DEEPINFRA_API_KEY is not set. Factory DeepInfra keys live only in this repo's GitHub Actions secrets (inference-only, per-key spend limit). Cloud agents run without secrets and record: Cost: not measured (Cursor cloud agent)." >&2
+    return 1
+  fi
+  return 0
+}
 
 command="${1:-}"
 issue="${2:-}"
@@ -36,7 +97,14 @@ key_name="${3:-${FACTORY_DEEPINFRA_KEY_NAME:-}}"
 if [ -z "$command" ] || [ -z "$issue" ]; then usage; fi
 case "$command" in start|end) ;; *) usage ;; esac
 [[ "$issue" =~ ^[0-9]+$ ]] || die "Issue must be a number, got \"$issue\"."
-[ -n "${DEEPINFRA_API_KEY:-}" ] || die "DEEPINFRA_API_KEY is not set. Agent: stop here and tell the owner this message; don't look for the key. Owner: add it to ~/.zshrc and restart Cursor (see .factory/skills/local-owner-setup.md step 3)."
+if ! factory_cost_context; then
+  exit 1
+fi
+if [ -n "${COST_SKIP_LINE:-}" ]; then
+  printf '%s\n' "$COST_SKIP_LINE"
+  exit 0
+fi
+[ -n "${DEEPINFRA_API_KEY:-}" ] || die "DEEPINFRA_API_KEY is not set. Factory DeepInfra keys live only in this repo's GitHub Actions secrets (inference-only, per-key spend limit). Cloud agents run without secrets and record: Cost: not measured (Cursor cloud agent)."
 for tool in gh git jq awk; do
   command -v "$tool" >/dev/null 2>&1 || die "$tool is required but not installed."
 done
