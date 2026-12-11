@@ -127,6 +127,32 @@ a.btn.btn-quiet {
   .loop-compact { display: block; }
   .detail dl { grid-template-columns: 1fr; }
 }
+.compare { display: grid; gap: var(--s3); margin: 0 0 var(--s4); }
+.compare-col {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  padding: var(--s4);
+}
+.compare-cloud { border-color: var(--accent); }
+.compare-col h3 { margin: 0; font-size: var(--fs-lg); }
+.compare-art, .workers-art { display: block; height: auto; margin: var(--s2) 0; }
+.compare-art { width: min(100%, 220px); }
+.workers-art { width: min(100%, 280px); }
+.compare-stat { margin: 0 0 var(--s2); font-size: var(--fs-xl); font-weight: var(--fw-bold); }
+.compare-col p { margin: 0 0 var(--s2); }
+.compare-col p:last-child { margin: 0; }
+.roi-teaser .roi-hours {
+  margin: 0 0 var(--s2);
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-bold);
+  letter-spacing: -0.02em;
+}
+.roi-teaser .badge { margin-bottom: var(--s2); }
+.roi-teaser p:last-child { margin: 0; color: var(--accent); font-weight: var(--fw-semibold); }
+@media (min-width: 800px) {
+  .compare { grid-template-columns: 1fr 1fr; }
+}
 @media (prefers-reduced-motion: reduce) {
   .about *, .about *::before, .about *::after {
     animation: none !important;

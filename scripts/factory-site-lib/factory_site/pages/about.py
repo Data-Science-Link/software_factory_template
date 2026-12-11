@@ -9,6 +9,8 @@ from ..components import callout, card, copy_snippet, empty_state, esc, sample_b
 from ..identity import template_link
 from .about_loop import render_how
 from .about_metrics import budget_figures, budget_line, icon_svg, load_marts, model_chips, money, percent, proof_metrics
+from .local_ai_roi import cloud_anchor_from_dir
+from .local_ai_roi_html import render_about_cloud
 
 ACTORS = (
     ("anyone", "Anyone", "c1"),
@@ -256,7 +258,9 @@ def _why(ctx, metrics, figures):
     for title, icon, sentence, proof in cards:
         body = "{}<p>{}</p>{}".format(icon_svg(icon), esc(sentence), proof)
         parts.append(card(title, body))
-    body = '<div class="why-grid">{}</div>{}'.format("".join(parts), chip_row)
+    anchor = cloud_anchor_from_dir(getattr(ctx, "data_dir", None))
+    cloud = render_about_cloud(anchor, ctx.data_mode == "sample")
+    body = '{}<div class="why-grid">{}</div>{}'.format(cloud, "".join(parts), chip_row)
     return section("why", "Why this approach", "", body)
 
 

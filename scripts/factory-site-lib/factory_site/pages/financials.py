@@ -33,6 +33,7 @@ from .financials_html import (
     _share_segments,
     _work_table,
 )
+from .local_ai_roi_html import render_financials_roi
 from .financials_data import (
     assert_non_negative,
     as_of_date,
@@ -225,6 +226,7 @@ def render_financials(ctx):
             agent_rows, selected,
         )
     )
+    parts.append(render_financials_roi(agent_rows, prs, monthly, rate, ctx.data_mode == "sample"))
     parts.append(_budget_section(weekly, monthly, budget, as_of))
     parts.append(_spend_section(work_rows, by_model, efficiency, cfo_rows))
     parts.append(_issues_section(by_issue, prs, titles, repo_url, budget))
