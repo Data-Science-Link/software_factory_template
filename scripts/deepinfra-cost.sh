@@ -24,9 +24,16 @@ set -euo pipefail
 # and the account has exactly one key, that key is used; with more than one,
 # the script stops and lists the names.
 #
-# Requires DEEPINFRA_API_KEY in the environment, plus curl and jq.
-# The key is sent to curl on stdin, so it never shows in the process list
-# and is never printed.
+# Requires DEEPINFRA_API_KEY only when an owner shell or a non-owner run that
+# already has the key (GitHub Actions) is measuring spend. A Cursor cloud
+# agent, and any non-owner context with no key, prints one Cost: line and
+# exits 0. The key is sent to curl on stdin when a measurement runs, so it
+# never shows in the process list, and it is never printed.
+# Factory DeepInfra keys live only in the repo's GitHub Actions secrets
+# (inference-only, per-key spend limit). Cloud agents run without secrets.
+#
+# scripts/test-factory-cost.sh sets FACTORY_COST_UNDER_TEST=1 so it can pick
+# a context. Real runs leave that unset.
 
 GITIGNORE_DIR="$(git rev-parse --show-toplevel 2>/dev/null || echo '.' )"
 STATE_FILE="${GITIGNORE_DIR}/.factory-cost-start"
@@ -39,8 +46,70 @@ if [ -z "$command" ]; then
   exit 1
 fi
 
+# Sets COST_SKIP_LINE when this process must not call DeepInfra.
+# Returns 0 to continue (skip line set, or measurement allowed).
+# Returns 1 after an owner-facing error when the key is absent in an owner shell.
+# Keep this function identical in scripts/factory-cost.sh.
+factory_cost_context() {
+  local cloud=0 non_owner=0 key_set=0 mode=""
+  COST_SKIP_LINE=""
+  [ -n "${DEEPINFRA_API_KEY:-}" ] && key_set=1
+
+  if [ "${FACTORY_COST_UNDER_TEST:-}" = "1" ]; then
+    mode="${FACTORY_COST_CONTEXT:-}"
+    case "$mode" in
+      owner) ;;
+      non-owner) non_owner=1 ;;
+      cursor-cloud) cloud=1; non_owner=1 ;;
+      "")
+        echo "ERROR: FACTORY_COST_UNDER_TEST=1 requires FACTORY_COST_CONTEXT=owner, non-owner, or cursor-cloud." >&2
+        return 1
+        ;;
+      *)
+        echo "ERROR: FACTORY_COST_CONTEXT must be owner, non-owner, or cursor-cloud." >&2
+        return 1
+        ;;
+    esac
+  else
+    # Cursor cloud VMs set CURSOR_AGENT and ship /opt/cursor/cloud-agent-tools.
+    # CURSOR_CLOUD_AGENT covers a cloud agent that names itself directly.
+    # A desktop agent may set CURSOR_AGENT without that directory.
+    if [ -n "${CURSOR_CLOUD_AGENT:-}" ]; then
+      cloud=1
+    fi
+    if [ -n "${CURSOR_AGENT:-}" ] && [ -d /opt/cursor/cloud-agent-tools ]; then
+      cloud=1
+    fi
+    if [ "$cloud" -eq 1 ] || [ -n "${CURSOR_AGENT:-}" ] || [ -n "${GITHUB_ACTIONS:-}" ] || [ "${CI:-}" = "true" ] || [ "${CI:-}" = "1" ]; then
+      non_owner=1
+    fi
+  fi
+
+  if [ "$cloud" -eq 1 ]; then
+    COST_SKIP_LINE="Cost: not measured (Cursor cloud agent)"
+    return 0
+  fi
+  if [ "$key_set" -eq 0 ] && [ "$non_owner" -eq 1 ]; then
+    COST_SKIP_LINE="Cost: not measured (DEEPINFRA_API_KEY absent)"
+    return 0
+  fi
+  if [ "$key_set" -eq 0 ]; then
+    echo "ERROR: DEEPINFRA_API_KEY is not set. Factory DeepInfra keys live only in this repo's GitHub Actions secrets (inference-only, per-key spend limit). Cloud agents run without secrets and record: Cost: not measured (Cursor cloud agent)." >&2
+    return 1
+  fi
+  return 0
+}
+
+if ! factory_cost_context; then
+  exit 1
+fi
+if [ -n "${COST_SKIP_LINE:-}" ]; then
+  printf '%s\n' "$COST_SKIP_LINE"
+  exit 0
+fi
+
 if [ -z "${DEEPINFRA_API_KEY:-}" ]; then
-  echo "ERROR: DEEPINFRA_API_KEY is not set. Agent: stop here and tell the owner this message; don't look for the key. Owner: see .factory/skills/local-owner-setup.md step 3." >&2
+  echo "ERROR: DEEPINFRA_API_KEY is not set. Factory DeepInfra keys live only in this repo's GitHub Actions secrets (inference-only, per-key spend limit). Cloud agents run without secrets and record: Cost: not measured (Cursor cloud agent)." >&2
   exit 1
 fi
 
