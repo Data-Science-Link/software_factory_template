@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-11
+
+### Added
+
+- **Full reusable workflow suite now live in `.github/workflows/`** (#156 / PR #338): `reusable-opencode-run.yml`, `reusable-opencode-spec.yml`, `reusable-opencode-fix.yml`, and `reusable-pr-check.yml` join `reusable-factory-site.yml`, so product repos can pin the entire software factory at a semver tag.
+
+### Fixed
+
+- Removed 11 redundant root checkouts from the reusable workflow drafts that previously wiped installed template tooling in product repos.
+- Synced pinned Python 3.12 + PyYAML (`requirements-factory.txt`), `.factory/schemas`, and 5 of 6 `pr-check` quality gates into the reusable workflows. `Pre-public hygiene` is omitted so private product repos without `SECURITY.md` do not fail.
+
+### Changed
+
+- Synced `docs/reusable-workflows/` reference drafts to match the live reusable workflows, keeping the `{{TEMPLATE_REPO}}` placeholder.
+
 ## [0.1.1] - 2026-12-11
 
 ### Added
