@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
+### Added
+
+- **Redesigned factory site as a three-tab companion dashboard** (epic #323):
+  - Repo-name inheritance and a modular renderer: the site shell takes the hosting repo's name, and renderers moved into the `scripts/factory-site-lib/factory_site` package (#324 / PR #328).
+  - **About** tab: the pitch, how the factory works, who does the work, and why this approach (#325 / PR #331).
+  - **Financials** tab with a planned-work forecast (replacing Backlog) and new dbt marts. `backlog.html` redirects to `financials.html#forecast` (#326 / PR #332).
+  - **Data & Architecture** tab with a four-lane diagram and manifest-driven dbt lineage, contract, and decision cards. `dbt.html` redirects to `architecture.html#dbt` (#327 / PR #330).
+  - Cloud-isolated security and parallel-scale visual on About, plus a **Local AI vs. Cloud ROI** break-even section on Financials (`#local-ai-roi`) (#334 / PR #335).
+- [`.github/workflows/reusable-factory-site.yml`](.github/workflows/reusable-factory-site.yml), so product repos can build and publish the factory site through a caller workflow pinned at a semver tag (#156 / PR #336).
+
+### Changed
+
+- [`scripts/factory-cost.sh`](scripts/factory-cost.sh) and [`scripts/deepinfra-cost.sh`](scripts/deepinfra-cost.sh) now print `Cost: not measured` and exit cleanly for Cursor cloud agents and other non-owner runs without `DEEPINFRA_API_KEY`. Advice to keep a key in `~/.zshrc` was removed from the scripts and setup guides; the key belongs in the repo's GitHub Actions secrets (#329 / PR #333).
+
 ## [0.1.0] - 2026-12-09
 
 The first planned tag is **v0.1.0** (not yet tagged). No tag is cut until the owner approves; see [docs/RELEASING.md](docs/RELEASING.md) and [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md). Product repos pin reusable workflows at a semver tag once the #156 pilot completes.
