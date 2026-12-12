@@ -50,9 +50,11 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
-            cp "$tpl/.factory/models.yaml" .factory/models.yaml
-          fi
+          # Factory self-tests read the template's full models.yaml (token_priors,
+          # routing_rules, price_table_version). A product repo's starter
+          # .factory/models.yaml only holds budget caps, so always use the pinned
+          # template copy here (v0.1.3). Workspace only; nothing is committed.
+          cp "$tpl/.factory/models.yaml" .factory/models.yaml
           # The pr-check fixture tests read template-owned test data. Copy each from the
           # pinned template unless the product repo tracks its own copy.
           mkdir -p factory
@@ -118,9 +120,11 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
-            cp "$tpl/.factory/models.yaml" .factory/models.yaml
-          fi
+          # Factory self-tests read the template's full models.yaml (token_priors,
+          # routing_rules, price_table_version). A product repo's starter
+          # .factory/models.yaml only holds budget caps, so always use the pinned
+          # template copy here (v0.1.3). Workspace only; nothing is committed.
+          cp "$tpl/.factory/models.yaml" .factory/models.yaml
           # The pr-check fixture tests read template-owned test data. Copy each from the
           # pinned template unless the product repo tracks its own copy.
           mkdir -p factory
@@ -158,7 +162,17 @@ jobs:
         run: bash scripts/test-spec-template-drift.sh
 
       - name: Doc links and script refs (#178)
-        run: python3 scripts/factory-check-docs.py --strict
+        env:
+          # The template repo's own name, so the template keeps checking its PR's docs.
+          FACTORY_TEMPLATE_REPO: "Data-Science-Link/software_factory_template"
+        run: |
+          # This gate audits the factory's own docs. In a product repo the workspace
+          # holds the product's docs, so audit the pinned template checkout instead (v0.1.3).
+          if [ "$GITHUB_REPOSITORY" = "$FACTORY_TEMPLATE_REPO" ]; then
+            python3 scripts/factory-check-docs.py --strict
+          else
+            python3 scripts/factory-check-docs.py --strict --repo-dir factory-template
+          fi
 
       - name: Run factory spec-check tests
         run: bash scripts/test-spec-check.sh
