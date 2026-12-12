@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-12
+
+### Fixed
+
+- [`reusable-pr-check.yml`](.github/workflows/reusable-pr-check.yml): factory self-tests now always use the pinned template's full `.factory/models.yaml`. This fixes `KeyError: 'token_priors'` in `Cost prediction tests` and the `Spec template vs models.yaml drift` failure on product repos that ship the short starter `models.yaml` (first seen on `the_depositum` PR #53).
+- [`reusable-pr-check.yml`](.github/workflows/reusable-pr-check.yml): on product repos, the `Doc links and script refs` gate now audits the pinned template checkout (`factory-template`) instead of the product repo's own docs. The template repo itself keeps checking its own PR docs.
+- [`reusable-opencode-run.yml`](.github/workflows/reusable-opencode-run.yml), [`reusable-opencode-spec.yml`](.github/workflows/reusable-opencode-spec.yml), [`reusable-opencode-fix.yml`](.github/workflows/reusable-opencode-fix.yml), and [`reusable-factory-site.yml`](.github/workflows/reusable-factory-site.yml): fall back to the template's `.factory/models.yaml` when a product repo only has the short starter without `routing_rules:`, while still keeping a full product-repo override. This prevents `/oc` `router_failed` errors on product repos.
+
+### Changed
+
+- Synced `docs/reusable-workflows/` reference drafts to match the live reusable workflows, keeping the `{{TEMPLATE_REPO}}` placeholder.
+
 ## [0.1.2] - 2026-12-11
 
 ### Added
