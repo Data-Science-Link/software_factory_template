@@ -8,8 +8,9 @@
 #   PR_BRANCH  PR head branch            (optional)
 #
 # Fails when:
-#   1. there's no "Closes #N" or "Refs #N" line;
-#   2. the PR is agent-written and has no "AI disclosure:" line naming a harness and a model.
+#   1. there's no "Closes #N" or "Refs #N" line (skipped for Dependabot PR authors);
+#   2. the PR is agent-written and has no "AI disclosure:" line naming a harness and a model
+#      (skipped for Dependabot PR authors).
 #      Agent-written = the body mentions "AI disclosure", or the author ends in [bot],
 #      or the branch starts with cursor/. Accepted forms:
 #        AI disclosure: harness <name>; model <model ID>
@@ -47,6 +48,11 @@ files="${PR_FILES:-}"
 author="${PR_AUTHOR:-}"
 branch="${PR_BRANCH:-}"
 
+dependabot=no
+case "$author" in
+  dependabot\[bot\]|app/dependabot) dependabot=yes ;;
+esac
+
 # Plain lines: drop HTML comments (template placeholders, even multi-line), fenced code blocks
 # (pasted command output or model text must never satisfy a rule, #76), **bold** markers, and
 # leading list or quote marks.
@@ -59,20 +65,24 @@ has()  { grep -qiE "$1" <<<"$plain"; }
 # Exact line match on the raw body (comments kept), ignoring CR and surrounding whitespace.
 has_line() { tr -d '\r' <<<"$body" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//' | grep -qxF "$1"; }
 
-# 1. Issue link
-if ! has '(^|[^[:alnum:]])(closes|refs) #[0-9]+'; then
-  fail 'No "Closes #N" or "Refs #N" in the PR body.'
+# 1. Issue link (Dependabot owns the PR body; it won't keep Closes/Refs #N)
+if [ "$dependabot" != yes ]; then
+  if ! has '(^|[^[:alnum:]])(closes|refs) #[0-9]+'; then
+    fail 'No "Closes #N" or "Refs #N" in the PR body.'
+  fi
 fi
 
-# 2. AI disclosure for agent-written PRs
-agent=no
-if has 'AI disclosure' || [[ "$author" == *"[bot]" ]] || [[ "$branch" == cursor/* ]]; then agent=yes; fi
-if [ "$agent" = yes ]; then
-  one_line='^AI disclosure:.*harness[: ]+[^ ;,].*model[: ]+[^ ;,]'
-  template='^Tools used[^:]*:[[:space:]]*[^[:space:]<]'
-  template_model='^Model\(s\) used[^:]*:[[:space:]]*[^[:space:]<]'
-  if ! has "$one_line" && ! { has "$template" && has "$template_model"; }; then
-    fail 'Agent-written PR needs "AI disclosure: harness <name>; model <model ID>".'
+# 2. AI disclosure for agent-written PRs (Dependabot is not a factory agent PR)
+if [ "$dependabot" != yes ]; then
+  agent=no
+  if has 'AI disclosure' || [[ "$author" == *"[bot]" ]] || [[ "$branch" == cursor/* ]]; then agent=yes; fi
+  if [ "$agent" = yes ]; then
+    one_line='^AI disclosure:.*harness[: ]+[^ ;,].*model[: ]+[^ ;,]'
+    template='^Tools used[^:]*:[[:space:]]*[^[:space:]<]'
+    template_model='^Model\(s\) used[^:]*:[[:space:]]*[^[:space:]<]'
+    if ! has "$one_line" && ! { has "$template" && has "$template_model"; }; then
+      fail 'Agent-written PR needs "AI disclosure: harness <name>; model <model ID>".'
+    fi
   fi
 fi
 

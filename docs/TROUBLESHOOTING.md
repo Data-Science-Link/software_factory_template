@@ -84,7 +84,7 @@ Offline repro: `bash scripts/test-factory-owner-scripts.sh`.
 
 **Cause:** [`scripts/pr-check.sh`](../scripts/pr-check.sh) enforces factory PR body rules:
 
-- Agent-written PRs (bot author, `cursor/*` branch, or body mentions “AI disclosure”) need a real line such as `AI disclosure: harness <name>; model <id>` (template placeholders inside HTML comments do not count).
+- Agent-written PRs (bot author, `cursor/*` branch, or body mentions “AI disclosure”) need a real line such as `AI disclosure: harness <name>; model <id>` (template placeholders inside HTML comments do not count). **Dependabot** PRs (`dependabot[bot]` / `app/dependabot`) skip the issue-link and AI-disclosure rules only; cost, factory-run, and verification rules still apply.
 - Bodies mentioning Local open-weights or DeepInfra need `Cost: $…` or `Cost: not measured …`.
 - Factory Actions run PRs need the filled factory-run block (Run ID, tokens, predicted/actual cost, Gate, spec path).
 - Any harness Verification block or fenced log showing `Result: FAIL` or failed test counts fails the check.
@@ -94,7 +94,7 @@ Offline repro: `bash scripts/test-factory-owner-scripts.sh`.
 1. Read the exact `FAIL:` line from the `pr-check` job log.
 2. Add or fix the missing line on the PR body (not only in a fenced code block).
 3. If Verification failed, re-run the spec’s test commands without masking exit codes (see below) and refresh the Verification section after tests pass.
-4. Offline repro: `bash scripts/pr-check.sh /path/to/body.md`.
+4. Offline repro: `bash scripts/pr-check.sh /path/to/body.md` (set `PR_AUTHOR` / `PR_BRANCH` when testing bot-author rules).
 
 ---
 
