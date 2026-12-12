@@ -112,7 +112,10 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
+          # Canonical routing lives in the pinned template tag (#156). A product
+          # repo's starter .factory/models.yaml has no routing_rules/token_priors,
+          # so use the template copy unless the repo committed a full override (v0.1.3).
+          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
           # Run records are validated against this schema in the record job.
@@ -281,7 +284,10 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
+          # Canonical routing lives in the pinned template tag (#156). A product
+          # repo's starter .factory/models.yaml has no routing_rules/token_priors,
+          # so use the template copy unless the repo committed a full override (v0.1.3).
+          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
           # Run records are validated against this schema in the record job.
@@ -371,7 +377,10 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
+          # Canonical routing lives in the pinned template tag (#156). A product
+          # repo's starter .factory/models.yaml has no routing_rules/token_priors,
+          # so use the template copy unless the repo committed a full override (v0.1.3).
+          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
           # Run records are validated against this schema in the record job.
@@ -443,7 +452,10 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ]; then
+          # Canonical routing lives in the pinned template tag (#156). A product
+          # repo's starter .factory/models.yaml has no routing_rules/token_priors,
+          # so use the template copy unless the repo committed a full override (v0.1.3).
+          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
           # Run records are validated against this schema in the record job.
