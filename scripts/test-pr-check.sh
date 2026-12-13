@@ -17,10 +17,23 @@ for fixture in "$fixtures_dir"/*.md; do
   [ -f "$fixture" ] || continue
   total=$((total + 1))
   name="$(basename "$fixture")"
+  author_file="${fixture%.md}.author"
+  branch_file="${fixture%.md}.branch"
+  env_args=()
+  if [ -f "$author_file" ]; then
+    env_args+=(PR_AUTHOR="$(tr -d '\n\r' <"$author_file")")
+  fi
+  if [ -f "$branch_file" ]; then
+    env_args+=(PR_BRANCH="$(tr -d '\n\r' <"$branch_file")")
+  fi
 
   # Run pr-check.sh with just the fixture file (no files argument)
   set +e
-  output="$(bash scripts/pr-check.sh "$fixture" 2>&1)"
+  if [ "${#env_args[@]}" -gt 0 ]; then
+    output="$(env "${env_args[@]}" bash scripts/pr-check.sh "$fixture" 2>&1)"
+  else
+    output="$(bash scripts/pr-check.sh "$fixture" 2>&1)"
+  fi
   rc=$?
   set -e
 
