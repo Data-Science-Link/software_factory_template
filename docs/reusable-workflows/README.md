@@ -9,7 +9,7 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, and so on). |
 
-Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.0` and `factory_ref: v0.1.0`.
+Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.4` and `factory_ref: v0.1.4`.
 
 ## Owner steps (template repo)
 
@@ -74,7 +74,7 @@ See [RELEASING.md](../RELEASING.md) for approval gates. The adopters file skips 
 
 ## Offline contract check
 
-Before cutting a release tag or opening a sync PR, validate that each `reusable-*.yml` template and its paired `callers/<name>.yml` agree on pins, `workflow_call` inputs and secrets, and least-privilege `permissions:`:
+Before cutting a release tag or opening a sync PR, validate that each `reusable-*.yml` template and its paired `callers/<name>.yml` agree on pins, `workflow_call` inputs and secrets, and least-privilege `permissions:` (callers keep `permissions: {}` at workflow scope and grant the reusable union on the calling job):
 
 ```bash
 python3 scripts/factory-reusable-check.py --strict
@@ -85,7 +85,8 @@ python3 scripts/factory-reusable-check.py --strict
 Contract checks include:
 
 - Callers must not contain hardcoded personal org slugs (`Data-Science-Link`); only `YOUR_ORG/software_factory_template` or `{{TEMPLATE_REPO}}` placeholders.
-- Callers and reusables must declare explicit `permissions:` (never `write-all`).
+- Callers must use top-level `permissions: {}` and declare explicit job-level scopes on the job that `uses:` the reusable workflow; reusables declare scoped permissions per job (never `write-all`).
+- Each caller job’s `permissions:` must match the union of its reusable workflow’s job permissions (enforced by `caller_job_permissions` in the checker).
 - Each caller’s `with:` / `secrets:` must match its paired reusable `workflow_call` contract.
 
 Callers keep `YOUR_ORG/software_factory_template` on the `uses:` line; reusable bodies use `"{{TEMPLATE_REPO}}"` for template checkout steps. `scripts/factory-init-repo.py` and `scripts/factory-migrate-adopter.py` substitute the real `org/repo` at scaffold time.

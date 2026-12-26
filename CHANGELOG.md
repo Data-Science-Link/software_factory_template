@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.4]
+
+### Fixed
+
+- **Caller workflow permissions** ([`docs/reusable-workflows/callers/`](docs/reusable-workflows/callers/)): thin product-repo callers now declare the least-privilege job-level `permissions:` needed by their paired reusable workflow (top-level stays `permissions: {}`). Fixes reusable workflow startup failures when the org default token is read-only (for example `factory-site` needing `pages: write` and `id-token: write`).
+- [`scripts/pr-check.sh`](scripts/pr-check.sh) (PR #342): Dependabot PRs (`dependabot[bot]` / `app/dependabot`) skip the `Closes`/`Refs #N` and agent `AI disclosure:` rules; cost, factory-run, and verification rules still apply.
+
+### Changed
+
+- [`scripts/factory-reusable-check.py`](scripts/factory-reusable-check.py): fails when a caller job grants fewer (or extra) permissions than the union required by its reusable workflow's jobs; callers must keep top-level `permissions: {}`.
+- Caller paste templates pin `@v0.1.4` with matching `factory_ref: v0.1.4`.
+
+### Adopter action
+
+Re-paste or merge updated caller YAML from `docs/reusable-workflows/callers/` (all five files) and align `uses:` / `factory_ref:` to `v0.1.4`, or run `factory-sync-repos.py` after the owner cuts the tag.
+
 ## [0.1.3] - 2026-12-12
 
 ### Fixed

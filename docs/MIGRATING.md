@@ -6,7 +6,7 @@ Run commands from a checkout of [Data-Science-Link/software_factory_template](ht
 
 ## 1. Pick a template tag
 
-Choose a released semver tag from [RELEASING.md](RELEASING.md) (for example `v0.2.0`). Product repos pin that tag on each `uses:` line and matching `factory_ref:`.
+Choose a released semver tag from [RELEASING.md](RELEASING.md) (for example `v0.1.4`). Product repos pin that tag on each `uses:` line and matching `factory_ref:`.
 
 ## 2. Dry-run migration plan
 

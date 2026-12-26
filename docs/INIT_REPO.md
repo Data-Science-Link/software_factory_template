@@ -15,7 +15,7 @@ python3 scripts/factory-init-repo.py --target /path/to/product-repo
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--target` | (required) | Product repo root to create or update |
-| `--tag` | `v0.1.0` | Semver tag pinned in caller stubs |
+| `--tag` | `v0.1.4` | Semver tag pinned in caller stubs |
 | `--repo-name` | basename of `--target` | Name used in `AGENTS.md` and `DECISIONS.md` |
 | `--template-repo` | `Data-Science-Link/software_factory_template` | Upstream factory template |
 | `--owner` | (none) | GitHub login for `/oc` triggers; substitutes `YOUR_OWNER_GITHUB_LOGIN` in callers |
