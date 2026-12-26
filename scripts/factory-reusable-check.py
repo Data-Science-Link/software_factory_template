@@ -46,6 +46,7 @@ ALLOWED_REPO_TOKENS = frozenset(
 BROAD_PERMISSIONS = frozenset(
     {"write-all", "all", "administration", "actions", "attestations"}
 )
+PERMISSION_RANK = {"read": 1, "write": 2}
 CALLER_PIN_RE = re.compile(
     r"reusable-[-\w]+\.ya?ml@(v\d+\.\d+\.\d+|[0-9a-f]{40}|\{\{TAG\}\})",
     re.IGNORECASE,
@@ -137,6 +138,75 @@ def input_required_without_default(defn: dict[str, Any]) -> bool:
     if not defn.get("required"):
         return False
     return "default" not in defn
+
+
+def normalize_permissions_map(value: Any) -> dict[str, str]:
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, str] = {}
+    for key, val in value.items():
+        if val is None:
+            continue
+        out[str(key).lower()] = str(val).lower()
+    return out
+
+
+def effective_job_permissions(
+    workflow_data: dict[str, Any], job: dict[str, Any]
+) -> dict[str, str]:
+    top = normalize_permissions_map(workflow_data.get("permissions"))
+    job_p = job.get("permissions")
+    if job_p is None:
+        return dict(top)
+    return normalize_permissions_map(job_p) if isinstance(job_p, dict) else dict(top)
+
+
+def union_reusable_job_permissions(reusable_data: dict[str, Any]) -> dict[str, str]:
+    jobs = reusable_data.get("jobs") or {}
+    if not isinstance(jobs, dict):
+        return {}
+    merged: dict[str, str] = {}
+    for job in jobs.values():
+        if not isinstance(job, dict) or "runs-on" not in job:
+            continue
+        eff = effective_job_permissions(reusable_data, job)
+        for key, level in eff.items():
+            prev = merged.get(key)
+            if prev is None or PERMISSION_RANK.get(level, 0) > PERMISSION_RANK.get(
+                prev, 0
+            ):
+                merged[key] = level
+    return dict(sorted(merged.items()))
+
+
+def caller_job_permissions_match(
+    caller_job: dict[str, Any], required: dict[str, str]
+) -> tuple[bool, str]:
+    got = normalize_permissions_map(caller_job.get("permissions"))
+    missing: list[str] = []
+    weak: list[str] = []
+    extra: list[str] = []
+    for key, need in required.items():
+        if key not in got:
+            missing.append(f"{key}: {need}")
+            continue
+        if PERMISSION_RANK.get(got[key], 0) < PERMISSION_RANK.get(need, 0):
+            weak.append(f"{key}: need {need}, got {got[key]}")
+    for key in got:
+        if key not in required:
+            extra.append(f"{key}: {got[key]}")
+    if missing or weak or extra:
+        parts: list[str] = []
+        if missing:
+            parts.append(f"missing {', '.join(missing)}")
+        if weak:
+            parts.append(f"insufficient {', '.join(weak)}")
+        if extra:
+            parts.append(f"extra {', '.join(extra)}")
+        want = ", ".join(f"{k}: {v}" for k, v in required.items()) or "(none)"
+        have = ", ".join(f"{k}: {v}" for k, v in got.items()) or "(none)"
+        return False, f"{'; '.join(parts)} (need {{{want}}}, got {{{have}}})"
+    return True, "caller job permissions match reusable union"
 
 
 def find_jobs_with_reusable_uses(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -391,13 +461,25 @@ def check_caller_file(
                 detail=f"caller permissions too broad: {caller_data.get('permissions')!r}",
             )
         )
+    elif caller_data.get("permissions") != {}:
+        findings.append(
+            Finding(
+                check="caller_permissions",
+                status="fail",
+                file=rel,
+                detail=(
+                    "caller top-level permissions must be {} (lock default); "
+                    "grant scopes on the job that calls the reusable workflow"
+                ),
+            )
+        )
     else:
         findings.append(
             Finding(
                 check="caller_permissions",
                 status="pass",
                 file=rel,
-                detail="caller declares explicit top-level permissions",
+                detail="caller top-level permissions: {}",
             )
         )
 
@@ -416,8 +498,19 @@ def check_caller_file(
     wc = workflow_call_block(reusable_data)
     inputs_def = wc.get("inputs") if isinstance(wc.get("inputs"), dict) else {}
     secrets_def = wc.get("secrets") if isinstance(wc.get("secrets"), dict) else {}
+    required_job_perms = union_reusable_job_permissions(reusable_data)
 
     for job_id, job in reusable_jobs:
+        ok_perm, perm_detail = caller_job_permissions_match(job, required_job_perms)
+        findings.append(
+            Finding(
+                check="caller_job_permissions",
+                status="pass" if ok_perm else "fail",
+                file=rel,
+                job=job_id,
+                detail=perm_detail,
+            )
+        )
         uses = str(job.get("uses", ""))
         m = LOCAL_REUSABLE_USES_RE.search(uses)
         if not m:

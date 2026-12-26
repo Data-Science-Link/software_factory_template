@@ -1,6 +1,6 @@
 # First-adopter pilot runbook
 
-End-to-end checklist to onboard **one real product repository** to a tagged factory release (example: `v0.1.0`). Run this after the template owner cuts the tag and before you widen adoption. Everything here is read-only or owner-gated until you merge.
+End-to-end checklist to onboard **one real product repository** to a tagged factory release (current recommended pin: `v0.1.4`). Run this after the template owner cuts the tag and before you widen adoption. Everything here is read-only or owner-gated until you merge.
 
 **Prerequisites:** Reusable workflows are live on the template default branch ([#156](https://github.com/Data-Science-Link/software_factory_template/issues/156)), CI is green on the tag commit, and the template owner approved the release. See [RELEASING.md](RELEASING.md) and [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md).
 

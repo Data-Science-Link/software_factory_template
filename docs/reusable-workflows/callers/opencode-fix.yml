@@ -16,8 +16,13 @@ jobs:
       startsWith(github.event.comment.body, '/oc fix') &&
       github.event.comment.user.login == 'YOUR_OWNER_GITHUB_LOGIN' &&
       github.event.comment.author_association == 'OWNER'
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.0
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.4
     secrets: inherit
     with:
-      factory_ref: v0.1.0
+      factory_ref: v0.1.4
       owner_login: YOUR_OWNER_GITHUB_LOGIN

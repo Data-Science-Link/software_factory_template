@@ -26,7 +26,12 @@ concurrency:
 
 jobs:
   factory-site:
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.0
+    permissions:
+      contents: read
+      id-token: write
+      issues: read
+      pages: write
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.4
     secrets: inherit
     with:
-      factory_ref: v0.1.0
+      factory_ref: v0.1.4

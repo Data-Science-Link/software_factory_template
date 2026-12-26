@@ -192,6 +192,14 @@ else
   bad "fixture rejects floating @main pin"
 fi
 
+# Contract: caller pins, job permissions union, inputs/secrets (factory-reusable-check.py)
+if "$PYTHON" scripts/factory-reusable-check.py --strict >/dev/null 2>&1; then
+  ok "factory-reusable-check.py --strict on live docs"
+else
+  bad "factory-reusable-check.py --strict on live docs"
+  "$PYTHON" scripts/factory-reusable-check.py --strict | head -40 || true
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

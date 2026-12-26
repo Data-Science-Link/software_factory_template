@@ -137,6 +137,59 @@ else
   echo "$out"
 fi
 
+# caller job permissions: union from reusable jobs must be granted on the calling job
+perm_root="$tmpdir/perm-drift"
+mkdir -p "$perm_root/callers"
+cat >"$perm_root/reusable-pages.yml" <<'YML'
+name: reusable-pages
+on:
+  workflow_call:
+    inputs:
+      factory_ref:
+        type: string
+        required: true
+permissions: {}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - run: echo build
+YML
+cat >"$perm_root/callers/pages.yml" <<'YML'
+name: pages-caller
+on:
+  workflow_dispatch:
+permissions: {}
+jobs:
+  call:
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-pages.yml@v0.1.4
+    secrets: inherit
+    with:
+      factory_ref: v0.1.4
+YML
+
+set +e
+out="$("${PY[@]}" --dir "$perm_root" --json 2>&1)"
+rc=$?
+set -e
+if [ "$rc" -eq 1 ] && echo "$out" | "$PYTHON" -c "
+import json, sys
+d = json.load(sys.stdin)
+assert any(
+    f['check'] == 'caller_job_permissions' and f['status'] == 'fail'
+    for f in d['findings']
+), d['findings']
+"; then
+  ok "missing caller job permissions fails caller_job_permissions"
+else
+  bad "caller_job_permissions drift (rc=$rc)"
+  echo "$out" | head -30
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed"
 if [ "$failed" -gt 0 ]; then

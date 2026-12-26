@@ -5,13 +5,14 @@ on:
   pull_request:
     types: [opened, edited, synchronize, reopened]
 
-permissions:
-  contents: read
-  pull-requests: read
+permissions: {}
 
 jobs:
   factory-pr-check:
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-pr-check.yml@v0.1.0
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-pr-check.yml@v0.1.4
     secrets: inherit
     with:
-      factory_ref: v0.1.0
+      factory_ref: v0.1.4
