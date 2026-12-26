@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5]
+
+### Fixed
+
+- **Duplicate workflow concurrency** ([`docs/reusable-workflows/callers/factory-site.yml`](docs/reusable-workflows/callers/factory-site.yml)): removed top-level `concurrency:` from the `factory-site` caller template. The paired [`reusable-factory-site.yml`](docs/reusable-workflows/reusable-factory-site.yml) already declares the same group; matching groups on caller and called workflows deadlock and cancel the run with zero jobs (seen after pinning v0.1.4).
+
+### Added
+
+- **`deploy_pages` on `reusable-factory-site`** ([`docs/reusable-workflows/reusable-factory-site.yml`](docs/reusable-workflows/reusable-factory-site.yml)): optional `workflow_call` input (default `true`). When `false`, public repos skip the Pages deploy job and the build job uploads the `factory-site` artifact only, so an existing product `pages.yml` is not overwritten.
+
+### Changed
+
+- [`scripts/factory-reusable-check.py`](scripts/factory-reusable-check.py): fails when a caller declares top-level `concurrency:` while its paired reusable workflow also declares top-level `concurrency:`.
+- [`scripts/factory-init-repo.py`](scripts/factory-init-repo.py): strips top-level `concurrency:` from generated `factory-site.yml` caller stubs.
+
+### Adopter action
+
+Remove the `concurrency:` block from your product-repo `.github/workflows/factory-site.yml` caller (if you copied it from v0.1.4), bump `uses:` / `factory_ref:` pins to `v0.1.5`, or re-paste from `docs/reusable-workflows/callers/` after the owner cuts the tag. If your public repo already publishes its product site to GitHub Pages, uncomment `deploy_pages: false` on the `factory-site` caller. Template-repo owners must paste [`owner-paste/v0.1.5/reusable-factory-site.yml`](docs/reusable-workflows/owner-paste/v0.1.5/reusable-factory-site.yml) into `.github/workflows/reusable-factory-site.yml` before tagging **v0.1.5** so callers receive the `deploy_pages` input at the pinned ref.
+
 ## [0.1.4]
 
 ### Fixed

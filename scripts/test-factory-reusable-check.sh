@@ -166,10 +166,10 @@ on:
 permissions: {}
 jobs:
   call:
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-pages.yml@v0.1.4
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-pages.yml@v0.1.5
     secrets: inherit
     with:
-      factory_ref: v0.1.4
+      factory_ref: v0.1.5
 YML
 
 set +e
@@ -187,6 +187,63 @@ assert any(
   ok "missing caller job permissions fails caller_job_permissions"
 else
   bad "caller_job_permissions drift (rc=$rc)"
+  echo "$out" | head -30
+fi
+
+# duplicate top-level concurrency with paired reusable (workflow_call deadlock)
+conc_root="$tmpdir/concurrency-dup"
+mkdir -p "$conc_root/callers"
+cat >"$conc_root/reusable-site.yml" <<'YML'
+name: reusable-site
+on:
+  workflow_call:
+    inputs:
+      factory_ref:
+        type: string
+        required: true
+permissions: {}
+concurrency:
+  group: factory-site-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
+YML
+cat >"$conc_root/callers/site.yml" <<'YML'
+name: site-caller
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: factory-site-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  call:
+    permissions:
+      contents: read
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-site.yml@v0.1.5
+    secrets: inherit
+    with:
+      factory_ref: v0.1.5
+YML
+
+set +e
+out="$("${PY[@]}" --dir "$conc_root" --json 2>&1)"
+rc=$?
+set -e
+if [ "$rc" -eq 1 ] && echo "$out" | "$PYTHON" -c "
+import json, sys
+d = json.load(sys.stdin)
+assert any(
+    f['check'] == 'caller_concurrency' and f['status'] == 'fail'
+    for f in d['findings']
+), d['findings']
+"; then
+  ok "duplicate caller/reusable top-level concurrency fails caller_concurrency"
+else
+  bad "caller_concurrency dup (rc=$rc)"
   echo "$out" | head -30
 fi
 

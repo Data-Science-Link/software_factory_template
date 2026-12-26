@@ -20,10 +20,6 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: factory-site-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
   factory-site:
     permissions:
@@ -31,7 +27,8 @@ jobs:
       id-token: write
       issues: read
       pages: write
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.4
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.5
     secrets: inherit
     with:
-      factory_ref: v0.1.4
+      factory_ref: v0.1.5
+      # deploy_pages: false  # set when the repo already uses GitHub Pages for its product

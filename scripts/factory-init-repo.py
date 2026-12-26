@@ -16,7 +16,7 @@ from typing import Callable
 import yaml
 
 DEFAULT_TEMPLATE_REPO = "Data-Science-Link/software_factory_template"
-DEFAULT_TAG = "v0.1.4"
+DEFAULT_TAG = "v0.1.5"
 TEMPLATE_REPO_PLACEHOLDER = "YOUR_ORG/software_factory_template"
 LEGACY_TEMPLATE_REPO = "Data-Science-Link/software_factory_template"
 OWNER_PLACEHOLDER = "YOUR_OWNER_GITHUB_LOGIN"
@@ -94,6 +94,27 @@ def template_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def drop_factory_site_caller_concurrency(text: str) -> str:
+    """Remove top-level concurrency from factory-site callers (reusable owns the group)."""
+    if not re.search(r"^name:\s*factory-site\s*$", text, re.MULTILINE):
+        return text
+    lines = text.splitlines()
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        if re.match(r"^concurrency:\s*$", lines[i]):
+            i += 1
+            while i < len(lines) and (
+                lines[i].startswith("  ") or lines[i].strip() == ""
+            ):
+                i += 1
+            continue
+        out.append(lines[i])
+        i += 1
+    suffix = "\n" if text.endswith("\n") else ""
+    return "\n".join(out) + suffix
+
+
 def substitute_caller(
     text: str, template_repo: str, tag: str, owner: str | None = None
 ) -> str:
@@ -163,6 +184,8 @@ def load_caller_stubs(
             body = substitute_caller(
                 path.read_text(encoding="utf-8"), template_repo, tag, owner
             )
+            if path.name == "factory-site.yml":
+                body = drop_factory_site_caller_concurrency(body)
             if owner:
                 assert_caller_placeholders_resolved(body, owner=owner)
             out[path.name] = body
