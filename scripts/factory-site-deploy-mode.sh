@@ -6,7 +6,7 @@
 #   scripts/factory-site-deploy-mode.sh ... --github-output "$GITHUB_OUTPUT"
 #
 # Modes: auto | standalone | artifact-only
-# Emits to stdout (or GITHUB_OUTPUT): resolved, pages_deploy, base_path
+# Emits to stdout (or GITHUB_OUTPUT): resolved, pages_deploy, base_path (always empty; use FACTORY_SITE_BASE_PATH to opt in)
 set -euo pipefail
 
 WORKFLOWS_DIR=".github/workflows"
@@ -89,11 +89,12 @@ fi
 
 if [ "$resolved" = "standalone" ]; then
   pages_deploy="true"
-  base_path="/"
 else
   pages_deploy="false"
-  base_path="/factory/"
 fi
+# Relative links/assets need no <base> tag (works at site root and under /<repo>/factory/).
+# Opt in via FACTORY_SITE_BASE_PATH or --base-path when a host truly needs it.
+base_path=""
 
 emit "resolved" "$resolved"
 emit "pages_deploy" "$pages_deploy"

@@ -647,18 +647,28 @@ else
   failed=$((failed + 1))
 fi
 
-# ---- test 23b: /factory/ base path emits <base> and smoke passes ----
-if FACTORY_SITE_BASE_PATH=/factory/ bash scripts/factory-site-build.sh --sample >/dev/null 2>&1 \
-  && grep -q '<base href="/factory/">' site/index.html; then
+# ---- test 23b: default build has no <base> (artifact-only / project Pages safe) ----
+if bash scripts/factory-site-build.sh --sample >/dev/null 2>&1 \
+  && ! grep -q '<base href=' site/index.html; then
   if "$PYTHON" scripts/factory-site-smoke.py site >/dev/null 2>&1; then
-    echo "PASS  sample build with /factory/ base path passes smoke"
+    echo "PASS  sample build without base path passes smoke"
     passed=$((passed + 1))
   else
-    echo "FAIL  sample build with /factory/ base path smoke"
+    echo "FAIL  sample build without base path smoke"
     failed=$((failed + 1))
   fi
 else
-  echo "FAIL  sample build with /factory/ base path"
+  echo "FAIL  sample build should not emit <base>"
+  failed=$((failed + 1))
+fi
+
+# ---- test 23c: opt-in FACTORY_SITE_BASE_PATH still emits <base> ----
+if FACTORY_SITE_BASE_PATH=/factory/ bash scripts/factory-site-build.sh --sample >/dev/null 2>&1 \
+  && grep -q '<base href="/factory/">' site/index.html; then
+  echo "PASS  opt-in /factory/ base path emits base tag"
+  passed=$((passed + 1))
+else
+  echo "FAIL  opt-in /factory/ base path"
   failed=$((failed + 1))
 fi
 

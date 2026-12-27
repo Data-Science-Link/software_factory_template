@@ -19,7 +19,7 @@ Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for ex
 | --- | --- |
 | `auto` (default) | **Standalone** when no other workflow under `.github/workflows/` uses `actions/deploy-pages` (except `factory-site.yml`). **Artifact-only** when one does. |
 | `standalone` | Factory dashboard is the GitHub Pages site (`actions/deploy-pages`). |
-| `artifact-only` | Uploads `factory-site-bundle` only; no `deploy-pages`. Build uses `/factory/` base path for embedded hosting. |
+| `artifact-only` | Uploads `factory-site-bundle` only; no `deploy-pages`. Build uses relative asset/nav paths only (no `<base>` tag), so the bundle works under `/<repo>/factory/` on Project Pages. |
 
 v0.1.5’s `deploy_pages: false` on the caller still works when `deploy_mode` is `auto` (forces artifact-only).
 

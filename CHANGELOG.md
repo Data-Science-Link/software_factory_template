@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Automatic combined GitHub Pages deploy** ([`reusable-factory-site.yml`](docs/reusable-workflows/reusable-factory-site.yml)): `deploy_mode` input (`auto` | `standalone` | `artifact-only`, default `auto`) detects other workflows that use `actions/deploy-pages` and, when found, uploads `factory-site-bundle` instead of calling `deploy-pages`. Standalone mode unchanged for factory-only sites.
 - [`scripts/factory-site-deploy-mode.sh`](scripts/factory-site-deploy-mode.sh): offline-testable deploy mode resolution (also used in CI).
 - [`scripts/factory-merge-pages-bundle.sh`](scripts/factory-merge-pages-bundle.sh) and [`snippets/pages-merge-factory-bundle.yml`](docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml): product `pages.yml` integration to mount the dashboard under `/factory/`.
-- **Subpath builds**: `FACTORY_SITE_BASE_PATH` / `--base-path` on `factory-site-build.sh` and `factory-site.py` emit a `<base href>` when serving under `/factory/` (artifact-only default).
+- **Optional subpath builds**: `FACTORY_SITE_BASE_PATH` / `--base-path` on `factory-site-build.sh` and `factory-site.py` can emit a `<base href>` when explicitly set; default builds use relative links only (no `<base>`), so artifact bundles work under `/<repo>/factory/` on GitHub Project Pages.
 
 ### Changed
 

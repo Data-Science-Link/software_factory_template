@@ -70,7 +70,7 @@ python3 scripts/factory-init-repo.py --target ../my-product --tag v0.3.0 --force
 
 ## Combined GitHub Pages (`/factory/`)
 
-If the product repo already deploys its own site with `actions/deploy-pages`, leave `factory-site.yml` at the default `deploy_mode: auto`. The factory workflow uploads `factory-site-bundle` and skips `deploy-pages`. Merge that bundle into the product Pages artifact with [`docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml`](reusable-workflows/snippets/pages-merge-factory-bundle.yml) and `scripts/factory-merge-pages-bundle.sh` (run once per product `pages.yml` workflow; the factory-site run refreshes scripts from the pinned template).
+If the product repo already deploys its own site with `actions/deploy-pages`, leave `factory-site.yml` at the default `deploy_mode: auto`. The factory workflow uploads `factory-site-bundle` and skips `deploy-pages`. Merge that bundle into the product Pages artifact with [`docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml`](reusable-workflows/snippets/pages-merge-factory-bundle.yml) and `scripts/factory-merge-pages-bundle.sh` (run once per product `pages.yml` workflow; the factory-site run refreshes scripts from the pinned template). The bundle uses relative links only—no `<base>` tag—so it works under `https://<owner>.github.io/<repo>/factory/` without extra config.
 
 Repos without another Pages workflow keep **standalone** mode: the factory dashboard is the whole site.
 

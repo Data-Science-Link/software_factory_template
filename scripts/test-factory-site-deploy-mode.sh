@@ -36,7 +36,7 @@ parse_kv() {
 out="$(parse_kv --workflows-dir "$tmpdir/empty/.github/workflows" --deploy-mode auto --deploy-pages true)"
 if echo "$out" | grep -q '^resolved=standalone$' \
   && echo "$out" | grep -q '^pages_deploy=true$' \
-  && echo "$out" | grep -q '^base_path=/$'; then
+  && echo "$out" | grep -q '^base_path=$'; then
   ok "auto + no other pages workflow -> standalone"
 else
   bad "auto + no other pages workflow -> standalone"
@@ -46,10 +46,10 @@ fi
 out="$(parse_kv --workflows-dir "$tmpdir/with-pages/.github/workflows" --deploy-mode auto --deploy-pages true)"
 if echo "$out" | grep -q '^resolved=artifact-only$' \
   && echo "$out" | grep -q '^pages_deploy=false$' \
-  && echo "$out" | grep -q '^base_path=/factory/$'; then
-  ok "auto + other deploy-pages workflow -> artifact-only"
+  && echo "$out" | grep -q '^base_path=$'; then
+  ok "auto + other deploy-pages workflow -> artifact-only (no default base path)"
 else
-  bad "auto + other deploy-pages workflow -> artifact-only"
+  bad "auto + other deploy-pages workflow -> artifact-only (no default base path)"
   echo "$out"
 fi
 

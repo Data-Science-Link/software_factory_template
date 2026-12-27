@@ -5,7 +5,7 @@
 # at run time. PUBLIC repos deploy to GitHub Pages when deploy mode resolves to
 # standalone (no other deploy-pages workflow in the repo). When mode is artifact-only,
 # the build uploads factory-site-bundle for the product pages workflow to merge under
-# /factory/. PRIVATE repos only upload the factory-site artifact.
+# PRIVATE repos only upload the factory-site artifact.
 # GITHUB_TOKEN only: no DeepInfra secret, no model calls. Owner paste (high risk).
 name: reusable-factory-site
 
@@ -127,7 +127,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FACTORY_REF: ${{ inputs.factory_ref }}
           FACTORY_TEMPLATE_REPO: "{{TEMPLATE_REPO}}"
-          FACTORY_SITE_BASE_PATH: ${{ steps.mode.outputs.base_path }}
         run: bash scripts/factory-site-build.sh
 
       - name: Upload Pages artifact (public, standalone)
