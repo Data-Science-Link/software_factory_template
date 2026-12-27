@@ -200,6 +200,13 @@ else
   "$PYTHON" scripts/factory-reusable-check.py --strict | head -40 || true
 fi
 
+if bash scripts/test-reusable-pr-check-product-tests.sh >/dev/null 2>&1; then
+  ok "product tests/ tree skips template fixture self-tests"
+else
+  bad "product tests/ tree skips template fixture self-tests"
+  bash scripts/test-reusable-pr-check-product-tests.sh | tail -15 || true
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

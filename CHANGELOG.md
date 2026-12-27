@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.7]
+
+### Fixed
+
+- **`reusable-pr-check` in product repos with their own `tests/` tree** ([`reusable-pr-check.yml`](.github/workflows/reusable-pr-check.yml)): template fixture self-tests (`test-predict-cost.sh`, `test-pr-check.sh`, `test-run-records.sh`, and related suites) now run only when the matching template fixture directory exists (for example `tests/predict/`, `tests/run-records/`). Fixes `grep: tests/predict/...` / `FileNotFoundError` failures when a product repo tracks `tests/` without factory fixture subtrees (seen on `perspectiverse` PR #336).
+- [`scripts/factory-run-template-selftest.sh`](scripts/factory-run-template-selftest.sh): shared guard used by the reusable workflow install workspace.
+
+### Changed
+
+- Caller templates pin `@v0.1.7` / `factory_ref: v0.1.7`.
+- [`scripts/factory-init-repo.py`](scripts/factory-init-repo.py): default `--tag` is `v0.1.7`.
+
+### Adopter action
+
+Bump caller `uses:` / `factory_ref:` to `v0.1.7` (or re-run `factory-init-repo.py` / merge from `docs/reusable-workflows/callers/` after the owner tags **v0.1.7**).
+
 ## [0.1.6]
 
 ### Added

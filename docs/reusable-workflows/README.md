@@ -9,7 +9,7 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, and so on). |
 
-Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.6` and `factory_ref: v0.1.6`.
+Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.7` and `factory_ref: v0.1.7`.
 
 ### `factory-site` and GitHub Pages
 
@@ -27,7 +27,7 @@ When mode is artifact-only, add the steps in [`snippets/pages-merge-factory-bund
 
 ## Owner steps (template repo)
 
-1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required). For **v0.1.6**, `reusable-factory-site.yml` also ships at `owner-paste/v0.1.6/reusable-factory-site.yml` until the live workflow is updated in place.
+1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required). For **v0.1.6+**, `reusable-factory-site.yml` also ships under `owner-paste/v0.1.6/reusable-factory-site.yml` (update the path when a release requires an owner paste) until the live workflow is updated in place.
 2. Cut an annotated semver tag when [RELEASING.md](../RELEASING.md) is satisfied and required checks are green.
 3. While this repository is **private**, set **Settings → Actions → General → Access** to allow workflows to be used by other repositories owned by the same account. That requirement goes away after the template is public (see security baseline #44).
 
