@@ -9,11 +9,15 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, and so on). |
 
-Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.4` and `factory_ref: v0.1.4`.
+Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.5` and `factory_ref: v0.1.5`.
+
+### `factory-site` and GitHub Pages
+
+The `reusable-factory-site.yml` workflow accepts optional `deploy_pages` (boolean, default `true`). Public repos normally publish the factory dashboard to GitHub Pages. When the product repo already uses Pages for its own site (for example a separate `pages.yml`), set `deploy_pages: false` on the caller `with:` block so the workflow uploads only the `factory-site` artifact and skips the deploy job. The caller template shows this as a commented line in `callers/factory-site.yml`.
 
 ## Owner steps (template repo)
 
-1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required).
+1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required). For **v0.1.5**, `reusable-factory-site.yml` also ships at `owner-paste/v0.1.5/reusable-factory-site.yml` until the live workflow is updated in place.
 2. Cut an annotated semver tag when [RELEASING.md](../RELEASING.md) is satisfied and required checks are green.
 3. While this repository is **private**, set **Settings → Actions → General → Access** to allow workflows to be used by other repositories owned by the same account. That requirement goes away after the template is public (see security baseline #44).
 

@@ -1,10 +1,10 @@
-# Ready to paste into .github/workflows/reusable-factory-site.yml in the template repository (owner paste, #156).
+# Owner paste for v0.1.5: replace .github/workflows/reusable-factory-site.yml in this template repo.
 # Product repos call this file at a pinned tag; callers live under docs/reusable-workflows/callers/.
 # Factory site (#56, epic #169, shell #324): builds the static factory site
 # (scripts/factory-site-build.sh -> site/) and publishes it. Visibility is checked
 # at run time: a PUBLIC repo deploys to GitHub Pages (Settings -> Pages -> Source:
-# GitHub Actions); a PRIVATE repo only uploads a downloadable `factory-site`
-# artifact and never touches Pages.
+# GitHub Actions) when deploy_pages is true (default); set deploy_pages: false on
+# the caller when the repo already publishes its product site to Pages.
 # GITHUB_TOKEN only: no DeepInfra secret, no model calls. Owner paste (high risk).
 # Checkout and install run once, in the build job. Deploy only publishes the
 # artifact that job already uploaded.
@@ -17,6 +17,11 @@ on:
         description: Semver tag on the template repository (must match the @ref on the caller uses line).
         type: string
         required: true
+      deploy_pages:
+        description: When true (default), public repos deploy the factory site to GitHub Pages. When false, only the factory-site artifact is uploaded (use when the repo already publishes its product site to Pages).
+        type: boolean
+        required: false
+        default: true
 
 
 permissions: {}
@@ -111,14 +116,14 @@ jobs:
           FACTORY_TEMPLATE_REPO: "Data-Science-Link/software_factory_template"
         run: bash scripts/factory-site-build.sh
 
-      - name: Upload Pages artifact (public repo)
-        if: steps.vis.outputs.public == 'true'
+      - name: Upload Pages artifact (public repo, Pages deploy enabled)
+        if: steps.vis.outputs.public == 'true' && inputs.deploy_pages
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
 
-      - name: Upload site artifact (private repo)
-        if: steps.vis.outputs.public != 'true'
+      - name: Upload site artifact (private repo or Pages deploy skipped)
+        if: steps.vis.outputs.public != 'true' || !inputs.deploy_pages
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: factory-site
@@ -128,7 +133,7 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.public == 'true'
+    if: needs.build.outputs.public == 'true' && inputs.deploy_pages
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

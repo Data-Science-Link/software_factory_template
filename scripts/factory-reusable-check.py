@@ -209,6 +209,10 @@ def caller_job_permissions_match(
     return True, "caller job permissions match reusable union"
 
 
+def has_top_level_concurrency(data: dict[str, Any]) -> bool:
+    return "concurrency" in data and data.get("concurrency") is not None
+
+
 def find_jobs_with_reusable_uses(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     jobs = data.get("jobs") or {}
     if not isinstance(jobs, dict):
@@ -480,6 +484,42 @@ def check_caller_file(
                 status="pass",
                 file=rel,
                 detail="caller top-level permissions: {}",
+            )
+        )
+
+    if has_top_level_concurrency(reusable_data):
+        if has_top_level_concurrency(caller_data):
+            findings.append(
+                Finding(
+                    check="caller_concurrency",
+                    status="fail",
+                    file=rel,
+                    detail=(
+                        "caller must not declare top-level concurrency: when the paired "
+                        "reusable workflow defines concurrency, duplicate groups deadlock "
+                        "on workflow_call (remove concurrency: from the caller)"
+                    ),
+                )
+            )
+        else:
+            findings.append(
+                Finding(
+                    check="caller_concurrency",
+                    status="pass",
+                    file=rel,
+                    detail=(
+                        "caller has no top-level concurrency; reusable workflow owns "
+                        "the concurrency group"
+                    ),
+                )
+            )
+    else:
+        findings.append(
+            Finding(
+                check="caller_concurrency",
+                status="pass",
+                file=rel,
+                detail="reusable workflow has no top-level concurrency",
             )
         )
 

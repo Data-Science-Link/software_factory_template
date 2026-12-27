@@ -26,10 +26,10 @@ After the first tag exists, run the **first adopter pilot** on one product repo 
 A product repo keeps thin caller workflows (see [docs/reusable-workflows/callers/](reusable-workflows/callers/)) that call the template at a pinned tag, for example:
 
 ```
-uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.4
+uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.5
 ```
 
-with matching `factory_ref: v0.1.4`. Scripts and shared factory files are fetched at that tag during the run.
+with matching `factory_ref: v0.1.5`. Scripts and shared factory files are fetched at that tag during the run.
 
 ## Bump product repos after a new tag
 

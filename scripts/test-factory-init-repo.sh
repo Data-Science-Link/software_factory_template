@@ -102,6 +102,39 @@ grep -q "reusable-pr-check.yml@v0.2.0" "$repo/.github/workflows/pr-check.yml" \
   && ok "pr-check pins @v0.2.0" \
   || bad "pr-check pins @v0.2.0"
 
+if grep -qE '^concurrency:' "$repo/.github/workflows/factory-site.yml"; then
+  bad "factory-site caller has no top-level concurrency"
+else
+  ok "factory-site caller has no top-level concurrency"
+fi
+
+# drop_factory_site_caller_concurrency strips legacy caller templates
+python3 - <<'PY' "$root/scripts/factory-init-repo.py" || bad "drop_factory_site_caller_concurrency unit"
+import importlib.util
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+spec = importlib.util.spec_from_file_location("factory_init_repo", path)
+mod = importlib.util.module_from_spec(spec)
+sys.modules["factory_init_repo"] = mod
+spec.loader.exec_module(mod)
+sample = (
+    "name: factory-site\n\n"
+    "permissions: {}\n\n"
+    "concurrency:\n"
+    "  group: factory-site-${{ github.ref }}\n"
+    "  cancel-in-progress: false\n\n"
+    "jobs:\n"
+    "  x: {}\n"
+)
+out = mod.drop_factory_site_caller_concurrency(sample)
+if "concurrency:" in out.split("jobs:")[0]:
+    sys.exit(1)
+print("ok")
+PY
+ok "drop_factory_site_caller_concurrency unit"
+
 yaml_parse_tree "$repo" >"$work/yaml" 2>&1 \
   && ok "YAML files parse" \
   || bad "YAML files parse"
