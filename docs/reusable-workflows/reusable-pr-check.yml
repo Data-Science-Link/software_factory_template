@@ -79,12 +79,12 @@ jobs:
         run: pip install -r requirements-factory.txt
 
       - name: Run run-record fixture tests
-        run: bash scripts/test-run-records.sh
+        run: bash scripts/factory-run-template-selftest.sh tests/run-records scripts/test-run-records.sh
 
       - name: Run factory site tests (#34, #170-#174)
         run: |
-          bash scripts/test-factory-site.sh
-          bash scripts/test-factory-site-data.sh
+          bash scripts/factory-run-template-selftest.sh tests/site/fixtures scripts/test-factory-site.sh
+          bash scripts/factory-run-template-selftest.sh tests/site-data/sample-marts scripts/test-factory-site-data.sh
 
       - name: Run spec-files staging tests
         run: bash scripts/test-opencode-stage-spec-files.sh
@@ -153,10 +153,10 @@ jobs:
         run: bash scripts/test-shell-hygiene.sh
 
       - name: PR body rule tests (#57)
-        run: bash scripts/test-pr-check.sh
+        run: bash scripts/factory-run-template-selftest.sh tests/pr-check scripts/test-pr-check.sh
 
       - name: Cost prediction tests (#57)
-        run: bash scripts/test-predict-cost.sh
+        run: bash scripts/factory-run-template-selftest.sh tests/predict scripts/test-predict-cost.sh
 
       - name: Spec template vs models.yaml drift (#57, #161)
         run: bash scripts/test-spec-template-drift.sh
@@ -175,7 +175,7 @@ jobs:
           fi
 
       - name: Run factory spec-check tests
-        run: bash scripts/test-spec-check.sh
+        run: bash scripts/factory-run-template-selftest.sh tests/specs scripts/test-spec-check.sh
 
       - name: Check the PR body against the factory rules
         env:
@@ -189,4 +189,4 @@ jobs:
           PR_FILES="$(gh pr diff "$PR_NUMBER" --name-only --repo "$GITHUB_REPOSITORY")"
           export PR_FILES
           bash scripts/pr-check.sh
-          bash scripts/test-opencode-capture-usage.sh
+          bash scripts/factory-run-template-selftest.sh tests/opencode-capture-usage scripts/test-opencode-capture-usage.sh

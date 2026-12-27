@@ -22,8 +22,8 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-spec.yml@v0.1.6
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-spec.yml@v0.1.7
     secrets: inherit
     with:
-      factory_ref: v0.1.6
+      factory_ref: v0.1.7
       owner_login: YOUR_OWNER_GITHUB_LOGIN
