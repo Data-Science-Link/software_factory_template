@@ -647,6 +647,31 @@ else
   failed=$((failed + 1))
 fi
 
+# ---- test 23b: default build has no <base> (artifact-only / project Pages safe) ----
+if bash scripts/factory-site-build.sh --sample >/dev/null 2>&1 \
+  && ! grep -q '<base href=' site/index.html; then
+  if "$PYTHON" scripts/factory-site-smoke.py site >/dev/null 2>&1; then
+    echo "PASS  sample build without base path passes smoke"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  sample build without base path smoke"
+    failed=$((failed + 1))
+  fi
+else
+  echo "FAIL  sample build should not emit <base>"
+  failed=$((failed + 1))
+fi
+
+# ---- test 23c: opt-in FACTORY_SITE_BASE_PATH still emits <base> ----
+if FACTORY_SITE_BASE_PATH=/factory/ bash scripts/factory-site-build.sh --sample >/dev/null 2>&1 \
+  && grep -q '<base href="/factory/">' site/index.html; then
+  echo "PASS  opt-in /factory/ base path emits base tag"
+  passed=$((passed + 1))
+else
+  echo "FAIL  opt-in /factory/ base path"
+  failed=$((failed + 1))
+fi
+
 # ---- test 24: two pinned builds are byte-identical, including redirects ----
 if "$PYTHON" scripts/factory-site.py --repo-root "$root2" --out "$tmpdir/det-a" --now "2026-11-11 12:00:00" >/dev/null \
    && "$PYTHON" scripts/factory-site.py --repo-root "$root2" --out "$tmpdir/det-b" --now "2026-11-11 12:00:00" >/dev/null \

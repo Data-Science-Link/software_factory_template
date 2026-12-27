@@ -77,7 +77,27 @@ def copy_assets(out_dir):
             shutil.copyfile(path, dest / path.name)
 
 
-def render_site(repo_root, out_dir, data_dir, now, cli_repo, data_mode, env=None):
+def normalize_base_path(value):
+    if value is None:
+        return None
+    raw = str(value).strip()
+    if not raw or raw == "/":
+        return None
+    if not raw.endswith("/"):
+        raw += "/"
+    return raw
+
+
+def render_site(
+    repo_root,
+    out_dir,
+    data_dir,
+    now,
+    cli_repo,
+    data_mode,
+    base_path=None,
+    env=None,
+):
     if env is None:
         env = os.environ
     repo_root = Path(repo_root)
@@ -104,6 +124,7 @@ def render_site(repo_root, out_dir, data_dir, now, cli_repo, data_mode, env=None
         "build_time": now,
         "factory_version": ctx.factory_version,
         "docs_url": template_link(".factory/DOCS.md", repo_root, env=env, identity=identity),
+        "base_path": normalize_base_path(base_path),
     }
     written = []
     for page in PAGES:
@@ -132,7 +153,16 @@ def main(argv=None):
         default="live",
         help="sample labels fixture builds; live is the default.",
     )
+    parser.add_argument(
+        "--base-path",
+        default=None,
+        help="Pages mount path (e.g. /factory/). Omit or / for site root.",
+    )
     args = parser.parse_args(argv)
+    env = os.environ
+    base_path = args.base_path
+    if base_path is None and env.get("FACTORY_SITE_BASE_PATH"):
+        base_path = env["FACTORY_SITE_BASE_PATH"]
     written = render_site(
         repo_root=args.repo_root,
         out_dir=args.out,
@@ -140,6 +170,7 @@ def main(argv=None):
         now=build_time(args.now),
         cli_repo=args.repo,
         data_mode=args.data_mode,
+        base_path=base_path,
     )
     print("Wrote {}".format(", ".join(written)))
     return 0

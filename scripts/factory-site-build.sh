@@ -268,6 +268,9 @@ RENDER_ARGS=(--out site --data site-data --repo-root . --data-mode "$DATA_MODE")
 if [ -n "$PINNED_NOW" ]; then
   RENDER_ARGS+=(--now "$PINNED_NOW")
 fi
+if [ -n "${FACTORY_SITE_BASE_PATH:-}" ]; then
+  RENDER_ARGS+=(--base-path "$FACTORY_SITE_BASE_PATH")
+fi
 run_cmd "render" "$PYTHON" scripts/factory-site.py "${RENDER_ARGS[@]}"
 
 echo "RUN   copy static assets"

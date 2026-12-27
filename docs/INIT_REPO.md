@@ -15,7 +15,7 @@ python3 scripts/factory-init-repo.py --target /path/to/product-repo
 | Flag | Default | Meaning |
 | --- | --- | --- |
 | `--target` | (required) | Product repo root to create or update |
-| `--tag` | `v0.1.5` | Semver tag pinned in caller stubs |
+| `--tag` | `v0.1.6` | Semver tag pinned in caller stubs |
 | `--repo-name` | basename of `--target` | Name used in `AGENTS.md` and `DECISIONS.md` |
 | `--template-repo` | `Data-Science-Link/software_factory_template` | Upstream factory template |
 | `--owner` | (none) | GitHub login for `/oc` triggers; substitutes `YOUR_OWNER_GITHUB_LOGIN` in callers |
@@ -67,6 +67,12 @@ Re-apply generated files after editing the template pin:
 ```bash
 python3 scripts/factory-init-repo.py --target ../my-product --tag v0.3.0 --force
 ```
+
+## Combined GitHub Pages (`/factory/`)
+
+If the product repo already deploys its own site with `actions/deploy-pages`, leave `factory-site.yml` at the default `deploy_mode: auto`. The factory workflow uploads `factory-site-bundle` and skips `deploy-pages`. Merge that bundle into the product Pages artifact with [`docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml`](reusable-workflows/snippets/pages-merge-factory-bundle.yml) and `scripts/factory-merge-pages-bundle.sh` (run once per product `pages.yml` workflow; the factory-site run refreshes scripts from the pinned template). The bundle uses relative links only—no `<base>` tag—so it works under `https://<owner>.github.io/<repo>/factory/` without extra config.
+
+Repos without another Pages workflow keep **standalone** mode: the factory dashboard is the whole site.
 
 ## After init (owner)
 

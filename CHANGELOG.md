@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.6]
+
+### Added
+
+- **Automatic combined GitHub Pages deploy** ([`reusable-factory-site.yml`](docs/reusable-workflows/reusable-factory-site.yml)): `deploy_mode` input (`auto` | `standalone` | `artifact-only`, default `auto`) detects other workflows that use `actions/deploy-pages` and, when found, uploads `factory-site-bundle` instead of calling `deploy-pages`. Standalone mode unchanged for factory-only sites.
+- [`scripts/factory-site-deploy-mode.sh`](scripts/factory-site-deploy-mode.sh): offline-testable deploy mode resolution (also used in CI).
+- [`scripts/factory-merge-pages-bundle.sh`](scripts/factory-merge-pages-bundle.sh) and [`snippets/pages-merge-factory-bundle.yml`](docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml): product `pages.yml` integration to mount the dashboard under `/factory/`.
+- **Optional subpath builds**: `FACTORY_SITE_BASE_PATH` / `--base-path` on `factory-site-build.sh` and `factory-site.py` can emit a `<base href>` when explicitly set; default builds use relative links only (no `<base>`), so artifact bundles work under `/<repo>/factory/` on GitHub Project Pages.
+
+### Changed
+
+- v0.1.5 `deploy_pages` remains on the reusable workflow; when `deploy_mode` is `auto`, `deploy_pages: false` still forces artifact-only.
+- Caller templates pin `@v0.1.6` / `factory_ref: v0.1.6`.
+- [`scripts/factory-reusable-check.py`](scripts/factory-reusable-check.py): contract checks for `deploy_mode`, `factory-site-bundle`, and `factory-site-deploy-mode.sh` on `reusable-factory-site.yml`.
+
+### Adopter action
+
+Bump caller `uses:` / `factory_ref:` to `v0.1.6`. Product repos with an existing Pages workflow: add the snippet from `docs/reusable-workflows/snippets/pages-merge-factory-bundle.yml` to `pages.yml` (or set `deploy_mode: standalone` only when the factory dashboard should replace the product site). Remove manual `deploy_pages: false` when `auto` detection is enough.
+
+**Template-repo owner:** paste [`owner-paste/v0.1.6/reusable-factory-site.yml`](docs/reusable-workflows/owner-paste/v0.1.6/reusable-factory-site.yml) into `.github/workflows/reusable-factory-site.yml` **before** tagging `v0.1.6` (required — product callers invoke the workflow at the tag).
+
 ## [0.1.5]
 
 ### Fixed

@@ -9,15 +9,25 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, and so on). |
 
-Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.5` and `factory_ref: v0.1.5`.
+Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.6` and `factory_ref: v0.1.6`.
 
 ### `factory-site` and GitHub Pages
 
-The `reusable-factory-site.yml` workflow accepts optional `deploy_pages` (boolean, default `true`). Public repos normally publish the factory dashboard to GitHub Pages. When the product repo already uses Pages for its own site (for example a separate `pages.yml`), set `deploy_pages: false` on the caller `with:` block so the workflow uploads only the `factory-site` artifact and skips the deploy job. The caller template shows this as a commented line in `callers/factory-site.yml`.
+`reusable-factory-site.yml` resolves **deploy mode** at run time:
+
+| Mode | Behavior (public repos) |
+| --- | --- |
+| `auto` (default) | **Standalone** when no other workflow under `.github/workflows/` uses `actions/deploy-pages` (except `factory-site.yml`). **Artifact-only** when one does. |
+| `standalone` | Factory dashboard is the GitHub Pages site (`actions/deploy-pages`). |
+| `artifact-only` | Uploads `factory-site-bundle` only; no `deploy-pages`. Build uses relative asset/nav paths only (no `<base>` tag), so the bundle works under `/<repo>/factory/` on Project Pages. |
+
+v0.1.5’s `deploy_pages: false` on the caller still works when `deploy_mode` is `auto` (forces artifact-only).
+
+When mode is artifact-only, add the steps in [`snippets/pages-merge-factory-bundle.yml`](snippets/pages-merge-factory-bundle.yml) to the product `pages.yml` so the bundle lands under `<dist>/factory/` before deploy. Use `scripts/factory-merge-pages-bundle.sh` (installed from the template on factory-site runs) or vendor that script in the product repo.
 
 ## Owner steps (template repo)
 
-1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required). For **v0.1.5**, `reusable-factory-site.yml` also ships at `owner-paste/v0.1.5/reusable-factory-site.yml` until the live workflow is updated in place.
+1. Paste each file from `docs/reusable-workflows/reusable-*.yml` into `.github/workflows/` with the same filename (workflow scope required). For **v0.1.6**, `reusable-factory-site.yml` also ships at `owner-paste/v0.1.6/reusable-factory-site.yml` until the live workflow is updated in place.
 2. Cut an annotated semver tag when [RELEASING.md](../RELEASING.md) is satisfied and required checks are green.
 3. While this repository is **private**, set **Settings → Actions → General → Access** to allow workflows to be used by other repositories owned by the same account. That requirement goes away after the template is public (see security baseline #44).
 
