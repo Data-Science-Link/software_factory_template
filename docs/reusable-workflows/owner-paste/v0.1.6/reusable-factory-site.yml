@@ -1,0 +1,176 @@
+# Owner paste for v0.1.6: replace .github/workflows/reusable-factory-site.yml in this template repo.
+# Product repos call this file at a pinned tag; callers live under docs/reusable-workflows/callers/.
+# Factory site (#56, epic #169, shell #324): builds the static factory site
+# (scripts/factory-site-build.sh -> site/) and publishes it. Visibility is checked
+# at run time. PUBLIC repos deploy to GitHub Pages when deploy mode resolves to
+# standalone (no other deploy-pages workflow in the repo). When mode is artifact-only,
+# the build uploads factory-site-bundle for the product pages workflow to merge under
+# /factory/. PRIVATE repos only upload the factory-site artifact.
+# GITHUB_TOKEN only: no DeepInfra secret, no model calls. Owner paste (high risk).
+name: reusable-factory-site
+
+on:
+  workflow_call:
+    inputs:
+      factory_ref:
+        description: Semver tag on the template repository (must match the @ref on the caller uses line).
+        type: string
+        required: true
+      deploy_mode:
+        description: "auto (default): standalone when no other actions/deploy-pages workflow exists, else artifact-only. standalone: publish factory site as the Pages site. artifact-only: upload factory-site-bundle only."
+        type: string
+        required: false
+        default: auto
+      deploy_pages:
+        description: "Deprecated v0.1.5 input; honored only when deploy_mode is auto. false forces artifact-only."
+        type: boolean
+        required: false
+        default: true
+
+
+permissions: {}
+
+concurrency:
+  group: factory-site-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      public: ${{ steps.vis.outputs.public }}
+      pages_deploy: ${{ steps.mode.outputs.pages_deploy }}
+    steps:
+      - name: Check out product repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out factory template (pinned ref)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: "Data-Science-Link/software_factory_template"
+          ref: ${{ inputs.factory_ref }}
+          path: factory-template
+          persist-credentials: false
+
+      - name: Install factory tooling from template
+        run: |
+          set -euo pipefail
+          tpl="${GITHUB_WORKSPACE}/factory-template"
+          [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
+          rm -rf scripts
+          cp -a "$tpl/scripts" scripts
+          cp "$tpl/requirements-factory.txt" requirements-factory.txt
+          cp "$tpl/opencode.json" opencode.json
+          mkdir -p .factory
+          for f in FACTORY.md DOCS.md actions-security.md; do
+            [ -f "$tpl/.factory/$f" ] && cp "$tpl/.factory/$f" ".factory/$f"
+          done
+          rm -rf .factory/skills
+          cp -a "$tpl/.factory/skills" .factory/skills
+          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
+            cp "$tpl/.factory/models.yaml" .factory/models.yaml
+          fi
+          if [ ! -f factory/dbt/dbt_project.yml ]; then
+            mkdir -p factory
+            rm -rf factory/dbt
+            cp -a "$tpl/factory/dbt" factory/dbt
+          fi
+
+      - name: Harden runner (audit egress)
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Detect repo visibility
+        id: vis
+        env:
+          VISIBILITY: ${{ github.event.repository.visibility }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
+        run: |
+          if [ "$VISIBILITY" = public ] || { [ -z "$VISIBILITY" ] && [ "$IS_PRIVATE" = false ]; }; then
+            echo "public=true" >> "$GITHUB_OUTPUT"
+            echo "Repo is public: Pages deploy depends on resolved deploy_mode."
+          else
+            echo "public=false" >> "$GITHUB_OUTPUT"
+            echo "Repo is not public (${VISIBILITY:-unknown}): artifact only, no Pages deploy."
+          fi
+
+      - name: Resolve deploy mode
+        id: mode
+        run: |
+          set -euo pipefail
+          deploy_pages=true
+          if [ "${{ inputs.deploy_pages }}" != "true" ]; then
+            deploy_pages=false
+          fi
+          bash scripts/factory-site-deploy-mode.sh \
+            --workflows-dir .github/workflows \
+            --deploy-mode "${{ inputs.deploy_mode }}" \
+            --deploy-pages "$deploy_pages" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install factory Python requirements
+        run: python -m pip install -r requirements-factory.txt -r factory/dbt/requirements-dbt.txt
+
+      - name: Build the site
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FACTORY_REF: ${{ inputs.factory_ref }}
+          FACTORY_TEMPLATE_REPO: "Data-Science-Link/software_factory_template"
+          FACTORY_SITE_BASE_PATH: ${{ steps.mode.outputs.base_path }}
+        run: bash scripts/factory-site-build.sh
+
+      - name: Upload Pages artifact (public, standalone)
+        if: steps.vis.outputs.public == 'true' && steps.mode.outputs.pages_deploy == 'true'
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+      - name: Upload factory-site-bundle (public, artifact-only)
+        if: steps.vis.outputs.public == 'true' && steps.mode.outputs.pages_deploy != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-site-bundle
+          path: site
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload site artifact (private repo)
+        if: steps.vis.outputs.public != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: factory-site
+          path: site
+          retention-days: 30
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.public == 'true' && needs.build.outputs.pages_deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Harden runner (audit egress)
+        uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
+        with:
+          egress-policy: audit
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

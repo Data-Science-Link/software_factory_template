@@ -11,6 +11,7 @@ _PAGE = Template(
 <html lang="en">
 <head>
 <meta charset="utf-8">
+$base_tag
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>$title</title>
@@ -63,6 +64,16 @@ $extra_js
 </html>
 """
 )
+
+def base_href_tag(base_path: str | None) -> str:
+    """Optional <base> so the site works when mounted under a subpath on Pages."""
+    raw = (base_path or "").strip()
+    if not raw or raw == "/":
+        return ""
+    if not raw.endswith("/"):
+        raw += "/"
+    return '<base href="{}">'.format(esc(raw))
+
 
 _MARK = (
     '<svg class="brand-mark" viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">'
@@ -129,6 +140,7 @@ def render_page(identity, page, content_html, meta, tabs_html):
     return _PAGE.substitute(
         title=esc(title),
         description=esc(description),
+        base_tag=base_href_tag(meta.get("base_path")),
         extra_css=extra_css,
         mark=_MARK,
         name=esc(name),

@@ -16,7 +16,7 @@ from typing import Callable
 import yaml
 
 DEFAULT_TEMPLATE_REPO = "Data-Science-Link/software_factory_template"
-DEFAULT_TAG = "v0.1.5"
+DEFAULT_TAG = "v0.1.6"
 TEMPLATE_REPO_PLACEHOLDER = "YOUR_ORG/software_factory_template"
 LEGACY_TEMPLATE_REPO = "Data-Science-Link/software_factory_template"
 OWNER_PLACEHOLDER = "YOUR_OWNER_GITHUB_LOGIN"

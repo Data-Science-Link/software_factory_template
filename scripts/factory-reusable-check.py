@@ -54,6 +54,8 @@ CALLER_PIN_RE = re.compile(
 LOCAL_REUSABLE_USES_RE = re.compile(
     r"(?:^|/)(reusable-[-\w]+\.ya?ml)@", re.IGNORECASE
 )
+FACTORY_SITE_DEPLOY_MODES = frozenset({"auto", "standalone", "artifact-only"})
+FACTORY_SITE_BUNDLE_ARTIFACT = "factory-site-bundle"
 
 
 @dataclass
@@ -211,6 +213,102 @@ def caller_job_permissions_match(
 
 def has_top_level_concurrency(data: dict[str, Any]) -> bool:
     return "concurrency" in data and data.get("concurrency") is not None
+
+
+def check_factory_site_reusable(
+    path: Path, data: dict[str, Any], text: str, rel: str
+) -> list[Finding]:
+    """Contract checks specific to reusable-factory-site (v0.1.6+)."""
+    if path.name != "reusable-factory-site.yml":
+        return []
+    findings: list[Finding] = []
+    wc = workflow_call_block(data)
+    inputs_def = wc.get("inputs") if isinstance(wc.get("inputs"), dict) else {}
+    mode_def = inputs_def.get("deploy_mode")
+    if not isinstance(mode_def, dict):
+        findings.append(
+            Finding(
+                check="factory_site_deploy_mode",
+                status="fail",
+                file=rel,
+                detail="missing workflow_call.inputs.deploy_mode",
+            )
+        )
+    else:
+        default = mode_def.get("default")
+        if default not in FACTORY_SITE_DEPLOY_MODES:
+            findings.append(
+                Finding(
+                    check="factory_site_deploy_mode",
+                    status="fail",
+                    file=rel,
+                    detail=f"deploy_mode default must be one of {sorted(FACTORY_SITE_DEPLOY_MODES)}",
+                )
+            )
+        else:
+            findings.append(
+                Finding(
+                    check="factory_site_deploy_mode",
+                    status="pass",
+                    file=rel,
+                    detail="defines deploy_mode with auto default",
+                )
+            )
+    if "deploy_pages" not in inputs_def:
+        findings.append(
+            Finding(
+                check="factory_site_deploy_pages_compat",
+                status="warn",
+                file=rel,
+                detail="missing deploy_pages input (v0.1.5 backward compatibility)",
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="factory_site_deploy_pages_compat",
+                status="pass",
+                file=rel,
+                detail="keeps deploy_pages for v0.1.5 callers",
+            )
+        )
+    if FACTORY_SITE_BUNDLE_ARTIFACT not in text:
+        findings.append(
+            Finding(
+                check="factory_site_bundle_artifact",
+                status="fail",
+                file=rel,
+                detail=f"workflow must upload artifact name {FACTORY_SITE_BUNDLE_ARTIFACT!r}",
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="factory_site_bundle_artifact",
+                status="pass",
+                file=rel,
+                detail=f"uploads {FACTORY_SITE_BUNDLE_ARTIFACT!r} for artifact-only mode",
+            )
+        )
+    if "factory-site-deploy-mode.sh" not in text:
+        findings.append(
+            Finding(
+                check="factory_site_mode_script",
+                status="fail",
+                file=rel,
+                detail="must call scripts/factory-site-deploy-mode.sh to resolve deploy mode",
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="factory_site_mode_script",
+                status="pass",
+                file=rel,
+                detail="calls factory-site-deploy-mode.sh",
+            )
+        )
+    return findings
 
 
 def find_jobs_with_reusable_uses(data: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
@@ -380,6 +478,7 @@ def check_reusable_file(path: Path, base: Path) -> list[Finding]:
             )
         )
 
+    findings.extend(check_factory_site_reusable(path, data, text, rel))
     return findings
 
 

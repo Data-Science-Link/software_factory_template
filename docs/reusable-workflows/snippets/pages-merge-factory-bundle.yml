@@ -1,0 +1,25 @@
+# Snippet: merge the factory dashboard into a product GitHub Pages deploy (artifact-only mode).
+# Add these steps to your product .github/workflows/pages.yml (or equivalent) *before*
+# actions/upload-pages-artifact / deploy-pages, after your site build writes to <dist-dir>.
+#
+# The factory-site workflow (factory-site.yml) uploads factory-site-bundle when it detects
+# another workflow that uses actions/deploy-pages. Skips gracefully when no bundle exists yet.
+
+      - name: Download factory-site-bundle (optional)
+        id: download_factory_bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        continue-on-error: true
+        with:
+          name: factory-site-bundle
+          path: factory-site-bundle
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          workflow: factory-site.yml
+          workflow-conclusion: success
+
+      - name: Merge factory dashboard under /factory/
+        if: steps.download_factory_bundle.outcome == 'success'
+        run: bash scripts/factory-merge-pages-bundle.sh factory-site-bundle "${{ vars.PAGES_DIST_DIR || 'dist' }}"
+
+# vars.PAGES_DIST_DIR: optional repo variable for your Pages artifact root (default dist).
+# Ensure scripts/factory-merge-pages-bundle.sh is present (copied from the template on
+# factory-site runs, or vendor it into the product repo).
