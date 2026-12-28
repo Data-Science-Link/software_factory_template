@@ -126,8 +126,8 @@ if [ "${spec_id_ok:-no}" = yes ] && [ -f "${canonical:-}" ]; then
 fi
 mark_new_scripts_executable HEAD
 # #361: overlay copies are for the job workspace only; never commit them.
-if [ -f scripts/factory-template-overlay.sh ]; then
-  bash scripts/factory-template-overlay.sh unstage
+if [ -f "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" ]; then
+  bash "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" unstage
 fi
 
 if git diff --cached --quiet; then

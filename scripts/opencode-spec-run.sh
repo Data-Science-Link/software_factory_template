@@ -8,6 +8,11 @@ set -euo pipefail
 
 print_only=no
 if [ "${1:-}" = "--print-prompt" ]; then print_only=yes; fi
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+factory_root="$(cd "$here/.." && pwd)"
+export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
+export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"
 : "${OC_ARTIFACT_DIR:?OC_ARTIFACT_DIR is required}"
@@ -37,13 +42,13 @@ preflight_args=(preflight --issue "$OC_ISSUE_NUMBER" --context "$context_file" -
   --runs-dir factory/runs)
 comments_json="$OC_ARTIFACT_DIR/issue-comments.json"
 if [ -f "$comments_json" ]; then preflight_args+=(--comments-json "$comments_json"); fi
-preflight="$(python3 scripts/opencode-spec-draft.py "${preflight_args[@]}")" || exit 1
+preflight="$(python3 "$here/opencode-spec-draft.py" "${preflight_args[@]}")" || exit 1
 model="$(sed -n 's/^model=//p' <<<"$preflight")"
 [[ "$model" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "spec-run: bad model id from models.yaml" >&2; exit 1; }
 
 if [ -f "$context_file" ]; then context="$(cat "$context_file")"
 else context="(issue context step did not run; only the /oc spec guidance is available)"; fi
-static_prefix="$(bash scripts/opencode-prompt.sh spec)"
+static_prefix="$(bash "$here/opencode-prompt.sh" spec)"
 prompt="${static_prefix}
 Per-run front matter issue number: ${OC_ISSUE_NUMBER}
 Per-run Worker prompt opener: Read issue #${OC_ISSUE_NUMBER} and the approved spec first
@@ -63,7 +68,24 @@ export CI=true OPENCODE_CLIENT=cli
 # bash as a pattern map (every command denied), not a bare "deny" that removes the tool: a model that
 # still calls it gets a denial back instead of an unknown-tool error, and a repeated call is denied
 # (doom_loop) rather than ending the run on an auto-rejected ask (#88).
-export OPENCODE_CONFIG_CONTENT='{"permission":{"edit":"deny","bash":{"*":"deny"},"doom_loop":"deny","webfetch":"deny","websearch":"deny","external_directory":"deny"}}'
+# Merge onto the pinned template config so OPENCODE_CONFIG_CONTENT (loaded last) keeps
+# provider/agent settings even when the adopter tree has its own opencode.json.
+OPENCODE_CONFIG_CONTENT="$(python3 - "$OPENCODE_CONFIG" <<'PY'
+import json, sys
+cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+perm = cfg.setdefault("permission", {})
+perm.update({
+    "edit": "deny",
+    "bash": {"*": "deny"},
+    "doom_loop": "deny",
+    "webfetch": "deny",
+    "websearch": "deny",
+    "external_directory": "deny",
+})
+print(json.dumps(cfg))
+PY
+)"
+export OPENCODE_CONFIG_CONTENT
 before="$(git status --porcelain=v1 --untracked-files=all | sha256sum)"
 log="$OC_ARTIFACT_DIR/opencode.log"
 : >"$log"
@@ -84,7 +106,7 @@ PY
 # #31: run metering (key-spend snapshot before/after, sanitized session exports for run end).
 # Copies saved before the worker starts, so a worker edit to scripts/ can't change what runs.
 meter_dir="$(mktemp -d)"
-cp "scripts/opencode-run-meter.sh" "scripts/deepinfra-cost.sh" "$meter_dir/"
+cp "$here/opencode-run-meter.sh" "$here/deepinfra-cost.sh" "$meter_dir/"
 meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/opencode-run-meter.sh" "$@" || true; }
 meter start .
 rc=0
@@ -98,14 +120,14 @@ if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$befor
   echo "spec-run: $tree_note" >&2
 fi
 
-bash scripts/opencode-capture-usage.sh "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
+bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
 run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-0}"
-python3 scripts/opencode-spec-draft.py build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR" \
+python3 "$here/opencode-spec-draft.py" build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR" \
   --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url" \
   --context "$context_file" --guidance="$guidance"
 printf 'worktree=%s\nopencode_exit=%s\n' "$tree_note" "$rc" >>"$OC_ARTIFACT_DIR/spec-meta.txt"
 
 # Fail closed before upload if anything secret-looking is in what publish will read.
-bash scripts/opencode-artifact-scan.sh "$OC_ARTIFACT_DIR/spec-comment.md" "$OC_ARTIFACT_DIR/spec-meta.txt" \
+bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/spec-comment.md" "$OC_ARTIFACT_DIR/spec-meta.txt" \
   "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md"
 echo "spec-run: artifacts ready in $OC_ARTIFACT_DIR ($(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt"))"

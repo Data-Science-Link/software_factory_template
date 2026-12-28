@@ -56,7 +56,7 @@ else
   cat "$work/github.env" || true
 fi
 
-# --- adopter repo: overlay untracked template trees, leftover factory-template checkout ---
+# --- adopter repo: zero-touch install, leftover factory-template checkout ---
 adopter="$work/adopter"
 mkdir -p "$adopter/src" "$adopter/.factory"
 echo 'print("product")' >"$adopter/src/app.py"
@@ -79,16 +79,18 @@ export FACTORY_OVERLAY_MANIFEST="$work/adopter-overlay-manifest.txt"
   bash "$root/scripts/factory-template-overlay.sh" install
 )
 
-if [ -f "$adopter/scripts/test-opencode-spec.sh" ] && [ -d "$adopter/.factory/skills" ] \
-  && grep -q '^scripts/' "$FACTORY_OVERLAY_MANIFEST" \
-  && grep -q '^# worktree ' "$FACTORY_OVERLAY_MANIFEST"; then
-  ok "install: overlay copies recorded as untracked in the adopter manifest"
+if [ ! -e "$adopter/scripts" ] && [ ! -e "$adopter/.factory/skills" ] \
+  && [ ! -e "$adopter/opencode.json" ] \
+  && grep -q '^# worktree ' "$FACTORY_OVERLAY_MANIFEST" \
+  && ! grep -q '^scripts/' "$FACTORY_OVERLAY_MANIFEST"; then
+  ok "install: zero-touch; adopter tree has no copied template scripts/skills/opencode.json"
 else
-  bad "install: overlay manifest"
+  bad "install: overlay mutated the adopter tree"
+  ls -la "$adopter" "$adopter/.factory" || true
   head -20 "$FACTORY_OVERLAY_MANIFEST" || true
 fi
 
-# Precondition: naive git add would stage overlay + embedded template checkout.
+# Precondition: naive git add still stages a leftover factory-template checkout, not overlay copies.
 (
   cd "$adopter"
   git add -A
@@ -96,10 +98,10 @@ fi
   git reset -q
   printf '%s\n' "$staged" >"$work/naive-staged.txt"
 )
-if grep -q '^factory-template' "$work/naive-staged.txt" && grep -q '^scripts/test-opencode-spec.sh$' "$work/naive-staged.txt"; then
-  ok "precondition: naive git add stages factory-template and overlaid scripts"
+if grep -q '^factory-template' "$work/naive-staged.txt" && ! grep -q '^scripts/test-opencode-spec.sh$' "$work/naive-staged.txt"; then
+  ok "precondition: naive git add stages leftover factory-template, not template scripts"
 else
-  bad "precondition: naive git add should stage overlay"
+  bad "precondition: naive git add staging"
   cat "$work/naive-staged.txt"
 fi
 
@@ -112,7 +114,7 @@ set +e
   PATH="$work/bin:$PATH" FAKE_STATS="$root/tests/opencode-capture-usage/stats-normal.txt" \
     OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" \
     DEEPINFRA_API_KEY="$FAKE_KEY" OC_VERIFY_SANDBOX=none \
-    bash scripts/opencode-agent-run.sh
+    bash "$FACTORY_TEMPLATE_DIR/scripts/opencode-agent-run.sh"
 ) >"$work/agent.log" 2>&1
 rc=$?
 set -e
@@ -137,19 +139,20 @@ else
   grep -E '^diff --git ' "$patch" 2>/dev/null | head -40 || true
 fi
 
-# Worker-created scripts/ file must survive unstage even though overlay scripts/ was untracked.
+# Worker-created scripts/ file must survive unstage.
 (
   cd "$adopter"
+  mkdir -p scripts
   printf '%s\n' '#!/usr/bin/env bash' 'echo adopter-new' >scripts/adopter-new-tool.sh
   git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
-  bash scripts/factory-template-overlay.sh unstage
+  bash "$FACTORY_TEMPLATE_DIR/scripts/factory-template-overlay.sh" unstage
   git diff --cached --name-only >"$work/adopter-staged-after-new-script.txt"
   git reset -q
-  rm -f scripts/adopter-new-tool.sh
+  rm -rf scripts
 )
 if grep -qx 'scripts/adopter-new-tool.sh' "$work/adopter-staged-after-new-script.txt" \
   && ! grep -q '^scripts/test-' "$work/adopter-staged-after-new-script.txt"; then
-  ok "unstage: keeps a worker-created scripts/ file and still drops overlay scripts"
+  ok "unstage: keeps a worker-created scripts/ file"
 else
   bad "unstage: worker-created scripts/ file"
   cat "$work/adopter-staged-after-new-script.txt"
@@ -190,7 +193,7 @@ export FACTORY_OVERLAY_MANIFEST="$work/publish-overlay-manifest.txt"
   git apply --check "$patch"
   git apply "$patch"
   git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
-  bash scripts/factory-template-overlay.sh unstage
+  bash "$FACTORY_TEMPLATE_DIR/scripts/factory-template-overlay.sh" unstage
   git commit -qm publish
 )
 committed="$(git -C "$pub/repo" diff-tree --no-commit-id --name-only -r HEAD | sort)"

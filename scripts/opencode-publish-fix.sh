@@ -145,8 +145,8 @@ mark_new_scripts_executable HEAD
 # #361: overlay copies are for the job workspace only; never commit them.
 if [ -s "$PRISTINE_DIR/factory-template-overlay.sh" ]; then
   bash "$PRISTINE_DIR/factory-template-overlay.sh" unstage
-elif [ -f scripts/factory-template-overlay.sh ]; then
-  bash scripts/factory-template-overlay.sh unstage
+elif [ -f "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" ]; then
+  bash "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" unstage
 fi
 if git diff --cached --quiet; then
   echo "publish-fix: patch applied but nothing staged" >&2

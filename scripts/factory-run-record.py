@@ -65,9 +65,31 @@ GATE_IN_JOB = (
 )
 
 
+def resolve_models_path(models_path=".factory/models.yaml"):
+    """Prefer an adopter override with routing_rules; else FACTORY_TEMPLATE_DIR; else cwd."""
+    cwd = Path(models_path)
+    if cwd.is_file():
+        try:
+            text = cwd.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        if "routing_rules:" in text:
+            return str(cwd)
+    for base in (
+        os.environ.get("FACTORY_TEMPLATE_DIR", "").strip(),
+        str(Path(__file__).resolve().parents[1]),
+    ):
+        if not base:
+            continue
+        candidate = Path(base) / ".factory" / "models.yaml"
+        if candidate.is_file():
+            return str(candidate)
+    return str(cwd)
+
+
 def load_models_config(models_path):
     """Load the models configuration from YAML."""
-    with open(models_path, "r", encoding="utf-8") as f:
+    with open(resolve_models_path(models_path), "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 

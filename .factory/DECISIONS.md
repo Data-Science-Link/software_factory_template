@@ -646,3 +646,11 @@ Append-only. Newest at the bottom.
 - **Why:** The default OpenCode system prompt is written for an interactive CLI. Role agents own the system prompt, bound loops, and keep workers on the spec files. Fence stripping recovers a valid Qwen spec that the marker validator previously rejected.
 - **Alternatives:** Prompt-only tightening without custom agents (rejected: custom `prompt` replaces the interactive default); leaving `${{ runner.temp }}` in job-level `env:` (rejected: GitHub Actions refuses workflow startup).
 - **Revisit when:** Pilot `/oc` runs show the step caps or role prompts blocking valid work, or OpenCode is upgraded off 1.19.5.
+
+### 2026-12-28 — Zero-touch adopter overlay and DeepSeek temperature 0.6 (#363)
+- **Status:** Proposed (issue #363; takes effect when the PR merges).
+- **Decision:** Adopter `/oc` runs never copy or delete tracked product files. Factory scripts run from `$FACTORY_TEMPLATE_DIR`. OpenCode loads the template config through `OPENCODE_CONFIG` (and `OPENCODE_CONFIG_CONTENT` so project config cannot override it). Role-agent temperature is 0.6; each DeepInfra model sets `limit.output` 8192. A length-capped turn with zero edits is `error_class=repetition_loop`.
+- **Decided by:** Proposed after the live `v0.1.14` `/oc implement the approved spec` test on `perspectiverse#341` (run 52370210044).
+- **Why:** Overlay copies overwrote adopter `.factory/DOCS.md` and replaced `scripts/`, so artifact-scan failed and product scripts were at risk. Temperature 0.1 sent `DeepSeek-V4-Flash-0731` into a 32k-token repetition loop with zero edits.
+- **Alternatives:** Keep overlaying and try to restore tracked files after the run (rejected: restore bugs still dirty the patch); keep temperature 0.1 (rejected: live loop).
+- **Revisit when:** A later OpenCode pin changes config loading or `limit.output` handling.

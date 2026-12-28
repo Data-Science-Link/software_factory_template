@@ -89,6 +89,26 @@ Result: FAIL
 LOG
 run_expect "verification fail log -> other" "error_class=other" --log "$work/verify.log"
 
+# --- repetition loop: finish=length / high output tokens and zero edits ---
+cat >"$work/repeat.log" <<'LOG'
+Let me make the edits. First the _run_schedule_like function. Let me also check the docstring of the test.
+Let me make the edits. First the _run_schedule_like function. Let me also check the docstring of the test.
+finish=length
+Output tokens: 32209
+agent-run: no changes produced
+LOG
+run_expect "finish=length + high output + no edits -> repetition_loop" "error_class=repetition_loop" --log "$work/repeat.log"
+mkdir -p "$work/repeat-reason"
+printf 'finish=length\n' >"$work/repeat-reason/opencode.log"
+printf 'repetition_loop\n' >"$work/repeat-reason/agent-failure-reason.txt"
+run_expect "agent reason repetition_loop wins" "error_class=repetition_loop" --log "$work/repeat-reason/opencode.log"
+cat >"$work/repeat-with-edit.log" <<'LOG'
+finish=length
+Output tokens: 9000
+tool edit filePath tests/test_free_ingest.py
+LOG
+run_expect "length limit after an edit is not repetition_loop" "error_class=other" --log "$work/repeat-with-edit.log"
+
 echo
 echo "Results: $passed passed, $failed failed"
 [ "$failed" -eq 0 ]
