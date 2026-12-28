@@ -38,19 +38,21 @@ cp "$work/ctx-normal.md" "$work/lbl-none/issue-context.md"; cp "$work/ctx-normal
 cp "$work/ctx-normal.md" "$work/lbl-missing/issue-context.md"
 # Normal-risk issue whose title and body say HIGH_RISK / high-risk / "risk high" (prose, #153's own case).
 printf '## Issue #153: /oc spec HIGH_RISK free-text match forces V4 Pro\n\nA high-risk misroute: "risk high" in prose. Risk: **high** in the body.\n' >"$work/lbl-none/ctx-prose.md"
-FLASH=deepseek-ai/DeepSeek-V4-Flash-0731; PRO=deepseek-ai/DeepSeek-V4-Pro-0813
+PRO=deepseek-ai/DeepSeek-V4-Pro-0813
+QWEN=Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
 pf_normal="$(draft preflight --issue 7 --context "$work/lbl-none/issue-context.md" --guidance="keep it small")"
-if grep -qx "model=$FLASH" <<<"$pf_normal" && grep -qx 'risk_class=not_high' <<<"$pf_normal"; then
-  ok "model: normal issue (no risk label), plain guidance -> V4 Flash rule 9"
+if grep -qx "model=$QWEN" <<<"$pf_normal" && grep -qx 'risk_class=not_high' <<<"$pf_normal" \
+  && grep -q '^predicted_spec_run_usd=0\.0[0-9]*$' <<<"$pf_normal"; then
+  ok "model: normal issue (no risk label), plain guidance -> Qwen3-Coder rule 9; predicted spec run under \$0.10"
 else bad "model: normal issue routing"; echo "$pf_normal"; fi
-if [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="remember the risk high heading rules from #152")" = "$FLASH" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="-x high-risk change; Risk: high in the issue")" = "$FLASH" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="note: risk: high later in the text")" = "$FLASH" ]; then
-  ok "model: free-text 'risk high' / 'high-risk' / later 'risk: high' in guidance -> V4 Flash (prose is inert, #153)"
+if [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="remember the risk high heading rules from #152")" = "$QWEN" ] \
+  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="-x high-risk change; Risk: high in the issue")" = "$QWEN" ] \
+  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="note: risk: high later in the text")" = "$QWEN" ]; then
+  ok "model: free-text 'risk high' / 'high-risk' / later 'risk: high' in guidance -> Qwen3-Coder (prose is inert, #153)"
 else bad "model: free-text guidance must not route to Pro"; fi
-if [ "$(draft model --context "$work/lbl-none/ctx-prose.md" --labels "$work/lbl-none/issue-labels.txt")" = "$FLASH" ] \
-  && [ "$(draft model --context "$work/ctx-high.md" --labels "$work/lbl-none/issue-labels.txt")" = "$FLASH" ]; then
-  ok "model: normal-risk issue whose title/body say HIGH_RISK / 'Risk: high' -> V4 Flash"
+if [ "$(draft model --context "$work/lbl-none/ctx-prose.md" --labels "$work/lbl-none/issue-labels.txt")" = "$QWEN" ] \
+  && [ "$(draft model --context "$work/ctx-high.md" --labels "$work/lbl-none/issue-labels.txt")" = "$QWEN" ]; then
+  ok "model: normal-risk issue whose title/body say HIGH_RISK / 'Risk: high' -> Qwen3-Coder"
 else bad "model: issue prose must not route to Pro"; fi
 if [ "$(draft model --context "$work/lbl-high/issue-context.md" --guidance="keep it small")" = "$PRO" ] \
   && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="risk: high")" = "$PRO" ] \
@@ -68,7 +70,7 @@ printf '{"issue": {"number": 9, "title": "risk high", "body": "b", "labels": []}
 "$py" scripts/opencode-build-context.py --from-json "$work/lbl.json" --issue 9 --out-dir "$work/lblout" >/dev/null
 "$py" scripts/opencode-build-context.py --from-json "$work/lbl0.json" --issue 9 --out-dir "$work/lblout0" >/dev/null
 if [ "$(cat "$work/lblout/issue-labels.txt")" = "$(printf 'risk:high\npriority:low')" ] && [ ! -s "$work/lblout0/issue-labels.txt" ] \
-  && [ "$(draft model --context "$work/lblout/issue-context.md")" = "$PRO" ] && [ "$(draft model --context "$work/lblout0/issue-context.md")" = "$FLASH" ]; then
+  && [ "$(draft model --context "$work/lblout/issue-context.md")" = "$PRO" ] && [ "$(draft model --context "$work/lblout0/issue-context.md")" = "$QWEN" ]; then
   ok "context step writes issue-labels.txt from the API; label routes, title prose does not"
 else bad "context step labels file"; fi
 "$py" - "$work/models-big.yaml" <<'PY'
@@ -172,6 +174,12 @@ if grep -qF 'Read these harness rules FIRST' <<<"$pp" \
   && grep -qF 'never pipe a checked command into head, tail, or grep -q' <<<"$pp"; then
   ok "prompt: #149 required sections, HTML/code-span markers, no failure-hiding pipes"
 else bad "prompt: #149 rules"; fi
+# #358: final message must start with the spec marker; no planning monologue.
+if grep -qF 'ZERO planning narration, preamble, or self-talk' <<<"$pp" \
+  && grep -qF 'Begin immediately with the exact line' <<<"$pp" \
+  && grep -qF 'Nothing before the start marker and nothing after the end marker' <<<"$pp"; then
+  ok "prompt: no planning narration; final message begins with factory-spec marker (#358)"
+else bad "prompt: #358 no-preamble rule"; fi
 
 # Good draft: normalized to a draft, prediction filled by script, reviewer from risk.
 wrap tests/oc-spec/good-spec.md "$work/out-good.txt"
@@ -191,7 +199,7 @@ if [ "$rc" -eq 0 ] && [ "$(head -n 1 "$c")" = '<!-- factory-spec-draft v1 -->' ]
   ok "build: approved/override fields reset to a draft; model + prediction filled by factory-predict-cost.py"
 else bad "build: normalized draft (rc=$rc)"; cat "$work/good.log"; head -40 "$c" 2>/dev/null; fi
 if grep -q '^- Review: Grok Bot (risk normal)' "$c" && grep -q '^- Approval: Grok Bot may approve (risk normal; approved_by: grok-bot)' "$c" \
-  && grep -q 'Spec run: deepseek-ai/DeepSeek-V4-Flash-0731 (models.yaml rule 9' "$c" && grep -q 'cost \$0.0712 (OpenCode-reported)' "$c" \
+  && grep -q 'Spec run: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo (models.yaml rule 9' "$c" && grep -q 'cost \$0.0712 (OpenCode-reported)' "$c" \
   && grep -q 'actions/runs/4242' "$c" && grep -qx 'reviewer=Grok' "$work/good/spec-meta.txt" && grep -qx 'worktree=unchanged' "$work/good/spec-meta.txt"; then
   ok "build: review/approval lines, spec-run model + cost + run link"
 else bad "build: header lines"; head -12 "$c"; cat "$work/good/spec-meta.txt"; fi
@@ -228,10 +236,10 @@ if grep -q '^- Review: Michael (risk high)' "$work/high/spec-comment.md" && grep
 else bad "build: high-risk reviewer"; head -8 "$work/high/spec-comment.md"; fi
 hc="$work/high/spec-comment.md"
 if sed -n 2p "$hc" | grep -q "^\*\*Over \$0\.15 target: needs Michael's approval\*\* (predicted build \$0\.1900)" \
-  && grep -q '^- Note: the issue has no risk:high label, so this spec run used deepseek-ai/DeepSeek-V4-Flash-0731' "$hc" \
+  && grep -q '^- Note: the issue has no risk:high label, so this spec run used Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo' "$hc" \
   && ! grep -q '^over_target_approved_by:' "$hc" && ! grep -q 'Over \$0.15 target' "$work/good/spec-comment.md"; then
-  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'; Flash-drafted high risk noted"
-else bad "build: over-target line / Flash note"; head -14 "$hc"; fi
+  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'; Qwen-drafted high risk noted"
+else bad "build: over-target line / Qwen note"; head -14 "$hc"; fi
 
 # Failing drafts: no draft posted, failures listed, the spec marker defanged in the note.
 sed '/^```bash$/,/^```$/d' tests/oc-spec/good-spec.md >"$work/nover.md"
@@ -277,6 +285,21 @@ echo "I could not write a spec." >"$work/out-none.txt"
 specrun none "$work/out-none.txt"
 if grep -q 'has no spec between' "$work/none/spec-comment.md"; then ok "build: no spec markers in the output -> 'no draft' note"
 else bad "build: no markers"; fi
+# #358: monologue-only output (the live Flash failure) stays fail-closed.
+printf '%s\n' "Now let me write the final spec." "I'll go straight to the spec." >"$work/out-monologue.txt"
+specrun monologue "$work/out-monologue.txt"
+if grep -q 'has no spec between' "$work/monologue/spec-comment.md" \
+  && grep -qx 'status=failed' "$work/monologue/spec-meta.txt" \
+  && [ "$(head -n 1 "$work/monologue/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ]; then
+  ok "build: monologue-only output with no spec markers -> 'no draft' note (#358)"
+else bad "build: monologue-only (#358)"; head -12 "$work/monologue/spec-comment.md"; fi
+# Brief preamble before a valid marker pair still extracts; checks stay fail-closed on the spec itself.
+wrap tests/oc-spec/good-spec.md "$work/out-preamble.txt"
+specrun preamble "$work/out-preamble.txt"
+if [ "$(head -n 1 "$work/preamble/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
+  && grep -qx 'status=draft' "$work/preamble/spec-meta.txt"; then
+  ok "build: brief preamble before a valid factory-spec block still extracts (#358)"
+else bad "build: preamble + valid spec (#358)"; head -12 "$work/preamble/spec-comment.md"; fi
 sed 's/^title: .*/title: \\"escaped\\"/' tests/oc-spec/good-spec.md >"$work/esc.md"
 wrap "$work/esc.md" "$work/out-esc.txt"
 specrun esc "$work/out-esc.txt"

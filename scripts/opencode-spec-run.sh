@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Job A of /oc spec (#78): a READ-ONLY OpenCode worker drafts a spec for the issue; scripts check
 # it and write the draft comment. No GitHub token. The model is set here from models.yaml (rule 2
-# for high-risk issues, rule 9 otherwise), never by the worker or the comment. Nothing from the worktree is published.
+# V4 Pro for high-risk issues, rule 9 Qwen3-Coder otherwise), never by the worker or the comment.
+# Nothing from the worktree is published.
 # --print-prompt: build and print the prompt, then exit (tests; no key, no opencode).
 set -euo pipefail
 
@@ -30,7 +31,7 @@ if [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]; then echo "spec-run: a GitHub token 
 # Model and cost guard come from the owner-only models.yaml, before any spend. Rule 2 (V4 Pro) when
 # a structured signal says high risk (#153: the issue's risk:high label in issue-labels.txt beside the
 # context, or guidance starting with `risk: high`; prose never routes), or when there is no context
-# or label list (fail closed); else rule 9 (V4 Flash).
+# or label list (fail closed); else rule 9 (Qwen3-Coder).
 context_file="$OC_ARTIFACT_DIR/issue-context.md"
 preflight_args=(preflight --issue "$OC_ISSUE_NUMBER" --context "$context_file" --guidance="$guidance"
   --runs-dir factory/runs)

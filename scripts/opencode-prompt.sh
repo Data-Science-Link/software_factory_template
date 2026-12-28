@@ -114,11 +114,13 @@ the first draft of #135 wasted $0.12 on two of them):
   steps for Michael" instead. Keep the work to one PR of about 300 changed lines or less; if it
   is bigger, say so in the spec and plan a split.
 
-Output: end your final message with the complete spec, starting with the exact line
+Output: your final message must contain ZERO planning narration, preamble, or self-talk.
+Begin immediately with the exact line
 <!-- factory-spec v1 -->
-and followed by the exact line
+then the complete spec, then the exact line
 <!-- end factory-spec -->
-Nothing after that line.
+Nothing before the start marker and nothing after the end marker. Do not narrate that you
+are about to write the spec; emit the spec block as the entire final message.
 
 Build worker path policy:
 EOF

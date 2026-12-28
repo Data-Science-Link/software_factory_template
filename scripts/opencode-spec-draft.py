@@ -10,7 +10,7 @@ build cost, spec-run cost, reviewer, checks) is filled here, never by the model.
                                  when a structured signal says high risk (#153: the issue's
                                  `risk:high` label, or guidance that starts with `risk: high`), or
                                  when there is no context or label list to tell (fail closed);
-                                 else exactly {work_type: spec} (rule 9, V4 Flash). Prose in the
+                                 else exactly {work_type: spec} (rule 9, Qwen3-Coder). Prose in the
                                  issue or guidance ("high-risk", "risk high") never routes.
                                  L defaults to issue-labels.txt beside F (opencode-build-context.py)
   preflight --issue N [--context F] [--labels L] [--guidance G] [--runs-dir DIR]
@@ -326,6 +326,11 @@ def usage(path: str | None) -> tuple[str, float | None]:
 
 
 def extract(log_text: str) -> str | None:
+    """Return the last complete factory-spec block, or None (fail closed).
+
+    Brief text before the marker is ignored so a valid block still extracts (#358).
+    Monologue-only output with no marker pair returns None.
+    """
     clean = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text).replace("\r", "")
     start = clean.rfind(MARKER)
     if start == -1:

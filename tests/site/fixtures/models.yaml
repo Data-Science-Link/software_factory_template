@@ -27,6 +27,16 @@ models:
     status: escalation
     notes: Standard tier; /oc spec architect.
 
+  - id: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
+    provider: deepinfra
+    price_in_per_mtok: 0.30
+    price_cached_per_mtok: 0.10
+    price_out_per_mtok: 1.00
+    context: 262144
+    thinking: "off"
+    status: complex_builder
+    notes: Non-thinking coder; rule 9 /oc spec and rule 1 builds.
+
 routing_rules:
   - rule: 2
     description: "/oc spec run on a high-risk issue → V4 Pro (architect)"
@@ -36,10 +46,10 @@ routing_rules:
     model: deepseek-ai/DeepSeek-V4-Pro-0813
 
   - rule: 9
-    description: "/oc spec run on any other issue → V4 Flash"
+    description: "/oc spec run on any other issue → Qwen3-Coder"
     when:
       work_type: spec
-    model: deepseek-ai/DeepSeek-V4-Flash-0731
+    model: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
 
   - rule: 3
     description: Default for all other factory worker runs → V4 Flash
