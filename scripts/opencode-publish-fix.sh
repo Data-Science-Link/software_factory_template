@@ -29,6 +29,12 @@ for f in opencode-artifact-scan.sh opencode-git-push-lease.sh opencode-run-facts
   opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-text-block.sh opencode-stage-spec-files.sh; do
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
+# #361: optional so publish still works if this helper is absent from the trusted HEAD.
+if factory_trusted_show scripts/factory-template-overlay.sh "$PRISTINE_DIR/factory-template-overlay.sh"; then
+  chmod +x "$PRISTINE_DIR/factory-template-overlay.sh"
+else
+  rm -f "$PRISTINE_DIR/factory-template-overlay.sh"
+fi
 # #102: the default branch's scripts, from the trusted template checkout (not the PR head or job A).
 factory_trusted_ls_tree_scripts "$PRISTINE_DIR/base-scripts.txt"
 [ -s "$PRISTINE_DIR/base-scripts.txt" ] || { echo "publish-fix: could not list the default branch scripts" >&2; exit 1; }
@@ -127,7 +133,7 @@ mark_new_scripts_executable() { # $1 = base commit
     echo "harness: staged new script $p as executable (#101)"
   done
 }
-git add -A
+git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
 # #197: force-stage spec-listed (or already-in-patch) files that git add -A dropped
 # because they are gitignored; fail loudly if a listed Create path is missing and
 # would have been ignored (dropped from the job A patch).
@@ -136,6 +142,12 @@ if [ -f "$PRISTINE_DIR/spec-canonical.md" ]; then
   bash "$PRISTINE_DIR/opencode-stage-spec-files.sh" --spec "$PRISTINE_DIR/spec-canonical.md" --patch "$patch" --fail-missing-ignored
 fi
 mark_new_scripts_executable HEAD
+# #361: overlay copies are for the job workspace only; never commit them.
+if [ -s "$PRISTINE_DIR/factory-template-overlay.sh" ]; then
+  bash "$PRISTINE_DIR/factory-template-overlay.sh" unstage
+elif [ -f scripts/factory-template-overlay.sh ]; then
+  bash scripts/factory-template-overlay.sh unstage
+fi
 if git diff --cached --quiet; then
   echo "publish-fix: patch applied but nothing staged" >&2
   exit 1

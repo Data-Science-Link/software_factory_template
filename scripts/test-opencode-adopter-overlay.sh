@@ -1,0 +1,265 @@
+#!/usr/bin/env bash
+# Adopter-repo overlay (#361): untracked template files and factory-template/ stay out of
+# changes.patch; the worker's real edits and the spec file stay in; artifact-scan passes.
+# Also checks template-repo staging still keeps edits to tracked scripts/.factory files.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+py="${FACTORY_PYTHON:-python3}"
+if ! "$py" -c "import yaml" 2>/dev/null; then
+  echo "PyYAML is required (pip install -r requirements-factory.txt, or set FACTORY_PYTHON)." >&2
+  exit 2
+fi
+
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+export GIT_CONFIG_GLOBAL="$work/gitconfig"; : >"$GIT_CONFIG_GLOBAL"
+export GIT_CONFIG_NOSYSTEM=1
+git config --global user.name t; git config --global user.email t@t
+unset GITHUB_OUTPUT GITHUB_STEP_SUMMARY GH_TOKEN GITHUB_TOKEN GITHUB_ACTIONS || true
+export OC_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731
+passed=0
+failed=0
+ok() { echo "PASS  $1"; passed=$((passed + 1)); }
+bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
+FAKE_KEY="fake-deepinfra-key-overlay-$RANDOM$RANDOM"
+
+"$py" scripts/opencode-build-context.py --from-json tests/oc-context/approved.json --out-dir "$work/ctx" >/dev/null
+
+mkdir -p "$work/bin"
+cat >"$work/bin/opencode" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in stats | session | export) exit 0 ;; esac
+mkdir -p factory/x
+echo hello >factory/x/hello.md
+printf '## What I changed and why\n- Added factory/x/hello.md\n'
+FAKE
+chmod +x "$work/bin/opencode"
+
+# --- relocate: checkout dir moves out of the product work tree ---
+reloc="$work/reloc-ws"
+mkdir -p "$reloc/factory-template/scripts"
+echo marker >"$reloc/factory-template/scripts/opencode-artifact-scan.sh"
+export RUNNER_TEMP="$work/runner-temp"
+mkdir -p "$RUNNER_TEMP"
+: >"$work/github.env"
+if dest="$(GITHUB_WORKSPACE="$reloc" GITHUB_ENV="$work/github.env" FACTORY_TEMPLATE_DIR= \
+    bash "$root/scripts/factory-template-overlay.sh" relocate)" \
+  && [ ! -e "$reloc/factory-template" ] \
+  && [ -f "$RUNNER_TEMP/factory-template/scripts/opencode-artifact-scan.sh" ] \
+  && grep -q "FACTORY_TEMPLATE_DIR=$RUNNER_TEMP/factory-template" "$work/github.env"; then
+  ok "relocate: factory-template moved to RUNNER_TEMP and recorded in GITHUB_ENV"
+else
+  bad "relocate: factory-template moved to RUNNER_TEMP"
+  echo "dest=${dest:-}"
+  cat "$work/github.env" || true
+fi
+
+# --- adopter repo: overlay untracked template trees, leftover factory-template checkout ---
+adopter="$work/adopter"
+mkdir -p "$adopter/src" "$adopter/.factory"
+echo 'print("product")' >"$adopter/src/app.py"
+printf 'mode: product\n' >"$adopter/.factory/mode.yml"
+git init -q "$adopter"
+git -C "$adopter" add src/app.py .factory/mode.yml
+git -C "$adopter" commit -qm base
+
+# Leave a nested template checkout in the work tree (the live failure mode) AND overlay files.
+mkdir -p "$adopter/factory-template"
+git -C "$adopter/factory-template" init -q
+echo template >"$adopter/factory-template/README.md"
+git -C "$adopter/factory-template" add README.md
+git -C "$adopter/factory-template" commit -qm template
+export GITHUB_WORKSPACE="$adopter"
+export FACTORY_TEMPLATE_DIR="$root"
+export FACTORY_OVERLAY_MANIFEST="$work/adopter-overlay-manifest.txt"
+(
+  cd "$adopter"
+  bash "$root/scripts/factory-template-overlay.sh" install
+)
+
+if [ -f "$adopter/scripts/test-opencode-spec.sh" ] && [ -d "$adopter/.factory/skills" ] \
+  && grep -q '^scripts/' "$FACTORY_OVERLAY_MANIFEST" \
+  && grep -q '^# worktree ' "$FACTORY_OVERLAY_MANIFEST"; then
+  ok "install: overlay copies recorded as untracked in the adopter manifest"
+else
+  bad "install: overlay manifest"
+  head -20 "$FACTORY_OVERLAY_MANIFEST" || true
+fi
+
+# Precondition: naive git add would stage overlay + embedded template checkout.
+(
+  cd "$adopter"
+  git add -A
+  staged="$(git diff --cached --name-only)"
+  git reset -q
+  printf '%s\n' "$staged" >"$work/naive-staged.txt"
+)
+if grep -q '^factory-template' "$work/naive-staged.txt" && grep -q '^scripts/test-opencode-spec.sh$' "$work/naive-staged.txt"; then
+  ok "precondition: naive git add stages factory-template and overlaid scripts"
+else
+  bad "precondition: naive git add should stage overlay"
+  cat "$work/naive-staged.txt"
+fi
+
+art="$work/art"
+mkdir -p "$art"
+cp "$work/ctx/"* "$art/"
+set +e
+(
+  cd "$adopter"
+  PATH="$work/bin:$PATH" FAKE_STATS="$root/tests/opencode-capture-usage/stats-normal.txt" \
+    OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" \
+    DEEPINFRA_API_KEY="$FAKE_KEY" OC_VERIFY_SANDBOX=none \
+    bash scripts/opencode-agent-run.sh
+) >"$work/agent.log" 2>&1
+rc=$?
+set -e
+if [ "$rc" -eq 0 ]; then
+  ok "agent-run: adopter overlay run completed"
+else
+  bad "agent-run: adopter overlay run rc=$rc"
+  cat "$work/agent.log"
+fi
+
+patch="$art/changes.patch"
+if [ -f "$patch" ] \
+  && grep -q '^+++ b/factory/x/hello.md' "$patch" \
+  && grep -q '^+++ b/factory/specs/issue-7.md' "$patch" \
+  && ! grep -q 'factory-template' "$patch" \
+  && ! grep -q '^+++ b/scripts/test-opencode-spec.sh' "$patch" \
+  && ! grep -q '^+++ b/.factory/skills/' "$patch" \
+  && ! grep -q '^+++ b/.factory/schemas/' "$patch"; then
+  ok "changes.patch: worker files + spec only; overlay and factory-template excluded"
+else
+  bad "changes.patch contents"
+  grep -E '^diff --git ' "$patch" 2>/dev/null | head -40 || true
+fi
+
+# Worker-created scripts/ file must survive unstage even though overlay scripts/ was untracked.
+(
+  cd "$adopter"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo adopter-new' >scripts/adopter-new-tool.sh
+  git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
+  bash scripts/factory-template-overlay.sh unstage
+  git diff --cached --name-only >"$work/adopter-staged-after-new-script.txt"
+  git reset -q
+  rm -f scripts/adopter-new-tool.sh
+)
+if grep -qx 'scripts/adopter-new-tool.sh' "$work/adopter-staged-after-new-script.txt" \
+  && ! grep -q '^scripts/test-' "$work/adopter-staged-after-new-script.txt"; then
+  ok "unstage: keeps a worker-created scripts/ file and still drops overlay scripts"
+else
+  bad "unstage: worker-created scripts/ file"
+  cat "$work/adopter-staged-after-new-script.txt"
+fi
+
+if [ -f "$patch" ] && bash "$root/scripts/opencode-artifact-scan.sh" "$patch" >"$work/scan.log" 2>&1; then
+  ok "artifact-scan: adopter changes.patch passes"
+else
+  bad "artifact-scan: adopter changes.patch"
+  cat "$work/scan.log" 2>/dev/null || true
+fi
+
+# Publish staging: overlay files still on disk must not be committed.
+pub="$work/publish"
+mkdir -p "$pub"
+git clone -q "$adopter" "$pub/repo" 2>/dev/null || {
+  mkdir -p "$pub/repo"
+  git -C "$adopter" archive HEAD | tar -x -C "$pub/repo"
+  git -C "$pub/repo" init -q
+  git -C "$pub/repo" add src/app.py
+  git -C "$pub/repo" commit -qm base
+}
+# Recreate the publish workspace the way the reusable workflow does: product checkout + overlay.
+rm -rf "$pub/repo"
+mkdir -p "$pub/repo/src" "$pub/repo/.factory"
+echo 'print("product")' >"$pub/repo/src/app.py"
+printf 'mode: product\n' >"$pub/repo/.factory/mode.yml"
+git -C "$pub/repo" init -q
+git -C "$pub/repo" add src/app.py .factory/mode.yml
+git -C "$pub/repo" commit -qm base
+export GITHUB_WORKSPACE="$pub/repo"
+export FACTORY_TEMPLATE_DIR="$root"
+export FACTORY_OVERLAY_MANIFEST="$work/publish-overlay-manifest.txt"
+(
+  cd "$pub/repo"
+  bash "$root/scripts/factory-template-overlay.sh" install
+  git checkout -q -b oc/issue-7-sim
+  git apply --check "$patch"
+  git apply "$patch"
+  git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
+  bash scripts/factory-template-overlay.sh unstage
+  git commit -qm publish
+)
+committed="$(git -C "$pub/repo" diff-tree --no-commit-id --name-only -r HEAD | sort)"
+if printf '%s\n' "$committed" | grep -qx 'factory/x/hello.md' \
+  && printf '%s\n' "$committed" | grep -qx 'factory/specs/issue-7.md' \
+  && ! printf '%s\n' "$committed" | grep -q '^scripts/test-' \
+  && ! printf '%s\n' "$committed" | grep -q '^factory-template' \
+  && ! printf '%s\n' "$committed" | grep -q '^.factory/skills/'; then
+  ok "publish staging: commit contains worker files + spec, not overlay trees"
+else
+  bad "publish staging commit files"
+  printf '%s\n' "$committed"
+fi
+
+# --- template repo: tracked scripts/.factory files stay stageable ---
+tmpl="$work/template"
+mkdir -p "$tmpl"
+git -C "$root" ls-files -co --exclude-standard | tar -C "$root" -T - -cf - | tar -xf - -C "$tmpl"
+git -C "$tmpl" init -q
+git -C "$tmpl" add -A
+git -C "$tmpl" commit -qm base
+export GITHUB_WORKSPACE="$tmpl"
+export FACTORY_TEMPLATE_DIR="$root"
+export FACTORY_OVERLAY_MANIFEST="$work/template-overlay-manifest.txt"
+(
+  cd "$tmpl"
+  bash "$root/scripts/factory-template-overlay.sh" install
+)
+if ! grep -q '^scripts/opencode-agent-run.sh$' "$FACTORY_OVERLAY_MANIFEST"; then
+  ok "template install: tracked scripts are not listed as untracked overlay"
+else
+  bad "template install: tracked script appeared in overlay manifest"
+fi
+
+art2="$work/art2"
+mkdir -p "$art2"
+cp "$work/ctx/"* "$art2/"
+cat >"$work/bin/opencode" <<'FAKE'
+#!/usr/bin/env bash
+case "$1" in stats | session | export) exit 0 ;; esac
+mkdir -p factory/x
+echo tracked-edit >factory/x/hello.md
+# Edit a tracked, non-protected script comment so the template-repo patch keeps it.
+printf '\n# overlay-test-marker\n' >>scripts/opencode-prompt.sh
+printf '## What I changed and why\n- edited a tracked script and added factory/x/hello.md\n'
+FAKE
+chmod +x "$work/bin/opencode"
+set +e
+(
+  cd "$tmpl"
+  PATH="$work/bin:$PATH" \
+    OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art2" \
+    DEEPINFRA_API_KEY="$FAKE_KEY" OC_VERIFY_SANDBOX=none \
+    bash scripts/opencode-agent-run.sh
+) >"$work/agent2.log" 2>&1
+rc=$?
+set -e
+if [ "$rc" -eq 0 ] && grep -q '^+++ b/scripts/opencode-prompt.sh' "$art2/changes.patch" \
+  && grep -q 'overlay-test-marker' "$art2/changes.patch" \
+  && grep -q '^+++ b/factory/x/hello.md' "$art2/changes.patch"; then
+  ok "template repo: tracked script edit and worker file stay in changes.patch"
+else
+  bad "template repo staging rc=$rc"
+  cat "$work/agent2.log"
+  grep -E '^diff --git ' "$art2/changes.patch" 2>/dev/null | head || true
+fi
+
+if [ "$failed" -gt 0 ]; then
+  echo "test-opencode-adopter-overlay: $failed failure(s), $passed passed"
+  exit 1
+fi
+echo "test-opencode-adopter-overlay: $passed passed"

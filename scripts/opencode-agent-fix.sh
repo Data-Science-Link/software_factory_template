@@ -162,7 +162,8 @@ if [ -n "$spec_copy" ]; then
 fi
 g() { git -c core.hooksPath=/dev/null --no-pager "$@"; }
 rm -f gitleaks_*.tar.gz opencode-linux-*.tar.gz 2>/dev/null || true
-g add -A -- . ":(exclude)*.tar.gz" ":(exclude)*.tgz" ":(exclude)*.zip" ":(exclude)gitleaks_*"
+g add -A -- . ":(exclude)*.tar.gz" ":(exclude)*.tgz" ":(exclude)*.zip" ":(exclude)gitleaks_*" \
+  ":(exclude)factory-template" ":(exclude)factory-template/**"
 # #197: force-stage spec-listed files that git add -A dropped because they are gitignored.
 if [ -n "$spec_copy" ]; then
   bash "$trusted/scripts/opencode-stage-spec-files.sh" --spec "$spec_copy"
@@ -181,6 +182,10 @@ mark_new_scripts_executable() { # $1 = base commit
   done
 }
 mark_new_scripts_executable "$head_sha"
+# #361: drop untracked template overlay files and any leftover factory-template checkout.
+if [ -f "$trusted/scripts/factory-template-overlay.sh" ]; then
+  bash "$trusted/scripts/factory-template-overlay.sh" unstage
+fi
 g diff --cached --binary --no-ext-diff --no-textconv "$head_sha" >"$OC_ARTIFACT_DIR/changes.patch" || true
 
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
