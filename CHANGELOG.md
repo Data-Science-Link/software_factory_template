@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **dbt** ([#351](https://github.com/Data-Science-Link/software_factory_template/issues/351)): collapsed reporting models to four logical marts — [`fct_agent_runs`](factory/dbt/models/marts/fct_agent_runs.sql), [`mart_period_spend`](factory/dbt/models/marts/mart_period_spend.sql), [`mart_work_spend`](factory/dbt/models/marts/mart_work_spend.sql), [`mart_model_spend`](factory/dbt/models/marts/mart_model_spend.sql). Site export fans these out to the per-section JSON the Financials tab already reads.
+
 ## [0.1.8]
 
 ### Fixed
@@ -160,7 +164,7 @@ The first planned tag is **v0.1.0** (not yet tagged). No tag is cut until the ow
 
 **CFO dbt marts and data quality**
 
-- Marts [`mart_model_efficiency`](factory/dbt/models/marts/mart_model_efficiency.sql), [`mart_monthly_cfo`](factory/dbt/models/marts/mart_monthly_cfo.sql), [`mart_spend_by_work_type`](factory/dbt/models/marts/mart_spend_by_work_type.sql) with forecast and run-rate companions (`fct_forecast_vs_actual`, `rpt_run_rate`).
+- Marts `mart_model_efficiency`, `mart_monthly_cfo`, `mart_spend_by_work_type` with forecast and run-rate companions (`fct_forecast_vs_actual`, `rpt_run_rate`).
 - Singular dbt tests: `assert_cfo_monthly_matches_runs`, `assert_forecast_grain_unique`, `assert_model_efficiency_bounds`, `assert_token_counts_non_negative`.
 - Factory site **Financials** splits **Coding** vs **Review** via `mart_spend_by_work_type`; empty-seed handling avoids null CFO headlines on fresh installs.
 
