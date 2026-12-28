@@ -120,7 +120,7 @@ if "$PYTHON" - "$sample_data" "$sample_out/index.html" "$sample_out/financials.h
 import re, sys
 from pathlib import Path
 sys.path.insert(0, "scripts/factory-site-lib")
-from factory_site.pages.financials_data import money
+from factory_site.currency import format_usd_rollup
 from factory_site.pages.local_ai_roi import (
     DEFAULT_PRESET_ID,
     DEFAULT_STREAMS,
@@ -147,18 +147,19 @@ hours = format_hours(result["break_even_hours"])
 index = Path(sys.argv[2]).read_text(encoding="utf-8")
 financials = Path(sys.argv[3]).read_text(encoding="utf-8")
 if 'id="cloud-vs-local"' not in index:
-    raise SystemExit("about graphic missing")
+    raise SystemExit("about takeaway missing")
 if 'href="financials.html#local-ai-roi"' not in index:
-    raise SystemExit("about teaser link missing")
+    raise SystemExit("about financials link missing")
 for text in (
-    "Isolates runs from your workstation",
-    "reduces local-machine exposure",
-    "Cloud vs. local AI",
-    hours,
+    "privacy and control decision",
+    "not a cost decision",
+    "metered cloud inference",
     "Sample data",
 ):
     if text not in index:
         raise SystemExit("index missing %r" % text)
+if "Isolates runs from your workstation" in index:
+    raise SystemExit("about still shows the long hardware graphic copy")
 if re.search(r"\b(prevents|prevent|guarantees|guarantee|secure)\b", index, re.I):
     raise SystemExit("about over-claim")
 for name in ("Michael", "Grok Bot"):
@@ -183,7 +184,7 @@ need = [
     "Sources: fct_agent_runs, agg_spend_by_pr, agg_spend_monthly, rpt_run_rate.",
     format_count(result["equivalent_prs"], "PR", "PRs"),
     format_count(result["equivalent_months"], "month", "months"),
-    money(result["parallel_capital_usd"]),
+    format_usd_rollup(result["parallel_capital_usd"]),
     "Figures match the Workstation preset",
 ]
 for text in need:
@@ -223,7 +224,7 @@ import sys
 from pathlib import Path
 index = Path(sys.argv[1]).read_text(encoding="utf-8")
 financials = Path(sys.argv[2]).read_text(encoding="utf-8")
-for text in ("No variable spend yet", 'href="financials.html#local-ai-roi"'):
+for text in ("pennies per factory run", 'href="financials.html#local-ai-roi"'):
     if text not in index:
         raise SystemExit("index zero fallback missing %r" % text)
 if "Sample data" in index or "Sample data" in financials:

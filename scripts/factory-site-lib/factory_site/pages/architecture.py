@@ -164,10 +164,12 @@ def _pipeline_section(ctx):
 
 
 def _money(value):
+    from ..currency import format_usd_unit
+
     if value is None:
         return ""
-    text = "{:.6f}".format(float(value)).rstrip("0").rstrip(".")
-    return "$" + text
+    text = format_usd_unit(value)
+    return "" if text == "\u2014" else text
 
 
 def _cost_html(ctx, example):

@@ -48,8 +48,11 @@ from .financials_data import (
     load_budget,
     load_mart,
     mart_names,
+    format_usd_rollup,
     money,
     month_spend,
+    usd_rollup_html,
+    usd_unit_html,
     pacing,
     pct,
     pr_scatter_points,
@@ -136,8 +139,8 @@ def _fallback_table(caption, series, budget):
             budget_cell = "no budget set"
         else:
             status = "over" if spend > budget else "within budget"
-            budget_cell = money(budget)
-        rows.append([row.get("label") or "", money(spend), budget_cell, status])
+            budget_cell = format_usd_rollup(budget)
+        rows.append([row.get("label") or "", format_usd_rollup(spend), budget_cell, status])
     table = data_table(caption, ["Period", "Spend", "Budget", "Status"], rows, numeric_cols=(1, 2))
     return "<details><summary>Table fallback</summary>{}</details>".format(table)
 
@@ -300,15 +303,32 @@ def _executive(ctx, rate, budget, budget_present, weekly, as_of, compliance, prs
         "</div>"
     ).format(
         week=_nest(
-            stat("This week", money(week), week_sub, tone if weekly_budget and week > weekly_budget else ""),
+            stat(
+                "This week",
+                usd_rollup_html(week),
+                week_sub,
+                tone if weekly_budget and week > weekly_budget else "",
+                value_html=True,
+            ),
             progress_bar(week, weekly_budget or 1, "bad" if weekly_budget and week > weekly_budget else "ok"),
         ),
         month=_nest(
-            stat("Month to date", money(month), month_sub, tone if monthly_budget and month > monthly_budget else ""),
+            stat(
+                "Month to date",
+                usd_rollup_html(month),
+                month_sub,
+                tone if monthly_budget and month > monthly_budget else "",
+                value_html=True,
+            ),
             gauge_svg(month_pct if monthly_budget else 0),
         ),
         avg=_nest(
-            stat("Avg per PR", money(avg) if avg is not None else "—", "last 8 weeks"),
+            stat(
+                "Avg per PR",
+                usd_unit_html(avg) if avg is not None else "—",
+                "last 8 weeks",
+                value_html=avg is not None,
+            ),
             spark + note,
         ),
         comply=_nest(
@@ -323,8 +343,9 @@ def _executive(ctx, rate, budget, budget_present, weekly, as_of, compliance, prs
     ).format(
         fixed=stat(
             "Fixed costs",
-            money(budget["fixed_costs_monthly_usd"]),
+            usd_rollup_html(budget["fixed_costs_monthly_usd"]),
             "per month" if budget_present else "budget file missing",
+            value_html=True,
         ),
         actions=stat(
             "Actions minutes",
@@ -465,8 +486,8 @@ def _accuracy_section(actuals, prs):
             [
                 str(row.get("grain_key") or ""),
                 str(row.get("runs") or 0),
-                money(row.get("predicted_usd")),
-                money(row.get("actual_usd")),
+                money(row.get("predicted_usd"), unit=True),
+                money(row.get("actual_usd"), unit=True),
                 pct(row.get("error_pct")),
             ]
         )

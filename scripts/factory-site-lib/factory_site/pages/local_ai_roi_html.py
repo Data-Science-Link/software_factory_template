@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 
 from ..components import esc, pill, sample_badge, section
-from .financials_data import money
+from ..currency import format_usd_rollup, format_usd_unit
 from .local_ai_roi import (
     DEFAULT_STREAMS,
     DEFAULT_USD_PER_KWH,
@@ -78,8 +78,8 @@ def _headline(anchor, result):
         return (
             "Does not break even",
             "Electricity at these assumptions is {}/h, at least the cloud rate of {}/h. More streams add machines or queue time. They do not create a payback.".format(
-                money(result["power_usd_per_hour"]),
-                money(result["cloud_usd_per_hour"]),
+                format_usd_unit(result["power_usd_per_hour"]),
+                format_usd_unit(result["cloud_usd_per_hour"]),
             ),
         )
     phrase = continuous_phrase(result["break_even_hours"])
@@ -128,54 +128,36 @@ def _track_svg(result):
 
 
 def render_about_cloud(anchor, sample):
-    """Graphic comparison plus a compact ROI card. Hours use the default preset."""
+    """Brief cloud-vs-local takeaway grounded in measured spend."""
     preset = default_preset()
-    result = evaluate(
-        anchor, preset["hardware_usd"], preset["watts"], DEFAULT_USD_PER_KWH, 1
-    )
-    headline, sub = _headline(anchor, result)
     badge = sample_badge() if sample else ""
-    rate = result.get("cloud_usd_per_hour")
-    if result["status"] == "hours" and rate:
-        detail = " {} assumption ({} · {:.0f} W · ${:.2f}/kWh) against this repo's cloud rate of {}/h.".format(
-            preset["label"],
-            money(preset["hardware_usd"]),
-            preset["watts"],
-            DEFAULT_USD_PER_KWH,
-            money(rate),
-        )
+    hardware_txt = format_usd_rollup(preset["hardware_usd"])
+    spend = float(anchor.get("spend_usd") or 0)
+    runs = int(anchor.get("run_count") or 0)
+    per_pr = anchor.get("cost_per_pr")
+    if anchor.get("zero_spend"):
+        lead = (
+            "Pay-per-use cloud APIs charge pennies per factory run once work is flowing. "
+            "A typical workstation GPU rig is about {} upfront before the first issue ships."
+        ).format(hardware_txt)
     else:
-        detail = " The full comparison uses a {} assumption ({} · {:.0f} W).".format(
-            preset["label"], money(preset["hardware_usd"]), preset["watts"]
-        )
-    teaser = (
-        '<a class="card card-info roi-teaser" href="financials.html#local-ai-roi">'
-        "{badge}<h3>Cloud vs. local AI</h3>"
-        '<p class="roi-hours">{hours}</p>'
-        "<p>{sub}{detail}</p>"
-        "<p>See the breakdown</p>"
-        "</a>"
-    ).format(hours=esc(headline), badge=badge, sub=esc(sub), detail=esc(detail))
-    graphic = (
-        '<div class="compare">'
-        '<article class="compare-col">'
-        "<h3>One local machine</h3>"
-        "{laptop}"
-        '<p class="compare-stat">1 stream</p>'
-        "<p>RAM, VRAM, and heat set the limit. The next job waits.</p>"
-        "<p>Files, browser sessions, SSH keys, and shell config sit on that same computer.</p>"
-        "</article>"
-        '<p class="visually-hidden">Compared with</p>'
-        '<article class="compare-col compare-cloud">'
-        "<h3>Many cloud workers</h3>"
-        "{workers}"
-        '<p class="compare-stat">Parallel isolated branches</p>'
-        "<p>Each job runs in an ephemeral GitHub Actions runner or cloud VM, scoped to the repo. Isolates runs from your workstation and reduces local-machine exposure.</p>"
-        "<p>Inference keys stay in repo-scoped Actions secrets, with a spend limit on each key. Cloud agents run with no secrets.</p>"
-        "</article>"
-        "</div>"
-    ).format(laptop=_LAPTOP, workers=workers_svg(DEFAULT_STREAMS))
-    return '<div id="cloud-vs-local">{graphic}{teaser}</div>'.format(graphic=graphic, teaser=teaser)
+        lead = "This repo has spent {} on metered cloud inference".format(format_usd_rollup(spend))
+        if runs:
+            lead += " across {} runs".format(runs)
+        lead += "."
+        if per_pr:
+            lead += " That averages about {} per pull request.".format(format_usd_unit(per_pr))
+        lead += (
+            " Even at that pace, cloud spend stays far below the {} hardware bill for one local rig like the {} preset, before electricity and your time."
+        ).format(hardware_txt, preset["label"])
+    closing = (
+        "<strong>Bottom line:</strong> local hardware is usually a privacy and control decision, not a cost decision—and most projects do not need it. "
+        '<a href="financials.html#local-ai-roi">Open the interactive comparison on Financials</a>.'
+    )
+    return (
+        '<aside id="cloud-vs-local" class="roi-takeaway card card-info">'
+        "{badge}<p>{lead}</p><p>{closing}</p></aside>"
+    ).format(badge=badge, lead=esc(lead), closing=closing)
 
 
 def _slider(id_, label, min_, max_, step, value, output, out_id):
@@ -224,7 +206,7 @@ def render_financials_roi(runs, prs, monthly, rate, sample):
                 watts=item["watts"],
                 pressed="true" if pressed else "false",
                 label=esc(item["label"]),
-                price=money(item["hardware_usd"]),
+                price=format_usd_rollup(item["hardware_usd"]),
             )
         )
     if result["status"] == "hours":
@@ -252,19 +234,27 @@ def render_financials_roi(runs, prs, monthly, rate, sample):
     per_pr = anchor.get("cost_per_pr")
     cloud_parallel = "{} workers · $0 extra hardware · {}".format(
         result["streams"],
-        money(per_pr) + " per PR" if per_pr else "per-PR rate not recorded",
+        format_usd_unit(per_pr) + " per PR" if per_pr else "per-PR rate not recorded",
     )
     local_parallel = "{}x hardware ({}) or one rig and a {}x queue".format(
-        result["streams"], money(result["parallel_capital_usd"]), result["streams"]
+        result["streams"], format_usd_rollup(result["parallel_capital_usd"]), result["streams"]
     )
-    rate_text = money(result["cloud_usd_per_hour"]) + "/h" if result.get("cloud_usd_per_hour") else "—"
-    power_text = "{}/h at {:.0f} W".format(money(result["power_usd_per_hour"]), result["watts"])
-    parallel_cell = "{} or a {}x queue".format(money(result["parallel_capital_usd"]), result["streams"])
+    rate_text = (
+        format_usd_unit(result["cloud_usd_per_hour"]) + "/h"
+        if result.get("cloud_usd_per_hour")
+        else "—"
+    )
+    power_text = "{}/h at {:.0f} W".format(
+        format_usd_unit(result["power_usd_per_hour"]), result["watts"]
+    )
+    parallel_cell = "{} or a {}x queue".format(
+        format_usd_rollup(result["parallel_capital_usd"]), result["streams"]
+    )
     fixed = anchor.get("fixed_monthly_usd")
     fixed_sentence = ""
     if fixed:
         fixed_sentence = " Recorded fixed costs are {} per month and are not part of the hourly rate. A local rig does not replace that subscription.".format(
-            money(fixed)
+            format_usd_rollup(fixed)
         )
     runtime = "not recorded"
     if anchor.get("duration_hours"):
@@ -302,7 +292,12 @@ def render_financials_roi(runs, prs, monthly, rate, sample):
         '<rect x="0" y="0" width="100" height="10" fill="var(--surface-2)"/>'
         '<rect id="roi-power-bar" x="0" y="0" width="{power:.2f}" height="10" fill="var(--warn)"/>'
         "</svg><span id=\"roi-power-val\">{ptxt}</span></div>"
-    ).format(cloud=cloud_w, power=power_w, rate=esc(rate_text), ptxt=esc(money(result["power_usd_per_hour"]) + "/h"))
+    ).format(
+        cloud=cloud_w,
+        power=power_w,
+        rate=esc(rate_text),
+        ptxt=esc(format_usd_unit(result["power_usd_per_hour"]) + "/h"),
+    )
     rows = (
         "<tr><th scope=\"row\">Upfront hardware</th><td>$0 (rented runners)</td>{hw}</tr>"
         "<tr><th scope=\"row\">Electricity</th><td>Included in the metered rate</td>{power}</tr>"
@@ -313,7 +308,7 @@ def render_financials_roi(runs, prs, monthly, rate, sample):
         "<tr><th scope=\"row\">Equivalent PRs</th><td>—</td>{prs}</tr>"
         "<tr><th scope=\"row\">Months at recorded variable spend</th><td>—</td>{months}</tr>"
     ).format(
-        hw=_cell(money(result["hardware_usd"]), "roi-cell-hardware"),
+        hw=_cell(format_usd_rollup(result["hardware_usd"]), "roi-cell-hardware"),
         power=_cell(power_text, "roi-cell-power"),
         rate=esc(rate_text),
         per=esc(money_or_zero(per_pr) if per_pr else "—"),
@@ -331,7 +326,7 @@ def render_financials_roi(runs, prs, monthly, rate, sample):
             "20000",
             "100",
             "{:.0f}".format(preset["hardware_usd"]),
-            money(preset["hardware_usd"]),
+            format_usd_rollup(preset["hardware_usd"]),
             "roi-hardware-out",
         ),
         _slider(

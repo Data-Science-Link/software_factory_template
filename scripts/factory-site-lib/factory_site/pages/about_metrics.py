@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 
 from ..components import pill
+from ..currency import format_usd_rollup, format_usd_unit
 
 _BUDGET_KEYS = ("weekly_usd", "monthly_usd", "issue_target_usd", "issue_cap_usd")
 _MARTS = (
@@ -31,15 +32,8 @@ def as_float(value):
         return None
 
 
-def money(value):
-    """Format a real figure. Keep extra decimals when cents would hide them."""
-    number = float(value)
-    raw = "{:.6f}".format(number).rstrip("0").rstrip(".")
-    if "." not in raw:
-        raw += ".00"
-    elif len(raw.split(".", 1)[1]) < 2:
-        raw = "{:.2f}".format(number)
-    return "$" + raw
+def money(value, *, unit=False):
+    return format_usd_unit(value) if unit else format_usd_rollup(value)
 
 
 def percent(share):
@@ -225,7 +219,7 @@ def model_chips(models_data):
         ):
             number = as_float(model.get(key))
             if number is not None:
-                prices.append("{} {}".format(money(number), label))
+                prices.append("{} {}".format(money(number, unit=True), label))
         if prices:
             bits.append(" · ".join(prices))
             bits.append("per million tokens")

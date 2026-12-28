@@ -22,19 +22,19 @@ SPEND_KEYS = (
 )
 
 
-def money(value):
-    """Shared currency format: 2 decimals at or above $1, 4 below."""
-    if value is None or isinstance(value, bool):
-        return "—"
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return "—"
-    if not math.isfinite(number):
-        return "—"
-    if abs(number) >= 1:
-        return "${:,.2f}".format(number)
-    return "${:,.4f}".format(number)
+from ..currency import format_usd_rollup, format_usd_unit, usd_rollup_html, usd_unit_html  # noqa: F401
+
+__all__ = (
+    "format_usd_rollup",
+    "format_usd_unit",
+    "money",
+    "usd_rollup_html",
+    "usd_unit_html",
+)
+
+
+def money(value, *, unit=False):
+    return format_usd_unit(value) if unit else format_usd_rollup(value)
 
 
 def pct(value):

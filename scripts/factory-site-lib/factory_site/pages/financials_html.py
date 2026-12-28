@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from ..charts import hstack_svg
 from ..components import callout, esc, pill, svg_figure
-from .financials_data import money, month_spend, pct, short_model, week_spend
+from ..currency import format_usd_rollup, format_usd_unit, usd_rollup_html, usd_unit_html
+from .financials_data import month_spend, pct, short_model, week_spend
 
 
 def _link(href, text):
@@ -73,7 +74,7 @@ def _issue_rows(by_issue, prs, titles, repo_url, target, cap):
                 runs=int(row.get("runs") or 0),
                 issue_link=_link(_repo_issue(repo_url, issue), "#{} {}".format(issue, title)),
                 pr=pr_html,
-                spend_txt=esc(money(spend)),
+                spend_txt=usd_rollup_html(spend),
                 bar=_mini_bar(spend, target, cap),
                 status=status,
             )
@@ -117,8 +118,8 @@ def _work_table(rows):
                 avg=esc(row.get("avg_cost_usd")),
                 tokens=int(row.get("total_tokens_in") or 0) + int(row.get("total_tokens_out") or 0),
                 wt_txt=esc(work),
-                money=esc(money(cost)),
-                avg_txt=esc(money(row.get("avg_cost_usd"))),
+                money=usd_rollup_html(cost),
+                avg_txt=usd_unit_html(row.get("avg_cost_usd")),
                 rate_txt=esc(pct(row.get("pass_rate_pct"))),
             )
         )
@@ -150,9 +151,9 @@ def _efficiency_table(rows):
                 esc(row.get("provider") or ""),
                 int(row.get("run_count") or 0),
                 esc(pct(row.get("pass_rate_pct"))),
-                esc(money(row.get("total_cost_usd"))),
-                esc(money(row.get("avg_cost_usd"))),
-                esc(money(row.get("cost_per_passed_run_usd"))),
+                usd_rollup_html(row.get("total_cost_usd")),
+                usd_unit_html(row.get("avg_cost_usd")),
+                usd_unit_html(row.get("cost_per_passed_run_usd")),
             )
         )
     parts.append("</tbody></table>")
@@ -173,7 +174,7 @@ def _cfo_table(rows):
             "<td class=\"num\">{}</td><td class=\"num\">{}</td></tr>".format(
                 esc(row.get("month_start") or ""),
                 esc(row.get("distinct_issues") if row.get("distinct_issues") is not None else "—"),
-                esc(money(row.get("avg_cost_per_issue_usd"))),
+                usd_unit_html(row.get("avg_cost_per_issue_usd")),
                 esc(pct(row.get("pass_rate_pct"))),
                 esc(pct(row.get("budget_used_pct"))),
             )
@@ -209,9 +210,9 @@ def _model_table(by_model, efficiency):
             "<td class=\"num\">{cache}</td><td class=\"num\">{gate}</td></tr>".format(
                 full=esc(model_id),
                 short=esc(short_model(model_id)),
-                spend=esc(money(spend)),
+                spend=usd_rollup_html(spend),
                 runs=runs,
-                avg=esc(money(avg)),
+                avg=usd_unit_html(avg),
                 cache=esc(pct((float(cache) * 100.0) if cache is not None else None)),
                 gate=esc(pct(gate)),
             )
@@ -235,12 +236,15 @@ def _forecast_table(rows, repo_url):
         if row.get("range_note") == "not enough history":
             range_txt = "not enough history"
         else:
-            range_txt = "{} to {}".format(money(row.get("low_usd")), money(row.get("high_usd")))
+            range_txt = "{} to {}".format(
+                format_usd_rollup(row.get("low_usd")),
+                format_usd_rollup(row.get("high_usd")),
+            )
         cells = [
             ("Issue", _link(href, "#{} {}".format(issue, title)), False),
             ("Priority", esc(row.get("priority") or ""), False),
             ("Risk", esc(row.get("risk") or ""), False),
-            ("Estimate", esc(money(row.get("estimate_usd"))), True),
+            ("Estimate", usd_rollup_html(row.get("estimate_usd")), True),
             ("Range", esc(range_txt), True),
             ("Basis", esc(row.get("predicted_basis") or ""), False),
         ]
@@ -268,8 +272,8 @@ def _range_text(rows):
     if any(row.get("range_note") == "not enough history" for row in rows):
         return "not enough history"
     return "{} to {}".format(
-        money(sum(float(row.get("low_usd") or 0) for row in rows)),
-        money(sum(float(row.get("high_usd") or 0) for row in rows)),
+        format_usd_rollup(sum(float(row.get("low_usd") or 0) for row in rows)),
+        format_usd_rollup(sum(float(row.get("high_usd") or 0) for row in rows)),
     )
 
 
@@ -283,10 +287,10 @@ def _verdict(forecast, rate, budget):
     if forecast <= month_left + 1e-9:
         text = "Planned work fits the monthly budget"
     else:
-        text = "Planned work would exceed it by {}".format(money(forecast - month_left))
+        text = "Planned work would exceed it by {}".format(format_usd_rollup(forecast - month_left))
     if week_left is not None and forecast > week_left + 1e-9 and forecast <= month_left + 1e-9:
         text += ". It would exceed the remaining weekly budget by {}".format(
-            money(forecast - week_left)
+            format_usd_rollup(forecast - week_left)
         )
     return text, month_left, week_left
 
@@ -309,7 +313,9 @@ def _forecast_view(rows, rate, budget, repo_url, label):
         segments[1]["fill"] = "var(--bad)"
     figure = svg_figure(
         label,
-        "Spent {}, planned {}, headroom {}.".format(money(spent), money(total), money(headroom)),
+        "Spent {}, planned {}, headroom {}.".format(
+            format_usd_rollup(spent), format_usd_rollup(total), format_usd_rollup(headroom)
+        ),
         hstack_svg(segments),
         label,
     )
@@ -319,7 +325,9 @@ def _forecast_view(rows, rate, budget, repo_url, label):
     return (
         figure
         + callout(tone, text)
-        + "<p class=\"fin-num\">Forecast {} (range {}).</p>".format(esc(money(total)), esc(_range_text(rows)))
+        + "<p class=\"fin-num\">Forecast {} (range {}).</p>".format(
+            esc(format_usd_rollup(total)), esc(_range_text(rows))
+        )
         + _forecast_table(rows, repo_url)
     )
 

@@ -34,16 +34,17 @@ def card(title, body, tone="", href=None):
     return '<div class="{}">{}</div>'.format(cls, inner)
 
 
-def stat(label, value, sub="", tone="", icon=""):
+def stat(label, value, sub="", tone="", icon="", value_html=False):
     cls = _tone_class("stat", tone)
     icon_html = ""
     if icon:
         icon_html = '<span class="stat-icon" aria-hidden="true">{}</span>'.format(esc(icon))
     sub_html = '<span class="stat-sub">{}</span>'.format(esc(sub)) if sub else ""
+    value_part = value if value_html else esc(value)
     return (
         '<div class="{}">{}<span class="stat-label">{}</span>'
         '<span class="stat-value">{}</span>{}</div>'
-    ).format(cls, icon_html, esc(label), esc(value), sub_html)
+    ).format(cls, icon_html, esc(label), value_part, sub_html)
 
 
 def pill(text, tone=""):
@@ -59,8 +60,9 @@ def section(section_id, title, lede, body):
     ).format(sid=esc(section_id), title=esc(title), lede=lede_html, body=body)
 
 
-def data_table(caption, columns, rows, numeric_cols=()):
+def data_table(caption, columns, rows, numeric_cols=(), html_cols=()):
     numeric = set(numeric_cols)
+    html_cells = set(html_cols)
     parts = ['<div class="table-scroll"><table>']
     parts.append("<caption>{}</caption><thead><tr>".format(esc(caption)))
     for index, column in enumerate(columns):
@@ -73,8 +75,9 @@ def data_table(caption, columns, rows, numeric_cols=()):
             tag = "th" if index == 0 else "td"
             scope = ' scope="row"' if index == 0 else ""
             cls = ' class="num"' if index in numeric else ""
+            content = cell if index in html_cells else esc(cell)
             parts.append("<{tag}{scope}{cls}>{cell}</{tag}>".format(
-                tag=tag, scope=scope, cls=cls, cell=esc(cell),
+                tag=tag, scope=scope, cls=cls, cell=content,
             ))
         parts.append("</tr>")
     parts.append("</tbody></table></div>")
