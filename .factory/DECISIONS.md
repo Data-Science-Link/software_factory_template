@@ -654,3 +654,11 @@ Append-only. Newest at the bottom.
 - **Why:** Overlay copies overwrote adopter `.factory/DOCS.md` and replaced `scripts/`, so artifact-scan failed and product scripts were at risk. Temperature 0.1 sent `DeepSeek-V4-Flash-0731` into a 32k-token repetition loop with zero edits.
 - **Alternatives:** Keep overlaying and try to restore tracked files after the run (rejected: restore bugs still dirty the patch); keep temperature 0.1 (rejected: live loop).
 - **Revisit when:** A later OpenCode pin changes config loading or `limit.output` handling.
+
+### 2026-12-28 — Keep OpenCode `default.txt` on build/fix; classify loops from session JSON (#363)
+- **Status:** Proposed (issue #363; takes effect when the PR merges). Revises the 2026-12-28 role-agent decision that put a short system prompt on every role.
+- **Decision:** `factory-build` and `factory-fix` omit `prompt` in `opencode.json` so OpenCode v1.19.5 keeps its built-in `default.txt` system prompt. They still use `--agent factory-<role>`, `steps`, `temperature: 0.6`, `limit.output: 8192`, and `compaction.prune`. Role rules stay in `scripts/opencode-prompt.sh`. `factory-spec` keeps its short prompt: the run is read-only, edit/bash are denied, and the spec-block output contract is not in `default.txt`. `scripts/factory-classify-failure.py` reads `usage/session-*.json` for `repetition_loop`. The spec template Worker prompt opener is `Read issue #N and the approved spec first`.
+- **Decided by:** Proposed after A/B of `DeepSeek-V4-Flash-0731` on `perspectiverse#341` (pass 52361704483 v0.1.12 vs loops 52370210044 v0.1.14 and 52377406687 v0.1.16).
+- **Why:** In OpenCode v1.19.5 a custom agent `prompt` replaces `SystemPrompt.provider` instead of appending. The 6-line build prompt dropped `default.txt` tool-use and concision instructions, and Flash wrote prose plans and hit `finish=length` with zero edits. `--format default` logs never record that finish reason; session exports do.
+- **Alternatives:** Keep the short build/fix prompts and copy `default.txt` by hand (rejected: drifts from the pin); remove the `factory-spec` prompt too (rejected: spec drafting needs the marker/output contract on a read-only agent).
+- **Revisit when:** OpenCode is upgraded off 1.19.5, or a later pin appends custom prompts to the provider system prompt.

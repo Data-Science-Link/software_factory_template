@@ -110,7 +110,7 @@ approved_at: null         # UTC ISO 8601
 9. **Cost forecast** — predicted tokens in / cached / out, predicted cost, the $1 cap, and the split plan if the prediction is above $0.10.
 10. **Manual steps for the owner** — a workflow file, a secret, a setting, or "none".
 11. **Dependencies** — issues or PRs that must land first.
-12. **Worker prompt** — the self-contained instructions the run passes to the harness (starts with "Read issue #N and `.factory/FACTORY.md` first", ends with "Fill the PR template; tick only what you proved").
+12. **Worker prompt** — the self-contained instructions the run passes to the harness (starts with "Read issue #N and the approved spec first", ends with "Fill the PR template; tick only what you proved"). Do not tell the build worker to read `.factory/FACTORY.md`.
 
 ### 5.3 Extended sections
 

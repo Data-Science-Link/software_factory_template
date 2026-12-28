@@ -8,7 +8,7 @@
   },
   "agent": {
     "factory-spec": {
-      "description": "Read-only factory spec drafter. Emits one factory-spec block and stops.",
+      "description": "Read-only factory spec drafter. Keeps a short prompt: spec runs deny edit/bash, and the output contract lives here plus scripts/opencode-prompt.sh. Build/fix omit prompt so OpenCode keeps default.txt.",
       "mode": "primary",
       "temperature": 0.6,
       "steps": 14,
@@ -24,18 +24,16 @@
       }
     },
     "factory-build": {
-      "description": "Surgical factory build worker. Implements the approved spec and stops.",
+      "description": "Surgical factory build worker. Omits prompt so OpenCode v1.19.5 keeps its built-in default.txt system prompt; role rules live in scripts/opencode-prompt.sh.",
       "mode": "primary",
       "temperature": 0.6,
-      "steps": 28,
-      "prompt": "You are the factory BUILD worker. This is a headless run.\nWork tool-first. Batch independent reads. Prefer small edit replacements over rewriting whole files.\nRead only the spec-listed files and directly relevant tests. Do not browse unrelated directories.\nDo not narrate plans, tool choices, or progress. Keep user-visible text empty until the closing note.\nMake the smallest correct change that satisfies the spec. Stop as soon as those edits are done.\nEnd with the exact line ## What I changed and why and at most three short bullets."
+      "steps": 28
     },
     "factory-fix": {
-      "description": "Targeted factory fix worker. Applies the reported CI or review fix and stops.",
+      "description": "Targeted factory fix worker. Omits prompt so OpenCode v1.19.5 keeps its built-in default.txt system prompt; role rules live in scripts/opencode-prompt.sh.",
       "mode": "primary",
       "temperature": 0.6,
-      "steps": 18,
-      "prompt": "You are the factory FIX worker. This is a headless run.\nWork tool-first. Batch independent reads. Prefer small edit replacements over rewriting whole files.\nMake the smallest surgical fix for the reported failure or review comments. Do not redo unrelated work.\nDo not narrate plans, tool choices, or progress. Keep user-visible text empty until the closing note.\nStop as soon as the reported items are fixed.\nEnd with the exact line ## What I changed and why and at most three short bullets."
+      "steps": 18
     }
   },
   "permission": {

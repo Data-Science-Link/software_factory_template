@@ -5,6 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+unset OC_RECORD_DIR || true
 passed=0
 failed=0
 cls() { python3 "$root/scripts/factory-classify-failure.py" "$@"; }
@@ -108,6 +109,57 @@ Output tokens: 9000
 tool edit filePath tests/test_free_ingest.py
 LOG
 run_expect "length limit after an edit is not repetition_loop" "error_class=other" --log "$work/repeat-with-edit.log"
+
+# --- session JSON exports (#363): --format default logs omit finish=length and token counts ---
+mkdir -p "$work/session-loop/usage" "$work/session-ok/usage"
+: >"$work/session-loop/opencode.log"
+: >"$work/session-ok/opencode.log"
+python3 - "$work/session-loop/usage/session-1.json" "$work/session-ok/usage/session-1.json" <<'PY'
+import json, sys
+
+def dump(path, finish, output, tool):
+    parts = [{"type": "text", "text": "planning"}]
+    if tool:
+        parts.append({"type": "tool", "tool": tool, "state": {"status": "completed"}})
+    parts.append({"type": "step-finish", "reason": finish, "tokens": {"output": output}})
+    json.dump({
+        "info": {"id": "ses_test", "tokens": {"output": output}},
+        "messages": [{
+            "info": {"role": "assistant", "finish": finish, "tokens": {"output": output}},
+            "parts": parts,
+        }],
+    }, open(path, "w", encoding="utf-8"))
+
+dump(sys.argv[1], "length", 8192, None)
+dump(sys.argv[2], "stop", 120, "edit")
+PY
+run_expect "session JSON finish=length + 8192 output + zero edits -> repetition_loop" \
+  "error_class=repetition_loop" --log "$work/session-loop/opencode.log" --session-dir "$work/session-loop/usage"
+run_expect "session JSON finish=stop + edit tool is not repetition_loop" \
+  "error_class=other" --log "$work/session-ok/opencode.log" --session-dir "$work/session-ok/usage"
+# Sibling usage/ next to --log, no --session-dir flag.
+run_expect "session JSON sibling usage/ dir is discovered from --log" \
+  "error_class=repetition_loop" --log "$work/session-loop/opencode.log"
+# High output tokens without finish=length still counts when no edit tools ran.
+python3 - "$work/session-loop/usage/session-1.json" <<'PY'
+import json, sys
+json.dump({
+    "info": {"id": "ses_high", "tokens": {"output": 9000}},
+    "messages": [{
+        "info": {"role": "assistant", "finish": "stop", "tokens": {"output": 9000}},
+        "parts": [{"type": "step-finish", "reason": "stop", "tokens": {"output": 9000}}],
+    }],
+}, open(sys.argv[1], "w", encoding="utf-8"))
+PY
+run_expect "session JSON tokens.output>=8000 + zero edits -> repetition_loop" \
+  "error_class=repetition_loop" --log "$work/session-loop/opencode.log" --session-dir "$work/session-loop/usage"
+# K-suffixed output token strings in the log still count (usage-metrics abbreviates).
+cat >"$work/k-suffix.log" <<'LOG'
+Output tokens: 8.4K
+agent-run: no changes produced
+LOG
+run_expect "K-suffixed output tokens + no edits -> repetition_loop" \
+  "error_class=repetition_loop" --log "$work/k-suffix.log"
 
 echo
 echo "Results: $passed passed, $failed failed"

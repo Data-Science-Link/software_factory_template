@@ -7,6 +7,11 @@ also appended to $GITHUB_OUTPUT (or --github-output). The class is carried into 
 failure marker, and scripts/factory-run-start.py reads it on the next run: DeepSeek +
 tool_or_reasoning_format routes to Qwen3-Coder (rule 5).
 
+When sanitized OpenCode session exports (`session-*.json`) are present, they are the
+primary signal for `repetition_loop`: `--format default` logs never contain `finish=length`
+or token counts. Pass `--session-dir`, or leave it unset to use `$OC_RECORD_DIR/usage`,
+or a `usage/` sibling of `--log`.
+
 Deterministic and offline. The log holds model text too, so a worker could print these
 strings itself; the only effect is that the NEXT owner-triggered run uses another model listed
 in models.yaml, still under the issue cap.
@@ -18,6 +23,7 @@ limit with zero edits), its value wins over log heuristics.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
@@ -44,13 +50,15 @@ MAX_BYTES = 5_000_000
 
 # Per-turn cap in opencode.json is 8192; the live loop hit 32k. Treat either as "high".
 HIGH_OUTPUT_TOKENS = 8000
+EDIT_TOOLS = frozenset({"edit", "write", "apply_patch"})
 LENGTH_RE = re.compile(
     r"finish(?:_reason)?\s*[=:]\s*length|\"finish(?:_reason)?\"\s*:\s*\"length\"|"
     r"finish=length|reason:\s*[\"']?length",
     re.IGNORECASE,
 )
 OUTPUT_TOKEN_RE = re.compile(
-    r"(?:output(?:\s+tokens)?|tokens_out|completion_tokens)\s*[=:]\s*([0-9][0-9,]*)",
+    r"(?:output(?:\s+tokens)?|tokens_out|completion_tokens)\s*[=:]\s*"
+    r"([0-9][0-9,]*(?:\.[0-9]+)?)\s*([kKmM])?",
     re.IGNORECASE,
 )
 EDIT_TOOL_RE = re.compile(
@@ -68,22 +76,36 @@ AGENT_REASON = "agent-failure-reason.txt"
 KNOWN_AGENT_REASONS = frozenset({"empty_instruction", "repetition_loop"})
 
 
-def classify(text: str) -> str:
+def classify(text: str, session_dir: Path | None = None) -> str:
     hits = sum(1 for line in text.splitlines() if any(p.search(line) for p in PATTERNS))
     if hits >= THRESHOLD:
         return "tool_or_reasoning_format"
+    session_state = inspect_sessions(session_dir)
+    if session_state is not None:
+        return "repetition_loop" if session_state else "other"
     if repetition_loop(text):
         return "repetition_loop"
     return "other"
 
 
+def _parse_token_count(raw: str, suffix: str | None) -> int:
+    try:
+        value = float(raw.replace(",", ""))
+    except ValueError:
+        return 0
+    if suffix:
+        unit = suffix.lower()
+        if unit == "k":
+            value *= 1000
+        elif unit == "m":
+            value *= 1_000_000
+    return int(value)
+
+
 def _output_tokens(text: str) -> int:
     best = 0
     for match in OUTPUT_TOKEN_RE.finditer(text):
-        try:
-            best = max(best, int(match.group(1).replace(",", "")))
-        except ValueError:
-            continue
+        best = max(best, _parse_token_count(match.group(1), match.group(2)))
     return best
 
 
@@ -101,6 +123,94 @@ def repetition_loop(text: str) -> bool:
     return True
 
 
+def resolve_session_dir(log: Path, explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    record = os.environ.get("OC_RECORD_DIR")
+    if record:
+        candidate = Path(record) / "usage"
+        if candidate.is_dir():
+            return candidate
+    return log.parent / "usage"
+
+
+def _as_int(value: object) -> int:
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        return _parse_token_count(value, None)
+    return 0
+
+
+def _tokens_output(obj: object) -> int:
+    if not isinstance(obj, dict):
+        return 0
+    tokens = obj.get("tokens")
+    if isinstance(tokens, dict):
+        return _as_int(tokens.get("output"))
+    return 0
+
+
+def _load_session(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def inspect_sessions(session_dir: Path | None) -> bool | None:
+    """None if no parseable session export; else whether the run is a repetition loop."""
+    if session_dir is None or not session_dir.is_dir():
+        return None
+    saw_session = False
+    length_or_high = False
+    saw_edit = False
+    for path in sorted(session_dir.glob("session-*.json")):
+        data = _load_session(path)
+        if data is None:
+            continue
+        saw_session = True
+        if _tokens_output(data.get("info")) >= HIGH_OUTPUT_TOKENS:
+            length_or_high = True
+        messages = data.get("messages")
+        if not isinstance(messages, list):
+            continue
+        for message in messages:
+            if not isinstance(message, dict):
+                continue
+            info = message.get("info") if isinstance(message.get("info"), dict) else {}
+            role = str(info.get("role") or "")
+            if role == "assistant" and str(info.get("finish") or "") == "length":
+                length_or_high = True
+            if role == "assistant" and _tokens_output(info) >= HIGH_OUTPUT_TOKENS:
+                length_or_high = True
+            parts = message.get("parts")
+            if not isinstance(parts, list):
+                continue
+            for part in parts:
+                if not isinstance(part, dict):
+                    continue
+                kind = str(part.get("type") or "")
+                if kind == "tool" and str(part.get("tool") or "") in EDIT_TOOLS:
+                    saw_edit = True
+                if kind == "step-finish":
+                    if str(part.get("reason") or "") == "length":
+                        length_or_high = True
+                    if _tokens_output(part) >= HIGH_OUTPUT_TOKENS:
+                        length_or_high = True
+    if not saw_session:
+        return None
+    return bool(length_or_high and not saw_edit)
+
+
+def session_repetition_loop(session_dir: Path | None) -> bool:
+    """True when session exports show a length/high-output turn and no edit tools."""
+    return inspect_sessions(session_dir) is True
+
+
 def agent_reason(log: Path) -> str | None:
     reason = log.parent / AGENT_REASON
     try:
@@ -113,6 +223,7 @@ def agent_reason(log: Path) -> str | None:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--log", type=Path, required=True)
+    ap.add_argument("--session-dir", type=Path, default=None)
     ap.add_argument("--github-output", type=Path, default=None)
     a = ap.parse_args()
     text = ""
@@ -122,7 +233,7 @@ def main() -> int:
     except OSError:
         text = ""
     pre = agent_reason(a.log)
-    klass = pre if pre is not None else classify(text)
+    klass = pre if pre is not None else classify(text, resolve_session_dir(a.log, a.session_dir))
     line = f"error_class={klass}"
     print(line)
     out = a.github_output or (Path(os.environ["GITHUB_OUTPUT"]) if os.environ.get("GITHUB_OUTPUT") else None)
