@@ -15,6 +15,24 @@ import yaml
 # Set precision for decimal operations
 decimal.getcontext().prec = 10
 
+HERE = Path(__file__).resolve().parent
+
+
+def resolve_validate_script():
+    """Sibling validator next to this file, else $FACTORY_TEMPLATE_DIR/scripts."""
+    sibling = HERE / "factory-validate-run.py"
+    if sibling.is_file():
+        return sibling
+    env_tpl = os.environ.get("FACTORY_TEMPLATE_DIR", "").strip()
+    if env_tpl:
+        candidate = Path(env_tpl) / "scripts" / "factory-validate-run.py"
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        "factory-validate-run.py not found next to factory-run-record.py "
+        "or under FACTORY_TEMPLATE_DIR/scripts"
+    )
+
 
 def parse_utc_z(value):
     """Parse a UTC timestamp ending in Z."""
@@ -36,9 +54,10 @@ def utc_timestamp_ok(value):
 
 
 def load_validate_module():
-    """Load scripts/factory-validate-run.py as a module."""
+    """Load factory-validate-run.py from this script's directory, not the adopter CWD."""
+    validate_path = resolve_validate_script()
     spec = importlib.util.spec_from_file_location(
-        "factory_validate_run", "scripts/factory-validate-run.py"
+        "factory_validate_run", validate_path
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

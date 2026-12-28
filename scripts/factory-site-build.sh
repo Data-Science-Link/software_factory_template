@@ -24,6 +24,7 @@
 # --sample or --offline.
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$(git rev-parse --show-toplevel)"
 
 PYTHON="${FACTORY_PYTHON:-python3}"
@@ -128,7 +129,7 @@ run_py() {
 if [ "$NO_NETWORK" = 1 ]; then
   echo "SKIP  collect runs (offline/sample never invokes scripts/factory-collect-runs.py)"
 else
-  run_py "collect runs" scripts/factory-collect-runs.py
+  run_py "collect runs" "$here/factory-collect-runs.py"
 fi
 
 # 2. seeds (live: from collected site-data/runs/)
@@ -142,7 +143,7 @@ fi
 if [ "$NO_NETWORK" = 1 ]; then
   echo "SKIP  backlog before dbt (offline/sample uses the fixture after export)"
 else
-  run_py "backlog (live gh issue list)" scripts/factory-backlog.py \
+  run_py "backlog (live gh issue list)" "$here/factory-backlog.py" \
     --out site-data/backlog.json
   run_py "planned-work seed" factory/dbt/backlog_to_seed.py \
     --backlog site-data/backlog.json \
@@ -162,7 +163,7 @@ elif ! "$PYTHON" -c "import dbt" >/dev/null 2>&1; then
 else
   if [ "$DRY_RUN" = 1 ]; then
     run_cmd "dbt build" bash -c \
-      "cd \"$DBT_DIR\" && dbt build --profiles-dir . --vars \"\$($PYTHON \"$REPO_ROOT/scripts/factory-budget-vars.py\")\""
+      "cd \"$DBT_DIR\" && dbt build --profiles-dir . --vars \"\$($PYTHON \"$here/factory-budget-vars.py\")\""
     run_cmd "dbt docs (static)" bash -c \
       "cd \"$DBT_DIR\" && dbt docs generate --static --profiles-dir ."
   else
@@ -170,7 +171,7 @@ else
     export DBT_SEND_ANONYMOUS_USAGE_STATS=false
     (
       cd "$DBT_DIR"
-      dbt build --profiles-dir . --vars "$("$PYTHON" "$REPO_ROOT/scripts/factory-budget-vars.py")"
+      dbt build --profiles-dir . --vars "$("$PYTHON" "$here/factory-budget-vars.py")"
     )
     echo "RUN   dbt docs (static)"
     DBT_DOCS_OK=0
@@ -203,12 +204,12 @@ fi
 if [ -n "$RUNS_DIR" ]; then
   echo "RUN   site-data synthesize (--runs-dir)"
   if [ "$DRY_RUN" = 1 ]; then
-    run_cmd "site-data synthesize" "$PYTHON" scripts/factory-site-data.py \
+    run_cmd "site-data synthesize" "$PYTHON" "$here/factory-site-data.py" \
       --runs-dir "$RUNS_DIR" \
       --out site-data/marts \
       "${SITE_DATA_ARGS[@]}"
   else
-    "$PYTHON" scripts/factory-site-data.py \
+    "$PYTHON" "$here/factory-site-data.py" \
       --runs-dir "$RUNS_DIR" \
       --out site-data/marts \
       "${SITE_DATA_ARGS[@]}"
@@ -216,19 +217,19 @@ if [ -n "$RUNS_DIR" ]; then
 elif [ "$SAMPLE" = 1 ] || [ "$OFFLINE" = 1 ]; then
   echo "RUN   export (--sample/offline fixtures)"
   if [ "$DRY_RUN" = 1 ]; then
-    run_cmd "export (fixtures)" "$PYTHON" scripts/factory-site-data.py \
+    run_cmd "export (fixtures)" "$PYTHON" "$here/factory-site-data.py" \
       --source tests/site-data/sample-marts \
       --out site-data/marts
   else
-    "$PYTHON" scripts/factory-site-data.py \
+    "$PYTHON" "$here/factory-site-data.py" \
       --source tests/site-data/sample-marts \
       --out site-data/marts
   fi
 else
-  run_py "dbt mart export" scripts/factory-site-dbt-export.py \
+  run_py "dbt mart export" "$here/factory-site-dbt-export.py" \
     --db "$DBT_DB" \
     --out "$DBT_MARTS"
-  run_py "site-data export" scripts/factory-site-data.py \
+  run_py "site-data export" "$here/factory-site-data.py" \
     --source "$DBT_MARTS" \
     --out site-data/marts
 fi
@@ -237,11 +238,11 @@ fi
 if [ "$NO_NETWORK" = 1 ]; then
   echo "RUN   backlog (offline, from fixture)"
   if [ "$DRY_RUN" = 1 ]; then
-    run_cmd "backlog (offline)" "$PYTHON" scripts/factory-backlog.py \
+    run_cmd "backlog (offline)" "$PYTHON" "$here/factory-backlog.py" \
       --from-json tests/site/fixtures/issues.json \
       --out site-data/backlog.json
   else
-    "$PYTHON" scripts/factory-backlog.py \
+    "$PYTHON" "$here/factory-backlog.py" \
       --from-json tests/site/fixtures/issues.json \
       --out site-data/backlog.json
   fi
@@ -271,14 +272,14 @@ fi
 if [ -n "${FACTORY_SITE_BASE_PATH:-}" ]; then
   RENDER_ARGS+=(--base-path "$FACTORY_SITE_BASE_PATH")
 fi
-run_cmd "render" "$PYTHON" scripts/factory-site.py "${RENDER_ARGS[@]}"
+run_cmd "render" "$PYTHON" "$here/factory-site.py" "${RENDER_ARGS[@]}"
 
 echo "RUN   copy static assets"
 if [ "$DRY_RUN" != 1 ]; then
   mkdir -p site/assets
-  cp scripts/factory-site-lib/factory_site/assets/* site/assets/
+  cp "$here/factory-site-lib/factory_site/assets/"* site/assets/
 else
-  echo "        cp scripts/factory-site-lib/factory_site/assets/* site/assets/"
+  echo "        cp $here/factory-site-lib/factory_site/assets/* site/assets/"
 fi
 
 echo "Built site/ offline"

@@ -9,4 +9,3 @@ if "$py" -c "import pytest" 2>/dev/null; then
 else
   "$py" tests/adopter-zero-touch/test_zero_touch.py
 fi
-echo "Results: 1 passed, 0 failed"
