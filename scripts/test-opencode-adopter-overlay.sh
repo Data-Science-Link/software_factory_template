@@ -56,6 +56,28 @@ else
   cat "$work/github.env" || true
 fi
 
+# GitHub Actions rejects the runner context outside steps
+# (Unrecognized named-value: 'runner'). Relocate records FACTORY_TEMPLATE_DIR
+# in GITHUB_ENV from $RUNNER_TEMP, so job-level env must not use runner.temp.
+runner_ctx_fail=0
+for wf in \
+  .github/workflows/reusable-opencode-run.yml \
+  .github/workflows/reusable-opencode-fix.yml \
+  .github/workflows/reusable-opencode-spec.yml \
+  docs/reusable-workflows/reusable-opencode-run.yml \
+  docs/reusable-workflows/reusable-opencode-fix.yml \
+  docs/reusable-workflows/reusable-opencode-spec.yml
+do
+  if grep -nE '\$\{\{[[:space:]]*runner\.' "$wf"; then
+    runner_ctx_fail=1
+  fi
+done
+if [ "$runner_ctx_fail" -eq 0 ]; then
+  ok "reusable /oc workflows do not use the runner context"
+else
+  bad "reusable /oc workflows do not use the runner context"
+fi
+
 # --- adopter repo: overlay untracked template trees, leftover factory-template checkout ---
 adopter="$work/adopter"
 mkdir -p "$adopter/src" "$adopter/.factory"
