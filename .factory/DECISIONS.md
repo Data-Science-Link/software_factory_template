@@ -631,3 +631,10 @@ Append-only. Newest at the bottom.
 - **Why:** `deepseek-ai/DeepSeek-V4-Flash-0731` spent 8–10K output tokens (`tokens_reasoning: 0`) narrating a planning monologue and never emitted the spec block. Qwen3-Coder is already in the catalog, does not use a thinking channel, and predicts about $0.03–0.05 per spec run, under the $0.15 target.
 - **Alternatives:** Keep Flash and only tighten the prompt (rejected: 2/2 live failures); raise Flash `max_tokens` (rejected: run 2 stopped on its own after "I'll go straight to the spec."); automatic retry onto Pro (deferred: routing change plus prompt is the first fix).
 - **Revisit when:** Qwen3-Coder spec drafts fail the checks or review noticeably more often than Pro drafts.
+### 2026-12-28 — Open to major factory re-architecture if post-merge `/oc` reviews find big issues
+- **Status:** Accepted (Michael, 2026-12-28).
+- **Decision:** If the post-merge DeepInfra `/oc` review routine (watching merged PRs across `software_factory_template`, `perspectiverse`, and `the_depositum`) surfaces major issues, Michael is open to a major re-architecture — it does not need to stay strictly incremental or precise. Bring any such findings back to Michael for joint design decisions before acting.
+- **Decided by:** Michael, 2026-12-28 (voice call).
+- **Why:** Post-merge workflow and log reviews are meant to surface structural problems early rather than locking us into incremental patches around a flawed design.
+- **Alternatives:** Restrict fixes to small incremental patches only (rejected: risks papering over deeper architectural issues).
+- **Revisit when:** The post-merge review routine retires after 10 consecutive clean, high-quality `/oc` PRs, or Michael updates this policy.
