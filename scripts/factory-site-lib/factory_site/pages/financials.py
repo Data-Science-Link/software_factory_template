@@ -17,7 +17,6 @@ from ..components import (
     esc,
     pill,
     progress_bar,
-    sample_badge,
     section,
     stat,
     svg_figure,
@@ -34,6 +33,7 @@ from .financials_html import (
     _work_table,
 )
 from .local_ai_roi_html import render_financials_roi
+from .takeaways import alternatives_section, financials_takeaway
 from .financials_data import (
     assert_non_negative,
     as_of_date,
@@ -221,8 +221,12 @@ def render_financials(ctx):
     repo_url = (ctx.identity or {}).get("url") or ""
     titles = titles_by_issue(backlog)
     parts = []
-    if ctx.data_mode == "sample":
-        parts.append(sample_badge())
+    parts.append(
+        financials_takeaway(
+            rate, budget, prs, agent_rows, weekly, ctx.data_mode == "sample",
+        )
+    )
+    parts.append(alternatives_section())
     parts.append(
         _executive(
             ctx, rate, budget, budget_present, weekly, as_of, compliance, prs,
@@ -357,7 +361,12 @@ def _executive(ctx, rate, budget, budget_present, weekly, as_of, compliance, prs
         ),
     )
     body = pill(label, tone) + '<p class="lede fin-num">{}</p>'.format(esc(sentence)) + tiles + secondary
-    return section("summary", "Executive summary", "", body + _note(["rpt_run_rate", "agg_spend_weekly", "agg_spend_by_pr", "rpt_issue_target_compliance"]))
+    return section(
+        "summary",
+        "Executive summary",
+        "So what? This is the 15-second cost picture: pacing against budget, average pull-request spend, and whether issues stayed under the target.",
+        body + _note(["rpt_run_rate", "agg_spend_weekly", "agg_spend_by_pr", "rpt_issue_target_compliance"]),
+    )
 
 
 def _budget_section(weekly, monthly, budget, as_of):
@@ -381,7 +390,12 @@ def _budget_section(weekly, monthly, budget, as_of):
         + _panel("budget", "month", month_html)
         + _note(["agg_spend_weekly", "agg_spend_monthly"])
     )
-    return section("budget", "Budget vs actual", "", body)
+    return section(
+        "budget",
+        "Budget vs actual",
+        "So what? The bars show whether weekly and monthly spend stayed inside the written budget.",
+        body,
+    )
 
 
 def _spend_section(work_rows, by_model, efficiency, cfo_rows):

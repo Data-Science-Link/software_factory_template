@@ -3,15 +3,18 @@
 A static dashboard generated from this repository's own records. The header
 uses the host repository's name. There are three pages:
 
-- **About** (`index.html`) — the pitch: why this factory, the 10-stage loop,
-  who does each job, and a six-step how-to. It says the site is the dashboard
-  for financial management and for how the factory is used.
-- **Financials** (`financials.html`) — executive summary, budget vs actual,
+- **About** (`index.html`) — a quick-takeaway hero, why this factory, a
+  "why this vs. alternatives" comparison, the 10-stage loop, who does each
+  job, and a six-step how-to. It says the site is the dashboard for financial
+  management and for how the factory is used.
+- **Financials** (`financials.html`) — a quick takeaway with live budget
+  figures, the alternatives comparison, executive summary, budget vs actual,
   spend by work type and model, cost per issue and PR, prediction accuracy,
   and the forecast of planned work at `#forecast`.
-- **Data & Architecture** (`architecture.html`) — system diagram, the path from a
-  run record to a mart, manifest lineage, the run-record contract, and the
-  decision cards. `dbt.html` redirects to `#dbt`.
+- **Data & Architecture** (`architecture.html`) — a quick takeaway, the
+  alternatives comparison, system diagram, the path from a run record to a
+  mart, manifest lineage, the run-record contract, and the decision cards.
+  `dbt.html` redirects to `#dbt`.
 
 `backlog.html` and `dbt.html` are tiny redirects to those anchors. They are not
 tabs. `dbt-docs.html` is dbt's own static docs and is copied only by a live
