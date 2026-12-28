@@ -116,7 +116,7 @@ mark_new_scripts_executable() { # $1 = base commit
     echo "harness: staged new script $p as executable (#101)"
   done
 }
-git add -A
+git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
 # #197: force-stage spec-listed (or already-in-patch) files that git add -A dropped
 # because they are gitignored; fail loudly if a listed Create path is missing and
 # would have been ignored (dropped from the job A patch).
@@ -125,6 +125,10 @@ if [ "${spec_id_ok:-no}" = yes ] && [ -f "${canonical:-}" ]; then
   bash "$PRISTINE_DIR/opencode-stage-spec-files.sh" --spec "$canonical" --patch "$patch" --fail-missing-ignored
 fi
 mark_new_scripts_executable HEAD
+# #361: overlay copies are for the job workspace only; never commit them.
+if [ -f scripts/factory-template-overlay.sh ]; then
+  bash scripts/factory-template-overlay.sh unstage
+fi
 
 if git diff --cached --quiet; then
   echo "publish: patch applied but nothing staged" >&2

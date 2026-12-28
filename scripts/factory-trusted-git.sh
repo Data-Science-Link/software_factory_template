@@ -3,7 +3,8 @@
 #
 # In the template repo, that is the workspace root. In a product repo (#156), scripts are copied
 # onto disk from factory-template but are not tracked in the product repo HEAD — trust lookups must
-# use the pinned template checkout (FACTORY_TEMPLATE_DIR or GITHUB_WORKSPACE/factory-template).
+# use the pinned template checkout (FACTORY_TEMPLATE_DIR, RUNNER_TEMP/factory-template,
+# or GITHUB_WORKSPACE/factory-template).
 #
 # Source this file, or run: factory-trusted-git.sh root | show <git-path> | ls-tree-scripts
 set -euo pipefail
@@ -27,6 +28,15 @@ factory_trusted_git_root() {
     if [ -n "${dir:-}" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
       && git -C "$dir" cat-file -e "HEAD:scripts/opencode-artifact-scan.sh" 2>/dev/null; then
       printf '%s\n' "$dir"
+      return 0
+    fi
+  fi
+
+  if [ -n "${RUNNER_TEMP:-}" ]; then
+    dir="$RUNNER_TEMP/factory-template"
+    if [ -d "$dir" ] && git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1 \
+      && git -C "$dir" cat-file -e "HEAD:scripts/opencode-artifact-scan.sh" 2>/dev/null; then
+      printf '%s\n' "$(cd "$dir" && pwd)"
       return 0
     fi
   fi

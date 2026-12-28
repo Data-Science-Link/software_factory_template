@@ -158,7 +158,9 @@ git add -A -- . \
   ":(exclude)*.tar.gz" \
   ":(exclude)*.tgz" \
   ":(exclude)*.zip" \
-  ":(exclude)gitleaks_*"
+  ":(exclude)gitleaks_*" \
+  ":(exclude)factory-template" \
+  ":(exclude)factory-template/**"
 # #197: force-stage spec-listed files that git add -A dropped because they are gitignored.
 if [ -n "$spec_copy" ]; then
   bash scripts/opencode-stage-spec-files.sh --spec "$spec_copy"
@@ -177,6 +179,10 @@ mark_new_scripts_executable() { # $1 = base commit
   done
 }
 mark_new_scripts_executable HEAD
+# #361: drop untracked template overlay files and any leftover factory-template checkout.
+if [ -f scripts/factory-template-overlay.sh ]; then
+  bash scripts/factory-template-overlay.sh unstage
+fi
 git diff --cached --binary >"$OC_ARTIFACT_DIR/changes.patch" || true
 
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
