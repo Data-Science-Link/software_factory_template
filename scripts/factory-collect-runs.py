@@ -11,7 +11,9 @@ deploy job with GITHUB_TOKEN and never runs inside /oc agents.
 
 Input comments are filtered to those authored by `github-actions[bot]` that
 contain `<!-- factory-run-record -->`; the first fenced json block after the
-marker is parsed and validated through scripts/factory-validate-run.py. Records
+marker is parsed and validated through scripts/factory-validate-run.py, which
+reads `.factory/schemas/run-record.schema.json` from the product root or, when
+that file is absent, from FACTORY_TEMPLATE_DIR or ./factory-template. Records
 are deduped by run_id (most recently updated comment wins) and written as one
 `site-data/runs/<run_id>.json` per record in stable key order.
 """

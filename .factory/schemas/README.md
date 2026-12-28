@@ -141,6 +141,6 @@ Example with two steps: `tests/run-records/pass-with-steps.json`.
 ### Validation and collection
 
 - **Validate:** `python3 scripts/factory-validate-run.py path/to/record.json` (or an issue comment `.md` containing a fenced `json` block). Offline suite: `bash scripts/test-run-records.sh`.
-- **Collect from issue comments:** `python3 scripts/factory-collect-runs.py --from-json …` (offline: `bash scripts/test-factory-collect-runs.sh`). Live mode uses `gh api` and requires `GITHUB_TOKEN`.
+- **Collect from issue comments:** `python3 scripts/factory-collect-runs.py --from-json …` (offline: `bash scripts/test-factory-collect-runs.sh`). Product repos without `.factory/schemas/` are covered by `bash scripts/test-factory-collect-runs-product-schema.sh`. Live mode uses `gh api` and requires `GITHUB_TOKEN`.
 
 Authoritative types and patterns: [run-record.schema.json](./run-record.schema.json).

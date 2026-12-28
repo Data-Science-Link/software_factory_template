@@ -76,10 +76,21 @@ jobs:
           if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
+          # Product adopters keep .factory/ config but do not copy template schemas.
+          # collect-runs validates records against this file during the live site build.
+          if [ ! -f .factory/schemas/run-record.schema.json ]; then
+            mkdir -p .factory
+            rm -rf .factory/schemas
+            cp -a "$tpl/.factory/schemas" .factory/schemas
+          fi
           if [ ! -f factory/dbt/dbt_project.yml ]; then
             mkdir -p factory
             rm -rf factory/dbt
             cp -a "$tpl/factory/dbt" factory/dbt
+          fi
+          if [ ! -f factory/budget.yml ]; then
+            mkdir -p factory
+            cp "$tpl/factory/budget.yml" factory/budget.yml
           fi
 
       - name: Harden runner (audit egress)
@@ -127,6 +138,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FACTORY_REF: ${{ inputs.factory_ref }}
           FACTORY_TEMPLATE_REPO: "Data-Science-Link/software_factory_template"
+          FACTORY_TEMPLATE_DIR: ${{ github.workspace }}/factory-template
         run: bash scripts/factory-site-build.sh
 
       - name: Upload Pages artifact (public, standalone)

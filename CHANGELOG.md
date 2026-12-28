@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`reusable-factory-site` in product repos without `.factory/schemas/`** (seen on `perspectiverse` factory-site run `52236461125`): the reusable workflow now stages the template run-record schema into the build workspace, copies `factory/budget.yml` when the product repo has none, and `scripts/factory-validate-run.py` plus the Architecture page resolve `.factory/schemas/run-record.schema.json` from `FACTORY_TEMPLATE_DIR` / `factory-template/` when the product root has no schema. Template-repo and adopter builds that already ship the schema are unchanged.
+
 ### Changed
 
 - **Factory site** ([#355](https://github.com/Data-Science-Link/software_factory_template/issues/355)): each dashboard page opens with a quick-takeaway banner and a "Why this vs. alternatives" comparison so a VC or developer can scan the thesis, the proof figures, and the trade-offs before the charts and tables.

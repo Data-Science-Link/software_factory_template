@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from datetime import datetime
@@ -14,14 +15,48 @@ import jsonschema
 from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parent.parent
-SCHEMA_PATH = ROOT / ".factory/schemas/run-record.schema.json"
+SCHEMA_REL = Path(".factory/schemas/run-record.schema.json")
+SCHEMA_PATH = ROOT / SCHEMA_REL
 UTC_Z = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$")
 ISSUE_JSON_FENCE = re.compile(r"```json\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
 COST_TOLERANCE_USD = 0.0001
 
 
+def schema_search_roots() -> list[Path]:
+    """Product root first, then the pinned template checkout used by reusable workflows."""
+    roots: list[Path] = [ROOT]
+    env_tpl = os.environ.get("FACTORY_TEMPLATE_DIR", "").strip()
+    if env_tpl:
+        roots.append(Path(env_tpl))
+    roots.append(ROOT / "factory-template")
+    seen: set[Path] = set()
+    ordered: list[Path] = []
+    for root in roots:
+        resolved = root.resolve() if root.exists() else root
+        if resolved in seen:
+            continue
+        seen.add(resolved)
+        ordered.append(root)
+    return ordered
+
+
+def resolve_schema_path() -> Path:
+    """Return the run-record schema from the product repo or the template checkout."""
+    searched: list[Path] = []
+    for root in schema_search_roots():
+        candidate = root / SCHEMA_REL
+        searched.append(candidate)
+        if candidate.is_file():
+            return candidate
+    searched_txt = ", ".join(str(path) for path in searched)
+    raise FileNotFoundError(
+        "run-record schema not found; looked in: " + searched_txt
+    )
+
+
 def load_schema() -> dict:
-    with SCHEMA_PATH.open(encoding="utf-8") as f:
+    path = resolve_schema_path()
+    with path.open(encoding="utf-8") as f:
         return json.load(f)
 
 
