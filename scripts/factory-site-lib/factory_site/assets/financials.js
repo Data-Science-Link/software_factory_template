@@ -107,11 +107,13 @@
     var value = el ? parseFloat(el.value) : 0;
     return isFinite(value) ? value : 0;
   }
-  function money(n) {
+  function money(n, rollup) {
     if (n == null || !isFinite(n)) return "\u2014";
-    var abs = Math.abs(n);
-    var digits = abs >= 1 || n === 0 ? 2 : 4;
-    return "$" + n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    function fmt(d) {
+      return "$" + n.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+    }
+    if (rollup) return n > 0 && n < 0.01 ? "<$0.01" : fmt(2);
+    return fmt(Math.abs(n) >= 1 || n === 0 ? 2 : 4);
   }
   function hoursText(h) {
     if (h == null || !isFinite(h)) return "\u2014";
@@ -177,7 +179,7 @@
     var watts = Math.max(0, num("roi-watts"));
     var kwh = Math.max(0, num("roi-kwh"));
     var streams = Math.max(1, Math.min(8, Math.round(num("roi-streams")) || 1));
-    setText("roi-hardware-out", money(hardware));
+    setText("roi-hardware-out", money(hardware, 1));
     setText("roi-watts-out", Math.round(watts) + " W");
     setText("roi-kwh-out", "$" + kwh.toFixed(2) + "/kWh");
     setText("roi-streams-out", String(streams));
@@ -227,7 +229,7 @@
     setText("roi-headline", headline);
     setText("roi-sub", sub);
     setText("roi-prs-note", prNote);
-    setText("roi-cell-hardware", money(hardware));
+    setText("roi-cell-hardware", money(hardware, 1));
     setText("roi-cell-power", money(power) + "/h at " + Math.round(watts) + " W");
     setText("roi-cell-hours", hours == null ? (rate != null && rate - power <= 0 ? "Does not break even" : "\u2014") : hoursText(hours));
     setText("roi-cell-prs", countText(prs, "PR", "PRs"));
@@ -235,8 +237,8 @@
     var capital = hardware * streams;
     var per = cfg.perPr ? money(cfg.perPr) + " per PR" : "per-PR rate not recorded";
     var cloudLine = streams + " workers \u00b7 $0 extra hardware \u00b7 " + per;
-    var localLine = streams + "x hardware (" + money(capital) + ") or one rig and a " + streams + "x queue";
-    setText("roi-cell-parallel", money(capital) + " or a " + streams + "x queue");
+    var localLine = streams + "x hardware (" + money(capital, 1) + ") or one rig and a " + streams + "x queue";
+    setText("roi-cell-parallel", money(capital, 1) + " or a " + streams + "x queue");
     setText("roi-cloud-parallel", cloudLine);
     setText("roi-cloud-side", cloudLine);
     setText("roi-local-parallel", localLine);

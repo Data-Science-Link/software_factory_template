@@ -348,10 +348,9 @@ def hstack_svg(segments):
 
 
 def _axis_money(value):
-    number = abs(float(value))
-    if number >= 1:
-        return "${:,.2f}".format(float(value))
-    return "${:,.4f}".format(float(value))
+    from .currency import format_usd_rollup
+
+    return format_usd_rollup(float(value))
 
 
 def scatter_svg(points, x_name="Predicted", y_name="Actual", series_name="Pull request"):

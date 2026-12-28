@@ -8,6 +8,7 @@ from __future__ import annotations
 from ..components import callout, card, copy_snippet, empty_state, esc, sample_badge, section, stat
 from ..identity import template_link
 from .about_loop import render_how
+from ..currency import usd_rollup_html, usd_unit_html
 from .about_metrics import budget_figures, budget_line, icon_svg, load_marts, model_chips, money, percent, proof_metrics
 from .local_ai_roi import cloud_anchor_from_dir
 from .local_ai_roi_html import render_about_cloud
@@ -175,9 +176,9 @@ def _proof_html(metrics):
     if not metrics:
         return ""
     tiles = [
-        stat("Spent to date", money(metrics["spend"])),
+        stat("Spent to date", usd_rollup_html(metrics["spend"]), value_html=True),
         stat("Runs", str(metrics["runs"])),
-        stat("Average per run", money(metrics["avg"])),
+        stat("Average per run", usd_unit_html(metrics["avg"]), value_html=True),
     ]
     if metrics.get("share") is None:
         tiles.append(stat("At or under target", "Not recorded", "No issue rows in the compliance mart"))
@@ -215,7 +216,7 @@ def _hero(ctx, name, metrics):
 def _why(ctx, metrics, figures):
     if metrics:
         cost_proof = "<p class=\"proof-line\">{} average per run, {} runs recorded</p>".format(
-            esc(money(metrics["avg"])), esc(metrics["runs"]),
+            usd_unit_html(metrics["avg"]), esc(metrics["runs"]),
         )
     else:
         cost_proof = '<p class="proof-line"><a href="financials.html">No runs recorded yet.</a></p>'

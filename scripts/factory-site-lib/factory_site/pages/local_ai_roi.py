@@ -10,7 +10,8 @@ hardware you would buy, or the queue, and do not change that per-rig payback.
 """
 from __future__ import annotations
 
-from .financials_data import load_mart, money
+from ..currency import format_usd_rollup, format_usd_unit
+from .financials_data import load_mart
 
 PRESETS = (
     {"id": "workstation", "label": "Workstation", "hardware_usd": 2500.0, "watts": 250.0},
@@ -227,12 +228,12 @@ def format_count(value, singular, plural):
     return "{} {}".format(rendered, unit)
 
 
-def money_or_zero(value):
+def money_or_zero(value, *, unit=False):
     if value is None:
         return "—"
     if value == 0:
         return "$0.00"
-    return money(value)
+    return format_usd_unit(value) if unit else format_usd_rollup(value)
 
 
 def meter_widths(rate, power):
