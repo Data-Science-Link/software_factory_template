@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[3]
@@ -388,10 +389,30 @@ def run_results_summary(repo_root):
     return counts
 
 
+def _schema_candidates(repo_root):
+    rel = Path(".factory") / "schemas" / "run-record.schema.json"
+    roots = [Path(repo_root)]
+    env_tpl = (os.environ.get("FACTORY_TEMPLATE_DIR") or "").strip()
+    if env_tpl:
+        roots.append(Path(env_tpl))
+    roots.append(Path(repo_root) / "factory-template")
+    seen = set()
+    paths = []
+    for root in roots:
+        key = str(root)
+        if key in seen:
+            continue
+        seen.add(key)
+        paths.append(root / rel)
+    return paths
+
+
 def load_schema(repo_root):
-    path = Path(repo_root) / ".factory" / "schemas" / "run-record.schema.json"
-    data = _load_json(path) if path.is_file() else None
-    return data if isinstance(data, dict) else None
+    for path in _schema_candidates(repo_root):
+        if path.is_file():
+            data = _load_json(path)
+            return data if isinstance(data, dict) else None
+    return None
 
 
 def type_label(spec):
