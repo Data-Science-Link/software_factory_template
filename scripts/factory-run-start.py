@@ -48,7 +48,15 @@ REFUSAL_CODES = frozenset({
     "over_target_unapproved", "empty_instruction",
 })
 
-DEFAULT_RUNS_DIR = ROOT / "factory" / "runs"
+def resolve_runs_dir() -> Path:
+    """Adopter factory/runs in the working tree wins; else the template tree."""
+    cwd = Path("factory/runs")
+    if cwd.is_dir():
+        return cwd
+    return ROOT / "factory" / "runs"
+
+
+DEFAULT_RUNS_DIR = resolve_runs_dir()
 
 
 def resolve_models_yaml() -> Path:

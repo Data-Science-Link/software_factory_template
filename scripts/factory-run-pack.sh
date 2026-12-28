@@ -6,10 +6,11 @@
 # hit drops the whole pack. Prints ok=yes to $GITHUB_OUTPUT when there is something to upload.
 # Never prints file contents. No key or token needed.
 set -uo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 say() { echo "run-pack: $*" >&2; }
 src="${OC_ARTIFACT_DIR:?OC_ARTIFACT_DIR is required}"
 rec="${OC_RECORD_DIR:-${src%/}-record}"
-scan="${OC_SCAN_SH:-scripts/opencode-artifact-scan.sh}"
+scan="${OC_SCAN_SH:-$here/opencode-artifact-scan.sh}"
 out="${GITHUB_OUTPUT:-/dev/null}"
 
 if [ ! -f "$rec/run-clock.json" ]; then

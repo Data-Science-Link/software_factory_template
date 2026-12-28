@@ -11,6 +11,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -174,6 +175,127 @@ class AdopterZeroTouchTest(unittest.TestCase):
         )
         self.assertEqual(scan.returncode, 0, scan.stdout)
         self.assertNotIn("forbidden path: .factory/DOCS.md", scan.stdout)
+
+    def test_run_record_from_adopter_cwd_without_template_scripts(self):
+        """Record job must load factory-validate-run.py from the template scripts dir."""
+        self.assertFalse(
+            (self.adopter / "scripts" / "factory-validate-run.py").exists(),
+            "mock adopter must not ship the template validator",
+        )
+        art = self.tmp / "record-art"
+        (art / "usage").mkdir(parents=True)
+        (art / "spec.md").write_text(
+            (ROOT / "factory" / "specs" / "issue-133.md").read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        for src in sorted((ROOT / "tests" / "factory-usage").glob("opencode-export-session-*.json")):
+            (art / "usage" / src.name).write_bytes(src.read_bytes())
+        usage = _run(
+            ["python3", str(ROOT / "scripts" / "factory-usage.py"), *sorted(str(p) for p in (art / "usage").glob("*.json"))],
+            cwd=ROOT,
+            env=self.env,
+        )
+        (art / "usage.json").write_text(usage.stdout, encoding="utf-8")
+        (art / "run-start.json").write_text(
+            '{"run_id":"gha-52375049987-1","model_id":"Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo",'
+            '"predicted_cost_usd":0.19,"prior_spend_usd":0.0,"cap_usd":1.0}\n',
+            encoding="utf-8",
+        )
+        head = _run(["git", "rev-parse", "HEAD"], cwd=self.adopter, env=self.env).stdout.strip()
+        env = self.env.copy()
+        env.update(
+            {
+                "OC_ARTIFACT_DIR": str(art),
+                "GITHUB_REPOSITORY": "Data-Science-Link/perspectiverse",
+                "GITHUB_RUN_ID": "52375049987",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "OC_STARTED_AT": "2026-12-28T17:00:00Z",
+                "OC_ENDED_AT": "2026-12-28T17:04:10Z",
+                "OC_BASE_SHA": head,
+                "OC_HEAD_SHA": head,
+                "OC_OUTCOME": "failed",
+                "FACTORY_RUNS_DIR": str(self.tmp / "runs"),
+                "FACTORY_TEMPLATE_DIR": str(ROOT),
+            }
+        )
+        record = _run(
+            [
+                "python3",
+                str(ROOT / "scripts" / "factory-run-record.py"),
+                "--artifact-dir",
+                str(art),
+            ],
+            cwd=self.adopter,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(record.returncode, 0, record.stdout)
+        self.assertIn('"run_id": "gha-52375049987-1"', record.stdout)
+        self.assertNotIn("FileNotFoundError", record.stdout)
+
+        end = _run(
+            ["bash", str(ROOT / "scripts" / "factory-run-end.sh")],
+            cwd=self.adopter,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(end.returncode, 0, end.stdout)
+        written = Path(end.stdout.strip().splitlines()[-1])
+        self.assertTrue(written.is_file(), end.stdout)
+        body = written.read_text(encoding="utf-8")
+        self.assertIn('"run_id": "gha-52375049987-1"', body)
+
+    def test_verify_uses_configured_python_venv_and_leaves_tree_clean(self):
+        """Verification must use setup-python + an isolated venv, not bare system python."""
+        (self.adopter / "tests").mkdir()
+        (self.adopter / "tests" / "test_needs_pytest.py").write_text(
+            "import pytest\n\ndef test_ok():\n    assert pytest.__version__\n",
+            encoding="utf-8",
+        )
+        (self.adopter / "requirements-dev.txt").write_text("pytest\n", encoding="utf-8")
+        _run(["git", "add", "-A"], cwd=self.adopter, env=self.env)
+        _run(["git", "commit", "-qm", "pytest fixture"], cwd=self.adopter, env=self.env)
+
+        spec = self.tmp / "verify-spec.md"
+        spec.write_text(
+            "## Verification\n```bash\npython -m pytest tests/test_needs_pytest.py -q\n```\n",
+            encoding="utf-8",
+        )
+        py = Path(sys.executable).resolve()
+        env = self.env.copy()
+        env["OC_VERIFY_SANDBOX"] = "none"
+        if py.parent.name == "bin":
+            env["pythonLocation"] = str(py.parent.parent)
+        # Keep the configured interpreter on PATH; the old harness reset PATH and dropped it.
+        env["PATH"] = f"{py.parent}:{env.get('PATH', '')}"
+        out = self.tmp / "verify-evidence.md"
+        proc = _run(
+            [
+                "bash",
+                str(ROOT / "scripts" / "opencode-verify.sh"),
+                "--spec",
+                str(spec),
+                "--base",
+                str(self.adopter),
+                "--out",
+                str(out),
+                "--timeout",
+                "180",
+            ],
+            cwd=self.adopter,
+            env=env,
+            check=False,
+        )
+        evidence = out.read_text(encoding="utf-8") if out.is_file() else proc.stdout
+        self.assertEqual(proc.returncode, 0, proc.stdout + evidence)
+        self.assertIn("PASS: every command exited 0", evidence)
+        self.assertIn("Venv:", evidence)
+        self.assertNotIn("No module named pytest", evidence)
+        self.assertNotIn("/usr/bin/python3, 3.14", evidence)
+        self.assertFalse((self.adopter / ".venv").exists())
+        self.assertFalse((self.adopter / "venv").exists())
+        status = _run(["git", "status", "--porcelain"], cwd=self.adopter, env=env).stdout
+        self.assertEqual(status.strip(), "", f"verification dirtied the adopter tree:\n{status}")
 
 
 if __name__ == "__main__":
