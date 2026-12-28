@@ -13,12 +13,14 @@ summary="$OC_ARTIFACT_DIR/summary.md"
 # Pristine copies from base ref — never run repo scripts that the patch might replace.
 PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
-git show HEAD:scripts/opencode-artifact-scan.sh >"$PRISTINE_DIR/opencode-artifact-scan.sh"
-git show HEAD:scripts/opencode-git-push-scoped.sh >"$PRISTINE_DIR/opencode-git-push-scoped.sh"
-git show HEAD:scripts/pr-check.sh >"$PRISTINE_DIR/pr-check.sh"
-git show HEAD:scripts/opencode-run-facts.sh >"$PRISTINE_DIR/opencode-run-facts.sh"
+# shellcheck source=factory-trusted-git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
+factory_trusted_show scripts/opencode-artifact-scan.sh "$PRISTINE_DIR/opencode-artifact-scan.sh"
+factory_trusted_show scripts/opencode-git-push-scoped.sh "$PRISTINE_DIR/opencode-git-push-scoped.sh"
+factory_trusted_show scripts/pr-check.sh "$PRISTINE_DIR/pr-check.sh"
+factory_trusted_show scripts/opencode-run-facts.sh "$PRISTINE_DIR/opencode-run-facts.sh"
 for f in opencode-text-block.sh opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-stage-spec-files.sh; do
-  git show "HEAD:scripts/$f" >"$PRISTINE_DIR/$f"
+  factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
 chmod +x "$PRISTINE_DIR/opencode-artifact-scan.sh" \
   "$PRISTINE_DIR/opencode-git-push-scoped.sh" \
@@ -71,8 +73,8 @@ case "$spec_id" in '' | none | *[!0-9]*) ;; *) spec_id_ok=yes ;; esac
 case "$spec_id" in '' | none) ;; *[!0-9]*) echo "publish: invalid spec_comment_id in context-meta.txt" >&2; exit 1 ;; esac
 # #92: the model job A ran (meta rewritten by the harness after the worker), re-checked against
 # the default branch's models.yaml (pristine HEAD copies) before the PR body names it.
-git show HEAD:scripts/factory-check-model.py >"$PRISTINE_DIR/factory-check-model.py"
-git show HEAD:.factory/models.yaml >"$PRISTINE_DIR/models.yaml"
+factory_trusted_show scripts/factory-check-model.py "$PRISTINE_DIR/factory-check-model.py"
+factory_trusted_show .factory/models.yaml "$PRISTINE_DIR/models.yaml"
 model_id="$(sed -n 's/^model_id=//p' "$OC_ARTIFACT_DIR/context-meta.txt" 2>/dev/null | head -n 1 || true)"
 python3 "$PRISTINE_DIR/factory-check-model.py" --models "$PRISTINE_DIR/models.yaml" "$model_id" 2>/dev/null \
   || { echo "publish: model_id in context-meta.txt is missing or not a deepinfra model in models.yaml; refusing" >&2; exit 1; }

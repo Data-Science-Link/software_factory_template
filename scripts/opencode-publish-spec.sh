@@ -18,13 +18,15 @@ run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions
 
 PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
+# shellcheck source=factory-trusted-git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
 # Same layout as the repo (scripts/ + .factory/models.yaml), so the helper finds models.yaml.
 P="$PRISTINE_DIR/scripts"
 mkdir -p "$P" "$PRISTINE_DIR/.factory"
 for f in opencode-artifact-scan.sh opencode-spec-draft.py factory_spec_front_matter.py factory-spec-check.py factory-predict-cost.py opencode-text-block.sh; do
-  git show "HEAD:scripts/$f" >"$P/$f"
+  factory_trusted_show "scripts/$f" "$P/$f"
 done
-git show HEAD:.factory/models.yaml >"$PRISTINE_DIR/.factory/models.yaml"
+factory_trusted_show ".factory/models.yaml" "$PRISTINE_DIR/.factory/models.yaml"
 
 post() { gh issue comment "$OC_ISSUE_NUMBER" --repo "${GITHUB_REPOSITORY:?}" --body-file "$1"; }
 

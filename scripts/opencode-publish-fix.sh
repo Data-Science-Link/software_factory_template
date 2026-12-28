@@ -3,8 +3,8 @@
 # push one commit to the SAME branch (lease on the head job A saw), then comment run facts and
 # the worker note on the PR. No DeepInfra key. Opens no PR and never merges.
 #
-# Trusted scripts: pristine HEAD copies from this script's checkout (the default branch). The
-# PR head is checked out separately in OC_PR_DIR; nothing from it is executed.
+# Trusted scripts: pristine HEAD copies from the pinned template checkout (see factory-trusted-git.sh).
+# The PR head is checked out separately in OC_PR_DIR; nothing from it is executed.
 set -euo pipefail
 
 : "${OC_PR_NUMBER:?OC_PR_NUMBER is required}"
@@ -17,19 +17,20 @@ set -euo pipefail
 case "$OC_PR_NUMBER$OC_RUN_ID" in *[!0-9]*) echo "publish-fix: PR number and run id must be digits" >&2; exit 1 ;; esac
 [[ "$OC_EXPECTED_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "publish-fix: expected head SHA is malformed" >&2; exit 1; }
 
-trusted="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OC_ARTIFACT_DIR="$(cd "$OC_ARTIFACT_DIR" && pwd)"
 patch="$OC_ARTIFACT_DIR/changes.patch"
 note="$OC_ARTIFACT_DIR/worker-note.md"
 
 PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
+# shellcheck source=factory-trusted-git.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
 for f in opencode-artifact-scan.sh opencode-git-push-lease.sh opencode-run-facts.sh opencode-build-fix-context.py \
   opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-text-block.sh opencode-stage-spec-files.sh; do
-  git -C "$trusted" show "HEAD:scripts/$f" >"$PRISTINE_DIR/$f"
+  factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
-# #102: the default branch's scripts, from this job's trusted checkout (not the PR head or job A).
-git -C "$trusted" ls-tree -r --name-only HEAD -- scripts/ >"$PRISTINE_DIR/base-scripts.txt"
+# #102: the default branch's scripts, from the trusted template checkout (not the PR head or job A).
+factory_trusted_ls_tree_scripts "$PRISTINE_DIR/base-scripts.txt"
 [ -s "$PRISTINE_DIR/base-scripts.txt" ] || { echo "publish-fix: could not list the default branch scripts" >&2; exit 1; }
 scan() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" "$@"; }
 scan_patch() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" --base-scripts "$PRISTINE_DIR/base-scripts.txt" "$@"; }
@@ -74,8 +75,8 @@ if [ "$(meta pr_number)" != "$OC_PR_NUMBER" ] || [ "$(meta head_sha)" != "$OC_EX
 fi
 # #92: the model job A ran (meta rewritten by the harness after the worker), re-checked against
 # the default branch's models.yaml before the PR comment names it.
-git -C "$trusted" show HEAD:scripts/factory-check-model.py >"$PRISTINE_DIR/factory-check-model.py"
-git -C "$trusted" show HEAD:.factory/models.yaml >"$PRISTINE_DIR/models.yaml"
+factory_trusted_show scripts/factory-check-model.py "$PRISTINE_DIR/factory-check-model.py"
+factory_trusted_show .factory/models.yaml "$PRISTINE_DIR/models.yaml"
 model_id="$(meta model_id)"
 python3 "$PRISTINE_DIR/factory-check-model.py" --models "$PRISTINE_DIR/models.yaml" "$model_id" 2>/dev/null \
   || { echo "publish-fix: model_id in fix-meta.txt is missing or not a deepinfra model in models.yaml; refusing" >&2; exit 1; }

@@ -82,6 +82,7 @@ PROTECTED_SCRIPTS=(
   scripts/factory-run-start.sh
   scripts/factory-spec-check.py
   scripts/factory-status.sh
+  scripts/factory-trusted-git.sh
   scripts/factory-usage.py
   scripts/factory-validate-run.py
   scripts/harden-repo.sh

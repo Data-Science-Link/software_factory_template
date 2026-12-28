@@ -173,6 +173,7 @@ jobs:
       OC_RUN_ID: ${{ github.run_id }}
       OC_ARTIFACT_DIR: /tmp/oc-artifacts
       OC_AGENT_RESULT: ${{ needs.agent.result }}
+      FACTORY_TEMPLATE_DIR: ${{ github.workspace }}/factory-template
     steps:
       - name: Check out product repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -190,7 +191,7 @@ jobs:
       - name: Install factory tooling from template
         run: |
           set -euo pipefail
-          tpl="${GITHUB_WORKSPACE}/factory-template"
+          tpl="${FACTORY_TEMPLATE_DIR:-${GITHUB_WORKSPACE}/factory-template}"
           [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
           rm -rf scripts
           cp -a "$tpl/scripts" scripts

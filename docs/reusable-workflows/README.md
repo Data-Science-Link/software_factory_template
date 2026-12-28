@@ -9,7 +9,7 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, and so on). |
 
-Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.7` and `factory_ref: v0.1.7`.
+Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.8` and `factory_ref: v0.1.8`.
 
 ### `factory-site` and GitHub Pages
 

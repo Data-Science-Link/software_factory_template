@@ -67,6 +67,7 @@ jobs:
       # Seconds the agent script may use before it stops starting work (verification is
       # trimmed or skipped to fit); leaves ~3 minutes of the job for the scan and upload.
       OC_AGENT_BUDGET_SECONDS: "1020"
+      FACTORY_TEMPLATE_DIR: ${{ github.workspace }}/factory-template
     steps:
       - name: Harden runner (audit egress)
         uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
@@ -255,6 +256,7 @@ jobs:
       OC_RUN_ID: ${{ github.run_id }}
       OC_ARTIFACT_DIR: /tmp/oc-artifacts
       OC_EXPECTED_HEAD_SHA: ${{ needs.agent.outputs.head_sha }}
+      FACTORY_TEMPLATE_DIR: ${{ github.workspace }}/factory-template
     steps:
       - name: Check out product repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -272,7 +274,7 @@ jobs:
       - name: Install factory tooling from template
         run: |
           set -euo pipefail
-          tpl="${GITHUB_WORKSPACE}/factory-template"
+          tpl="${FACTORY_TEMPLATE_DIR:-${GITHUB_WORKSPACE}/factory-template}"
           [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
           rm -rf scripts
           cp -a "$tpl/scripts" scripts
