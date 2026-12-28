@@ -27,8 +27,8 @@ jobs:
       id-token: write
       issues: read
       pages: write
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.7
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-factory-site.yml@v0.1.8
     secrets: inherit
     with:
-      factory_ref: v0.1.7
+      factory_ref: v0.1.8
       # deploy_mode: artifact-only  # optional; default auto detects other deploy-pages workflows

@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.8]
+
+### Fixed
+
+- **Product-repo `/oc` publish jobs** ([#156](https://github.com/Data-Science-Link/software_factory_template/issues/156), seen on `perspectiverse` [#337](https://github.com/Data-Science-Link/perspectiverse/issues/337)): `opencode-publish-spec.sh`, `opencode-publish-pr.sh`, and `opencode-publish-fix.sh` (and fix agent base-script listing) now read pristine factory scripts from the pinned `factory-template` checkout HEAD via [`scripts/factory-trusted-git.sh`](scripts/factory-trusted-git.sh), instead of `git show HEAD:` on the product repo where staged scripts are not tracked. Template-repo self-runs are unchanged.
+- [`reusable-opencode-spec.yml`](.github/workflows/reusable-opencode-spec.yml), [`reusable-opencode-run.yml`](.github/workflows/reusable-opencode-run.yml), [`reusable-opencode-fix.yml`](.github/workflows/reusable-opencode-fix.yml): publish (and fix agent) jobs set `FACTORY_TEMPLATE_DIR` and use it when installing tooling from the template checkout.
+
+### Changed
+
+- Caller templates pin `@v0.1.8` / `factory_ref: v0.1.8`.
+- [`scripts/factory-init-repo.py`](scripts/factory-init-repo.py): default `--tag` is `v0.1.8`.
+
+### Adopter action
+
+Bump caller `uses:` / `factory_ref:` to `v0.1.8` (or re-run `factory-init-repo.py` / merge from `docs/reusable-workflows/callers/` after the owner tags **v0.1.8**).
+
 ## [0.1.7]
 
 ### Fixed

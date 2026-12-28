@@ -210,10 +210,12 @@ printf 'pr_number=%s\nissue_number=%s\nhead_ref=%s\nhead_sha=%s\nspec_comment_id
   "$pr_number" "$issue_number" "$head_ref" "$head_sha" "$spec_id" "${spec_sha:-none}" "$owner_comments" "$oc_model" >"$meta_file"
 if [ -n "$spec_copy" ]; then cp "$spec_copy" "$OC_ARTIFACT_DIR/spec.md"; fi
 
-# #102: scripts on the default branch (the trusted checkout), so the scan lets the fix edit only
+# #102: scripts on the default branch (trusted template HEAD), so the scan lets the fix edit only
 # scripts this PR added. Written by the harness from its own checkout, never from the PR head.
 base_scripts="$(mktemp)"
-git -C "$trusted" ls-tree -r --name-only HEAD -- scripts/ >"$base_scripts"
+# shellcheck source=factory-trusted-git.sh
+source "$trusted/scripts/factory-trusted-git.sh"
+factory_trusted_ls_tree_scripts "$base_scripts"
 [ -s "$base_scripts" ] || { echo "agent-fix: could not list the default branch scripts" >&2; exit 1; }
 bash "$scan" --base-scripts "$base_scripts" \
   "$OC_ARTIFACT_DIR/changes.patch" \

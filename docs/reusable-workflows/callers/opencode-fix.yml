@@ -21,8 +21,8 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
-    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.7
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-opencode-fix.yml@v0.1.8
     secrets: inherit
     with:
-      factory_ref: v0.1.7
+      factory_ref: v0.1.8
       owner_login: YOUR_OWNER_GITHUB_LOGIN
