@@ -623,3 +623,11 @@ Append-only. Newest at the bottom.
 - **Why:** The cost script stopped cloud-agent runs and told the owner to put the key in `~/.zshrc`, which conflicts with keeping long-lived keys out of shell startup files and out of Cursor Cloud Agent secrets.
 - **Alternatives:** Keep requiring a local key (rejected: cloud agents have no secret store for it, and the old message pointed at `~/.zshrc`).
 - **Revisit when:** Cloud agents gain a scoped, short-lived way to read key spend without holding the Actions secret.
+
+### 2026-12-28 — Non-high-risk `/oc spec` routes to Qwen3-Coder (#358)
+- **Status:** Proposed (issue #358; takes effect when the PR merges). Supersedes the 2026-11-07 rule 9 trial of V4 Flash for non-high-risk spec runs.
+- **Decision:** In `.factory/models.yaml`, rule 9 (`work_type: spec` on any issue that is not high risk) now routes `/oc spec` to `Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo` (`thinking: "off"`). Rule 2 (`work_type: spec`, `risk: high`) stays on `deepseek-ai/DeepSeek-V4-Pro-0813`. The spec prompt tells the worker to emit zero planning narration and to begin the final message with `<!-- factory-spec v1 -->`. Spec-draft extraction still requires both marker lines and still fails closed on monologue-only output; a valid block after brief preamble still extracts.
+- **Decided by:** Proposed for issue #358 after two `/oc spec` failures on `Data-Science-Link/perspectiverse#341` (runs 52342125326 and 52345071095).
+- **Why:** `deepseek-ai/DeepSeek-V4-Flash-0731` spent 8–10K output tokens (`tokens_reasoning: 0`) narrating a planning monologue and never emitted the spec block. Qwen3-Coder is already in the catalog, does not use a thinking channel, and predicts about $0.03–0.05 per spec run, under the $0.15 target.
+- **Alternatives:** Keep Flash and only tighten the prompt (rejected: 2/2 live failures); raise Flash `max_tokens` (rejected: run 2 stopped on its own after "I'll go straight to the spec."); automatic retry onto Pro (deferred: routing change plus prompt is the first fix).
+- **Revisit when:** Qwen3-Coder spec drafts fail the checks or review noticeably more often than Pro drafts.

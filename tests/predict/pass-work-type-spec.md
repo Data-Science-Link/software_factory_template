@@ -1,4 +1,4 @@
-# predict-expect: model=deepseek-ai/DeepSeek-V4-Flash-0731 cost=0.0108 rule=9
+# predict-expect: model=Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo cost=0.0620 rule=9
 ---
 spec_version: 1
 issue: 9004

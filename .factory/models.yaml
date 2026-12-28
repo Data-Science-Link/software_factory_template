@@ -44,7 +44,7 @@ models:
     context: 262144
     thinking: "off"
     status: complex_builder
-    notes: Non-thinking coder model; high-risk or complex builds and fixes (rule 1, #128) and fallback when DeepSeek fails on tool calls (rule 5).
+    notes: Non-thinking coder model; high-risk or complex builds and fixes (rule 1, #128), non-high-risk /oc spec (rule 9, #358), and fallback when DeepSeek fails on tool calls (rule 5).
 
 token_priors:
   simple:
@@ -94,10 +94,10 @@ routing_rules:
     model: deepseek-ai/DeepSeek-V4-Pro-0813
 
   - rule: 9
-    description: "/oc spec run on any other issue → V4 Flash (trial from #64; Michael, 2026-11-07)"
+    description: "/oc spec run on any other issue → Qwen3-Coder (non-thinking; #358)"
     when:
       work_type: spec
-    model: deepseek-ai/DeepSeek-V4-Flash-0731
+    model: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
 
   - rule: 1
     description: "High risk or complex work (build/fix) → Qwen3-Coder, fast non-thinking coder (issue 128)"
@@ -160,13 +160,13 @@ routing_worked_examples:
       selected_via_rule: 2
       check_actions: []
 
-  - name: normal_risk_spec_run_goes_to_flash
+  - name: normal_risk_spec_run_goes_to_qwen
     context:
       risk: normal
       complexity: standard
       work_type: spec
     expect:
-      selected_model: deepseek-ai/DeepSeek-V4-Flash-0731
+      selected_model: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
       selected_via_rule: 9
       check_actions: []
 
