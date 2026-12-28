@@ -69,7 +69,7 @@ drafted_by: grok-bot
 <!-- Blocking issues/PRs or none. -->
 
 ## Worker prompt
-<!-- Harness text: start "Read issue #N and `.factory/FACTORY.md` first"; end "Fill the PR template; tick only what you proved". -->
+<!-- Harness text: start "Read issue #N and the approved spec first"; end "Fill the PR template; tick only what you proved". Do not tell the build worker to read `.factory/FACTORY.md`. -->
 
 ## Design / approach
 <!-- Required: standard/normal or complex/high (vision §5.3). -->

@@ -233,8 +233,13 @@ bash "$here/opencode-artifact-scan.sh" \
 if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ] || [ -z "$(git diff --cached --name-only | grep -vxF "$spec_path" || true)" ]; then
   echo "agent-run: no changes produced" >&2
   # Stuck turn: finish=length / high output tokens and zero file edits.
-  if grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
-    || grep -qiE 'output tokens:[[:space:]]*[0-9,]{4,}|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
+  # Session exports keep exact tokens.output; usage-metrics.md abbreviates as 8.4K / 32.2K.
+  record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+  session_dir="$record_dir/usage"
+  cls="$(env -u GITHUB_OUTPUT python3 "$here/factory-classify-failure.py" --log "$log" --session-dir "$session_dir" 2>/dev/null || true)"
+  if [ "$cls" = "error_class=repetition_loop" ] \
+    || grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
+    || grep -qiE 'output tokens:[[:space:]]*([0-9]+(\.[0-9]+)?[Kk]|[0-9,]{4,})|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
     printf '%s\n' repetition_loop >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
     echo "agent-run: classified as repetition_loop (length/high output, zero edits)" >&2
   fi

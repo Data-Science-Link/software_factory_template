@@ -24,14 +24,22 @@ want = {
 for name, (lo, hi) in want.items():
     a = agents.get(name)
     assert isinstance(a, dict), name
-    prompt = a.get("prompt") or ""
-    assert isinstance(prompt, str) and len(prompt) > 40, f"{name} prompt"
-    assert "narrat" in prompt.lower() or "Do not narrate" in prompt, f"{name} no-narration"
     steps = a.get("steps")
     assert isinstance(steps, int) and lo <= steps <= hi, f"{name} steps={steps}"
     temp = a.get("temperature")
     assert isinstance(temp, (int, float)) and abs(float(temp) - 0.6) < 1e-9, f"{name} temperature={temp}"
     assert a.get("mode") in ("primary", "all", None), f"{name} mode"
+# factory-spec is read-only spec drafting: keep its short prompt (output contract + read-only tools).
+spec = agents["factory-spec"]
+prompt = spec.get("prompt") or ""
+assert isinstance(prompt, str) and len(prompt) > 40, "factory-spec prompt"
+assert "narrat" in prompt.lower() or "Do not narrate" in prompt, "factory-spec no-narration"
+assert "factory-spec v1" in prompt, "factory-spec output contract"
+# factory-build / factory-fix intentionally omit prompt so OpenCode v1.19.5 keeps default.txt
+# (a custom agent prompt replaces SystemPrompt.provider instead of appending).
+for name in ("factory-build", "factory-fix"):
+    a = agents[name]
+    assert "prompt" not in a or a.get("prompt") in (None, ""), f"{name} must omit prompt"
 models = (((cfg.get("provider") or {}).get("deepinfra") or {}).get("models") or {})
 assert models, "deepinfra models missing"
 for mid, spec in models.items():
@@ -41,7 +49,7 @@ for mid, spec in models.items():
 print("ok")
 PY
 then
-  ok "opencode.json: factory-spec/build/fix prompts, steps, temperature 0.6, limit.output 8192; compaction.prune (#363)"
+  ok "opencode.json: factory-build/fix omit prompt; factory-spec keeps prompt; steps, temperature 0.6, limit.output 8192; compaction.prune (#363)"
 else
   bad "opencode.json agent schema (#363)"
 fi

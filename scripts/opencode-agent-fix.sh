@@ -243,8 +243,12 @@ bash "$scan" --base-scripts "$base_scripts" \
 
 if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ]; then
   echo "agent-fix: no changes produced" >&2
-  if grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
-    || grep -qiE 'output tokens:[[:space:]]*[0-9,]{4,}|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
+  record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+  session_dir="$record_dir/usage"
+  cls="$(env -u GITHUB_OUTPUT python3 "$trusted/scripts/factory-classify-failure.py" --log "$log" --session-dir "$session_dir" 2>/dev/null || true)"
+  if [ "$cls" = "error_class=repetition_loop" ] \
+    || grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
+    || grep -qiE 'output tokens:[[:space:]]*([0-9]+(\.[0-9]+)?[Kk]|[0-9,]{4,})|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
     printf '%s\n' repetition_loop >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
     echo "agent-fix: classified as repetition_loop (length/high output, zero edits)" >&2
   fi
