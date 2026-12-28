@@ -256,7 +256,7 @@ def _dbt_section(ctx, manifest, nodes):
 def _steps():
     steps = (
         ("Source", "Run records become the agent_runs seed."),
-        ("Stage", "stg_agent_runs types the fields, normalizes the model, and keeps one row per run."),
+        ("Fact", "fct_agent_runs dedupes the seed, normalizes the model, and adds variance and gate flags."),
         ("Model", "Marts sit at the grain each question needs."),
         ("Test", "On a live build, dbt build runs these tests before render. A failed build does not publish the site."),
     )

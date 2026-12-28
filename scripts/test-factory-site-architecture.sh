@@ -32,7 +32,9 @@ fail() { echo "FAIL  $1"; failed=$((failed + 1)); }
 
 data="$tmpdir/data"
 mkdir -p "$data/marts"
-cp tests/site-data/sample-marts/*.json "$data/marts/"
+"$PYTHON" scripts/factory-site-data.py \
+  --source tests/site-data/sample-marts \
+  --out "$data/marts" >/dev/null
 
 render() {
   local out="$1"
@@ -224,7 +226,7 @@ cp tests/site/fixtures/manifest-empty.json "$repo_empty/factory/dbt/target/manif
 out_empty="$tmpdir/empty-out"
 "$PYTHON" scripts/factory-site.py --repo-root "$repo_empty" --out "$out_empty" \
   --data "$data" --now "$PINNED_NOW" >/dev/null
-if grep -q "mart_model_efficiency" "$out_empty/architecture.html" \
+if grep -q "mart_model_spend" "$out_empty/architecture.html" \
    && ! grep -q "This tab is not available yet" "$out_empty/architecture.html"; then
   pass "empty manifest degrades to the offline model graph"
 else

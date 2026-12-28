@@ -26,28 +26,16 @@ REF_RE = re.compile(r"""\{\{\s*ref\s*\(\s*['"]([\w]+)['"]\s*\)\s*\}\}""")
 PACKAGE = "factory"
 MANIFEST_SCHEMA = "https://schemas.getdbt.com/dbt/manifest/v12.json"
 
-# Keep in sync with scripts/factory-site-data.py EXPORTED_MODELS + optional CFO marts.
+# Four logical dbt marts; site-data fans these out to legacy per-section JSON files.
 TABLES = (
-    "rpt_run_rate",
-    "agg_spend_weekly",
-    "agg_spend_monthly",
-    "agg_spend_by_issue",
-    "agg_spend_by_model",
-    "fct_forecast_vs_actual",
-    "rpt_issue_target_compliance",
     "fct_agent_runs",
-    "mart_model_efficiency",
-    "mart_monthly_cfo",
-    "mart_spend_by_work_type",
-    "agg_spend_by_pr",
-    "fct_planned_work_forecast",
-    "rpt_forecast_summary",
+    "mart_period_spend",
+    "mart_work_spend",
+    "mart_model_spend",
 )
 
 SCHEMA_FILES = (
-    "models/staging/schema.yml",
     "models/marts/schema.yml",
-    "models/marts/schema_cfo.yml",
 )
 
 

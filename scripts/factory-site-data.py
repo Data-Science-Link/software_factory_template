@@ -18,6 +18,8 @@ import math
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent / "factory-site-lib"))
 from typing import Any
 
 try:
@@ -25,7 +27,15 @@ try:
 except ImportError:  # pragma: no cover
     yaml = None  # type: ignore
 
-# Marts exported to their own JSON file, in a stable order.
+# Consolidated dbt marts (four logical models). When present in --source, fan out to legacy shapes.
+DBT_CORE_MODELS = (
+    "fct_agent_runs",
+    "mart_period_spend",
+    "mart_work_spend",
+    "mart_model_spend",
+)
+
+# Legacy site mart JSON files written under site-data/marts/, in a stable order.
 EXPORTED_MODELS = (
     "rpt_run_rate",
     "agg_spend_weekly",
@@ -1054,8 +1064,61 @@ def synthesize_marts_from_runs(
     return skipped
 
 
+def _legacy_paths_missing(source: Path) -> bool:
+    return not (source / "rpt_run_rate.json").is_file() and (
+        source / "mart_period_spend.json"
+    ).is_file()
+
+
+def export_from_consolidated_source(source: Path, out: Path) -> None:
+    """Read four dbt mart JSON files and fan out to legacy site mart shapes."""
+    from factory_site.mart_split import split_core_marts
+
+    out.mkdir(parents=True, exist_ok=True)
+    period = normalize_rows(load_json(source / "mart_period_spend.json"))
+    work = normalize_rows(load_json(source / "mart_work_spend.json"))
+    model_rows = normalize_rows(load_json(source / "mart_model_spend.json"))
+    legacy = split_core_marts(period, work, model_rows)
+
+    agent_src = source / "fct_agent_runs.json"
+    agent_rows = []
+    if agent_src.is_file():
+        agent_rows = whitelist_agent_runs(normalize_rows(load_json(agent_src)))
+        agent_rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+        _write_mart_payload(out, "fct_agent_runs", agent_rows)
+
+    for model in EXPORTED_MODELS:
+        rows = legacy.get(model, [])
+        rows = [sort_value(r) for r in rows]
+        rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+        _write_mart_payload(out, model, rows)
+
+    budget, as_of = _budget_and_as_of(out, agent_rows)
+    for model in OPTIONAL_DERIVED_MARTS:
+        rows = derive_optional_mart(model, agent_rows, budget, as_of)
+        rows = [sort_value(r) for r in rows]
+        rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+        _write_mart_payload(out, model, rows)
+
+    for model in COPY_IF_PRESENT:
+        if model in legacy:
+            rows = [sort_value(r) for r in legacy[model]]
+            rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+            _write_mart_payload(out, model, rows)
+
+    print(f"Exported {len(EXPORTED_MODELS)} marts (from 4 dbt models) to {out}")
+
+
 def export_from_source(source: Path, out: Path) -> None:
     """Normalize mart JSON from an existing source directory."""
+    if _legacy_paths_missing(source):
+        for name in DBT_CORE_MODELS:
+            if not (source / f"{name}.json").is_file():
+                sys.stderr.write(f"ERROR: missing consolidated model file: {source / name}.json\n")
+                sys.exit(1)
+        export_from_consolidated_source(source, out)
+        return
+
     out.mkdir(parents=True, exist_ok=True)
 
     for model in EXPORTED_MODELS:

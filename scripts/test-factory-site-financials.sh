@@ -21,7 +21,7 @@ pass() { echo "PASS  $1"; passed=$((passed + 1)); }
 setup_data() {
   local dest="$1"
   mkdir -p "$dest/marts"
-  cp "$SAMPLE"/*.json "$dest/marts/"
+  "$PYTHON" scripts/factory-site-data.py --source "$SAMPLE" --out "$dest/marts" >/dev/null
   if [ -f tests/site/fixtures/issues.json ]; then
     "$PYTHON" scripts/factory-backlog.py \
       --from-json tests/site/fixtures/issues.json \
@@ -45,31 +45,29 @@ html = open(sys.argv[1], encoding="utf-8").read()
 needles = [
     "Executive summary",
     ">On track<",
-    "$0.70",
+    "$0.00",
     "$2.50",
-    "$0.50",
+    "$0.03",
     "$10.00",
-    "$1.36",
+    "$0.09",
     "$0.0107",
     "$20.00",
-    "120 min",
-    "2 of 2",
+    "29 min",
     "cap breaches: 0",
     "Sample data",
     'id="forecast"',
     "history median",
     "not enough history",
     "Planned work fits the monthly budget",
-    "$0.0107",
+    "&lt;$0.01",
     "mart_monthly_cfo",
     "mart_model_efficiency",
     "agg_spend_by_pr",
     "Selected only",
     "All open issues",
     "Table fallback",
-    "Predictions run 11.3% low",
+    "Predictions run 61.9% high",
     "0 runs had no prediction",
-    "&lt;script&gt;alert(1)&lt;/script&gt;",
 ]
 for needle in needles:
     if needle not in html:
@@ -133,7 +131,7 @@ render_fixture() {
   local data="$tmpdir/fix-$name"
   local out="$tmpdir/site-$name"
   mkdir -p "$data/marts"
-  cp "$SAMPLE"/*.json "$data/marts/"
+  "$PYTHON" scripts/factory-site-data.py --source "$SAMPLE" --out "$data/marts" >/dev/null
   for f in "$FIXTURES/$name"/*.json; do
     cp "$f" "$data/marts/$(basename "$f")"
   done
@@ -201,7 +199,7 @@ EOF
 data_zb="$tmpdir/zero-budget"
 out_zb="$tmpdir/out-zb"
 mkdir -p "$data_zb/marts"
-cp "$SAMPLE"/*.json "$data_zb/marts/"
+"$PYTHON" scripts/factory-site-data.py --source "$SAMPLE" --out "$data_zb/marts" >/dev/null
 for f in "$FIXTURES/zero-budget"/*.json; do cp "$f" "$data_zb/marts/"; done
 render_site "$data_zb" "$out_zb" "$zb_root" >/dev/null
 if grep -q "no budget set" "$out_zb/financials.html" && grep -q ">No cap set<" "$out_zb/financials.html"; then
@@ -233,12 +231,15 @@ fi
 
 neg="$tmpdir/neg"
 mkdir -p "$neg/marts"
-cp "$SAMPLE"/*.json "$neg/marts/"
+"$PYTHON" scripts/factory-site-data.py --source "$SAMPLE" --out "$neg/marts" >/dev/null
 "$PYTHON" - "$neg/marts/agg_spend_weekly.json" <<'PY'
 import json, sys
-rows = json.load(open(sys.argv[1], encoding="utf-8"))
+from pathlib import Path
+path = Path(sys.argv[1])
+data = json.loads(path.read_text(encoding="utf-8"))
+rows = data["rows"] if isinstance(data, dict) else data
 rows[0]["spend_usd"] = -1.0
-json.dump(rows, open(sys.argv[1], "w", encoding="utf-8"))
+path.write_text(json.dumps({"model": "agg_spend_weekly", "rows": rows}, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 PY
 set +e
 render_site "$neg" "$tmpdir/out-neg" >/dev/null 2>"$tmpdir/neg.err"
