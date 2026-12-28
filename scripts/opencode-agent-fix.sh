@@ -14,6 +14,8 @@ if [ "${1:-}" = "--print-prompt" ]; then print_only=yes; fi
 if [ "$print_only" = no ]; then : "${DEEPINFRA_API_KEY:?DEEPINFRA_API_KEY is required}"; fi
 
 trusted="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$trusted}"
+export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$trusted/opencode.json}"
 # #92: the model is exactly what run start routed for the linked issue's spec, passed by the
 # workflow as OC_MODEL. Checked against the default branch's models.yaml (never the PR head's).
 oc_model=''
@@ -75,9 +77,14 @@ if [ "$actual_head" != "$head_sha" ]; then
   echo "agent-fix: checkout is at ${actual_head:0:12}, context says ${head_sha:0:12}; refusing" >&2
   exit 1
 fi
-# The PR head must not bring its own OpenCode config: project config overrides the trusted one.
-if ! cmp -s "$trusted/opencode.json" opencode.json || [ -e .opencode ]; then
-  echo "agent-fix: PR head opencode.json differs from the default branch (or .opencode/ exists); refusing" >&2
+# The PR head must not bring a different OpenCode config. Missing opencode.json is fine:
+# the harness points OpenCode at the trusted template via OPENCODE_CONFIG.
+if [ -e opencode.json ] && ! cmp -s "$trusted/opencode.json" opencode.json; then
+  echo "agent-fix: PR head opencode.json differs from the default branch; refusing" >&2
+  exit 1
+fi
+if [ -e .opencode ]; then
+  echo "agent-fix: PR head has .opencode/; refusing" >&2
   exit 1
 fi
 
@@ -96,6 +103,10 @@ fi
 
 export CI=true
 export OPENCODE_CLIENT=cli
+if [ -f "$OPENCODE_CONFIG" ]; then
+  OPENCODE_CONFIG_CONTENT="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))))' "$OPENCODE_CONFIG")"
+  export OPENCODE_CONFIG_CONTENT
+fi
 
 static_prefix="$(bash "$trusted/scripts/opencode-prompt.sh" fix)"
 prompt="${static_prefix}
@@ -232,6 +243,11 @@ bash "$scan" --base-scripts "$base_scripts" \
 
 if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ]; then
   echo "agent-fix: no changes produced" >&2
+  if grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
+    || grep -qiE 'output tokens:[[:space:]]*[0-9,]{4,}|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
+    printf '%s\n' repetition_loop >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
+    echo "agent-fix: classified as repetition_loop (length/high output, zero edits)" >&2
+  fi
   exit 1
 fi
 

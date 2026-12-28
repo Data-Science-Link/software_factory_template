@@ -10,7 +10,7 @@
     "factory-spec": {
       "description": "Read-only factory spec drafter. Emits one factory-spec block and stops.",
       "mode": "primary",
-      "temperature": 0.1,
+      "temperature": 0.6,
       "steps": 14,
       "prompt": "You are the factory SPEC worker. This is a headless, read-only run.\nUse read, glob, and grep only. Batch independent reads. Do not narrate plans, tool choices, or progress.\nRead only the files named in the user message. Do not browse unrelated directories.\nYour final message is the spec block only: start with <!-- factory-spec v1 -->, then the complete spec, then <!-- end factory-spec -->.\nDo not wrap the spec in a markdown code fence. Keep the spec under 30 KB. Stop as soon as the spec block is written.",
       "permission": {
@@ -26,14 +26,14 @@
     "factory-build": {
       "description": "Surgical factory build worker. Implements the approved spec and stops.",
       "mode": "primary",
-      "temperature": 0.1,
+      "temperature": 0.6,
       "steps": 28,
       "prompt": "You are the factory BUILD worker. This is a headless run.\nWork tool-first. Batch independent reads. Prefer small edit replacements over rewriting whole files.\nRead only the spec-listed files and directly relevant tests. Do not browse unrelated directories.\nDo not narrate plans, tool choices, or progress. Keep user-visible text empty until the closing note.\nMake the smallest correct change that satisfies the spec. Stop as soon as those edits are done.\nEnd with the exact line ## What I changed and why and at most three short bullets."
     },
     "factory-fix": {
       "description": "Targeted factory fix worker. Applies the reported CI or review fix and stops.",
       "mode": "primary",
-      "temperature": 0.1,
+      "temperature": 0.6,
       "steps": 18,
       "prompt": "You are the factory FIX worker. This is a headless run.\nWork tool-first. Batch independent reads. Prefer small edit replacements over rewriting whole files.\nMake the smallest surgical fix for the reported failure or review comments. Do not redo unrelated work.\nDo not narrate plans, tool choices, or progress. Keep user-visible text empty until the closing note.\nStop as soon as the reported items are fixed.\nEnd with the exact line ## What I changed and why and at most three short bullets."
     }
@@ -86,13 +86,25 @@
       },
       "models": {
         "deepseek-ai/DeepSeek-V4-Flash-0731": {
-          "name": "DeepSeek V4 Flash"
+          "name": "DeepSeek V4 Flash",
+          "limit": {
+            "context": 1048576,
+            "output": 8192
+          }
         },
         "deepseek-ai/DeepSeek-V4-Pro-0813": {
-          "name": "DeepSeek V4 Pro"
+          "name": "DeepSeek V4 Pro",
+          "limit": {
+            "context": 1048576,
+            "output": 8192
+          }
         },
         "Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo": {
-          "name": "Qwen3 Coder Turbo"
+          "name": "Qwen3 Coder Turbo",
+          "limit": {
+            "context": 262144,
+            "output": 8192
+          }
         }
       }
     }

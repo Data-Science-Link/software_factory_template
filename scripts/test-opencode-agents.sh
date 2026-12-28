@@ -30,12 +30,18 @@ for name, (lo, hi) in want.items():
     steps = a.get("steps")
     assert isinstance(steps, int) and lo <= steps <= hi, f"{name} steps={steps}"
     temp = a.get("temperature")
-    assert isinstance(temp, (int, float)) and 0 <= float(temp) <= 0.2, f"{name} temperature={temp}"
+    assert isinstance(temp, (int, float)) and abs(float(temp) - 0.6) < 1e-9, f"{name} temperature={temp}"
     assert a.get("mode") in ("primary", "all", None), f"{name} mode"
+models = (((cfg.get("provider") or {}).get("deepinfra") or {}).get("models") or {})
+assert models, "deepinfra models missing"
+for mid, spec in models.items():
+    limit = (spec or {}).get("limit") or {}
+    assert limit.get("output") == 8192, f"{mid} limit.output={limit.get('output')}"
+    assert isinstance(limit.get("context"), (int, float)) and limit["context"] > 0, f"{mid} limit.context"
 print("ok")
 PY
 then
-  ok "opencode.json: factory-spec/build/fix prompts, steps, temperature; compaction.prune (#363)"
+  ok "opencode.json: factory-spec/build/fix prompts, steps, temperature 0.6, limit.output 8192; compaction.prune (#363)"
 else
   bad "opencode.json agent schema (#363)"
 fi

@@ -6,6 +6,11 @@ set -euo pipefail
 print_only=no
 if [ "${1:-}" = "--print-prompt" ]; then print_only=yes; fi
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+factory_root="$(cd "$here/.." && pwd)"
+export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
+export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
+
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"
 : "${OC_ARTIFACT_DIR:?OC_ARTIFACT_DIR is required}"
@@ -17,7 +22,7 @@ if [ "$print_only" = no ]; then : "${DEEPINFRA_API_KEY:?DEEPINFRA_API_KEY is req
 oc_model=''
 if [ "$print_only" = no ]; then
   : "${OC_MODEL:?OC_MODEL is required (model_id output of the run-start step)}"
-  python3 scripts/factory-check-model.py "$OC_MODEL" \
+  python3 "$here/factory-check-model.py" "$OC_MODEL" \
     || { echo "agent-run: OC_MODEL is not a deepinfra model listed in .factory/models.yaml; refusing" >&2; exit 1; }
   oc_model="$OC_MODEL"
 fi
@@ -95,8 +100,14 @@ fi
 
 export CI=true
 export OPENCODE_CLIENT=cli
+# OPENCODE_CONFIG_CONTENT loads after project opencode.json (v1.19.5), so the pinned
+# template config wins even if the adopter tree already has its own opencode.json.
+if [ -f "$OPENCODE_CONFIG" ]; then
+  OPENCODE_CONFIG_CONTENT="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))))' "$OPENCODE_CONFIG")"
+  export OPENCODE_CONFIG_CONTENT
+fi
 
-static_prefix="$(bash scripts/opencode-prompt.sh build)"
+static_prefix="$(bash "$here/opencode-prompt.sh" build)"
 prompt="${static_prefix}
 Issue number: #${OC_ISSUE_NUMBER}
 
@@ -128,7 +139,7 @@ case "${OC_WORKER_TIMEOUT:-}" in '' | *[!0-9]*) ;; *) worker_timeout="$OC_WORKER
 # #31: run metering (key-spend snapshot before/after, sanitized session exports for run end).
 # Copies saved before the worker starts, so a worker edit to scripts/ can't change what runs.
 meter_dir="$(mktemp -d)"
-cp "scripts/opencode-run-meter.sh" "scripts/deepinfra-cost.sh" "$meter_dir/"
+cp "$here/opencode-run-meter.sh" "$here/deepinfra-cost.sh" "$meter_dir/"
 meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/opencode-run-meter.sh" "$@" || true; }
 meter start .
 oc_rc=0
@@ -163,7 +174,7 @@ git add -A -- . \
   ":(exclude)factory-template/**"
 # #197: force-stage spec-listed files that git add -A dropped because they are gitignored.
 if [ -n "$spec_copy" ]; then
-  bash scripts/opencode-stage-spec-files.sh --spec "$spec_copy"
+  bash "$here/opencode-stage-spec-files.sh" --spec "$spec_copy"
 fi
 # #101: new scripts/*.sh|*.py that start with "#!" are staged executable (100755), because the
 # worker's git-only shell cannot chmod. Reads the index only (never runs or trusts worker files);
@@ -180,13 +191,13 @@ mark_new_scripts_executable() { # $1 = base commit
 }
 mark_new_scripts_executable HEAD
 # #361: drop untracked template overlay files and any leftover factory-template checkout.
-if [ -f scripts/factory-template-overlay.sh ]; then
-  bash scripts/factory-template-overlay.sh unstage
+if [ -f "$here/factory-template-overlay.sh" ]; then
+  bash "$here/factory-template-overlay.sh" unstage
 fi
 git diff --cached --binary >"$OC_ARTIFACT_DIR/changes.patch" || true
 
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
-bash scripts/opencode-capture-usage.sh "$usage_metrics" >/dev/null || true
+bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
 
 {
   echo "# OpenCode agent summary"
@@ -207,10 +218,10 @@ printf 'spec_comment_id=%s\nspec_sha256=%s\nmodel_id=%s\n' "$spec_id" "${spec_sh
 if [ -n "$spec_copy" ]; then cp "$spec_copy" "$OC_ARTIFACT_DIR/spec.md"; fi
 
 # Worker narrative (model-written; publish labels it so) from the last labeled section of the log.
-bash scripts/opencode-text-block.sh note "$log" >"$OC_ARTIFACT_DIR/worker-note.md" || true
+bash "$here/opencode-text-block.sh" note "$log" >"$OC_ARTIFACT_DIR/worker-note.md" || true
 
 
-bash scripts/opencode-artifact-scan.sh \
+bash "$here/opencode-artifact-scan.sh" \
   "$OC_ARTIFACT_DIR/changes.patch" \
   "$OC_ARTIFACT_DIR/summary.md" \
   "$OC_ARTIFACT_DIR/usage-metrics.md" \
@@ -221,6 +232,12 @@ bash scripts/opencode-artifact-scan.sh \
 # The harness's own spec file alone is not work.
 if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ] || [ -z "$(git diff --cached --name-only | grep -vxF "$spec_path" || true)" ]; then
   echo "agent-run: no changes produced" >&2
+  # Stuck turn: finish=length / high output tokens and zero file edits.
+  if grep -qiE 'finish(=|_reason"?[[:space:]]*[:=][[:space:]]*"?)length|reason:[[:space:]]*"?length' "$log" \
+    || grep -qiE 'output tokens:[[:space:]]*[0-9,]{4,}|tokens_out[=:][[:space:]]*[0-9]{4,}' "$OC_ARTIFACT_DIR/usage-metrics.md" 2>/dev/null; then
+    printf '%s\n' repetition_loop >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
+    echo "agent-run: classified as repetition_loop (length/high output, zero edits)" >&2
+  fi
   exit 1
 fi
 
@@ -229,10 +246,10 @@ fi
 budget=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - SECONDS ))
 verify_timeout="${OC_VERIFY_TIMEOUT:-300}"
 if [ "$budget" -lt "$verify_timeout" ]; then verify_timeout="$budget"; fi
-bash scripts/opencode-verify.sh --spec "${spec_copy:-}" --base . --patch "$OC_ARTIFACT_DIR/changes.patch" \
+bash "$here/opencode-verify.sh" --spec "${spec_copy:-}" --base . --patch "$OC_ARTIFACT_DIR/changes.patch" \
   --out "$OC_ARTIFACT_DIR/evidence.md" --timeout "$verify_timeout" \
   || echo "Verification run by the harness: not run (the verification helper failed)." >"$OC_ARTIFACT_DIR/evidence.md"
 [ -z "$spec_copy" ] || rm -f "$spec_copy"
-bash scripts/opencode-artifact-scan.sh "$OC_ARTIFACT_DIR/evidence.md"
+bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/evidence.md"
 
 echo "agent-run: artifacts ready in $OC_ARTIFACT_DIR"

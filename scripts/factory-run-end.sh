@@ -2,6 +2,8 @@
 # Orchestrator for factory run-end: parse usage, build record, validate and write.
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Set defaults for optional environment variables
 : "${OC_ENDED_AT:=$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
 : "${OC_HEAD_SHA:=$(git rev-parse HEAD)}"
@@ -65,7 +67,7 @@ if [[ -d "$usage_dir" ]] && [[ -n "$(ls -A "$usage_dir"/*.json 2>/dev/null)" ]];
   
   if [[ ${#usage_files[@]} -gt 0 ]]; then
     # Run factory-usage.py on sorted usage files
-    if python3 scripts/factory-usage.py "${usage_files[@]}" >"$usage_json.tmp" 2>"$usage_json.err"; then
+    if python3 "$here/factory-usage.py" "${usage_files[@]}" >"$usage_json.tmp" 2>"$usage_json.err"; then
       mv "$usage_json.tmp" "$usage_json"
       rm -f "$usage_json.err"
     else
@@ -77,7 +79,7 @@ fi
 
 # Run factory-run-record.py to build the record
 tmp_record=$(mktemp)
-if ! python3 scripts/factory-run-record.py --artifact-dir "$OC_ARTIFACT_DIR" >"$tmp_record" 2>"$tmp_record.err"; then
+if ! python3 "$here/factory-run-record.py" --artifact-dir "$OC_ARTIFACT_DIR" >"$tmp_record" 2>"$tmp_record.err"; then
   cat "$tmp_record.err" >&2
   rm -f "$tmp_record" "$tmp_record.err"
   exit 2
@@ -85,7 +87,7 @@ fi
 rm -f "$tmp_record.err"
 
 # Validate the record
-if ! python3 scripts/factory-validate-run.py "$tmp_record" >/dev/null 2>"$tmp_record.validate.err"; then
+if ! python3 "$here/factory-validate-run.py" "$tmp_record" >/dev/null 2>"$tmp_record.validate.err"; then
   cat "$tmp_record.validate.err" >&2
   rm -f "$tmp_record" "$tmp_record.validate.err"
   exit 1

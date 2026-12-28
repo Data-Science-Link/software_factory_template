@@ -49,7 +49,26 @@ REFUSAL_CODES = frozenset({
 })
 
 DEFAULT_RUNS_DIR = ROOT / "factory" / "runs"
-DEFAULT_MODELS = ROOT / ".factory" / "models.yaml"
+
+
+def resolve_models_yaml() -> Path:
+    """Adopter override with routing_rules wins; otherwise the template/script tree."""
+    cwd = Path(".factory/models.yaml")
+    if cwd.is_file():
+        try:
+            if "routing_rules:" in cwd.read_text(encoding="utf-8"):
+                return cwd
+        except OSError:
+            pass
+    env_tpl = os.environ.get("FACTORY_TEMPLATE_DIR", "").strip()
+    if env_tpl:
+        candidate = Path(env_tpl) / ".factory" / "models.yaml"
+        if candidate.is_file():
+            return candidate
+    return ROOT / ".factory" / "models.yaml"
+
+
+DEFAULT_MODELS = resolve_models_yaml()
 
 
 def instruction_after_oc_build(body: str) -> str:

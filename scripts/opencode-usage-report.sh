@@ -2,6 +2,7 @@
 # Write token-usage hints to GITHUB_STEP_SUMMARY (no env dumps). Safe after failed agent runs.
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 out="${OC_ARTIFACT_DIR:-/tmp/oc-artifacts}/usage-report.txt"
 mkdir -p "$(dirname "$out")"
 : >"$out"
@@ -9,7 +10,7 @@ mkdir -p "$(dirname "$out")"
 {
   echo "## OpenCode usage report"
   echo
-  bash scripts/opencode-capture-usage.sh "${OC_ARTIFACT_DIR:-/tmp/oc-artifacts}/usage-metrics.md" || true
+  bash "$here/opencode-capture-usage.sh" "${OC_ARTIFACT_DIR:-/tmp/oc-artifacts}/usage-metrics.md" || true
   echo
   echo "### Session storage (typical paths)"
   for d in \
@@ -30,7 +31,7 @@ mkdir -p "$(dirname "$out")"
   echo '- `opencode export <sessionID> --sanitize` — redacted session JSON'
 } >>"$out"
 
-bash scripts/opencode-artifact-scan.sh "$out"
+bash "$here/opencode-artifact-scan.sh" "$out"
 
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   cat "$out" >>"$GITHUB_STEP_SUMMARY"
