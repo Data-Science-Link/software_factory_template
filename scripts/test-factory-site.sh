@@ -376,7 +376,7 @@ if "$PYTHON" scripts/factory-site.py --repo-root "$root_marts" --data "$data_mar
   fin="$out_marts/financials.html"
   grep -q 'id="model-efficiency-table"' "$fin" || ok14m=0
   grep -q "deepseek-ai/DeepSeek-V4-Flash-0731" "$fin" || ok14m=0
-  grep -q '\$0.4200' "$fin" || ok14m=0
+  grep -q '\$0.42' "$fin" || ok14m=0
   grep -q 'id="monthly-cfo-table"' "$fin" || ok14m=0
   grep -q "75.0%" "$fin" || ok14m=0
   if "$PYTHON" - "$fin" <<'PY'

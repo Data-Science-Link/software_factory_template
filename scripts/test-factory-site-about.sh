@@ -41,7 +41,8 @@ import sys
 from pathlib import Path
 sys.path.insert(0, "scripts/factory-site-lib")
 from factory_site.pages.about import STAGES
-from factory_site.pages.about_metrics import budget_figures, budget_line, load_marts, money, percent, proof_metrics
+from factory_site.currency import format_usd_rollup, format_usd_unit
+from factory_site.pages.about_metrics import budget_figures, budget_line, load_marts, percent, proof_metrics
 
 marts = load_marts(sys.argv[1])
 metrics = proof_metrics(marts)
@@ -50,13 +51,14 @@ if not metrics:
 html = Path(sys.argv[2]).read_text(encoding="utf-8")
 proof = html.split('id="proof"', 1)[1].split('id="what"', 1)[0]
 need = [
-    money(metrics["spend"]),
+    format_usd_rollup(metrics["spend"]),
     str(metrics["runs"]),
-    money(metrics["avg"]),
+    format_usd_unit(metrics["avg"]),
     percent(metrics["share"]),
 ]
 for text in need:
-    if text not in proof:
+    shown = text.replace("<", "&lt;") if text.startswith("<") else text
+    if shown not in proof:
         raise SystemExit("proof strip missing %s" % text)
 line = budget_line(budget_figures(marts, "."))
 if not line or line not in html:
