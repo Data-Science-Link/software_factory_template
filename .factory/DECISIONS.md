@@ -640,9 +640,17 @@ Append-only. Newest at the bottom.
 - **Revisit when:** The post-merge review routine retires after 10 consecutive clean, high-quality `/oc` PRs, or Michael updates this policy.
 
 ### 2026-12-28 — OpenCode role agents and spec fence strip (#363, #360)
-- **Status:** Proposed (issues #363 and #360; takes effect when the PR merges).
+- **Status:** Accepted (merged in PR #367).
 - **Decision:** Pin OpenCode v1.19.5 role agents in `opencode.json`: `factory-spec` (read-only, steps 14), `factory-build` (steps 28), `factory-fix` (steps 18), each with temperature 0.1 and a short system prompt. Harness scripts invoke `opencode run --agent factory-<role>`. Enable `compaction.prune`. Build/fix prompts inline the worker rules they need and do not send the worker to read all of `.factory/FACTORY.md`. `opencode-spec-draft.py` strips one outer markdown fence around a valid factory-spec block (#360) and still fails closed on monologue-only output.
 - **Decided by:** Proposed for Phase 1 of #363 after the 2026-12-28 research findings, plus the `v0.1.13` `runner.temp` workflow startup failure.
 - **Why:** The default OpenCode system prompt is written for an interactive CLI. Role agents own the system prompt, bound loops, and keep workers on the spec files. Fence stripping recovers a valid Qwen spec that the marker validator previously rejected.
 - **Alternatives:** Prompt-only tightening without custom agents (rejected: custom `prompt` replaces the interactive default); leaving `${{ runner.temp }}` in job-level `env:` (rejected: GitHub Actions refuses workflow startup).
 - **Revisit when:** Pilot `/oc` runs show the step caps or role prompts blocking valid work, or OpenCode is upgraded off 1.19.5.
+
+### 2026-12-28 — Good `/oc` run quality scorecard (#363)
+- **Status:** Proposed (issue #363 Phase 2; takes effect when the PR merges).
+- **Decision:** Define a good `/oc` run as first-pass success, recorded cost, spend within the $1 cap and $0.15 target, gate pass on build/fix, bounded output tokens, cache hit, and no narration-only session. Track a 10-run consecutive streak. `scripts/opencode-run-quality.py` scores sanitized session exports and run records; spec/build/fix harness scripts write `run-quality.md` after metering. Detail: `docs/RUN_QUALITY.md`.
+- **Decided by:** Proposed after Phase 1 merged in PR #367, from the owner's request to define a good run with industry-standard metrics and march toward 10 error-free runs.
+- **Why:** Phase 1 changed the agents; without a committed scorecard the next pilots cannot show whether those changes moved cost, tokens, turns, or first-pass success.
+- **Alternatives:** Rely only on monthly review pass rate (rejected: too coarse for agent-loop efficiency); switch `--format json` as the worker log (rejected: spec extraction and the worker note still need the default text log).
+- **Revisit when:** Ten consecutive live `/oc` runs have been scored, or the metric targets prove too tight or too loose on real pilots.

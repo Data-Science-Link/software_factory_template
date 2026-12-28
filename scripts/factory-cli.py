@@ -92,6 +92,12 @@ COMMANDS: tuple[CommandSpec, ...] = (
         "Validate, list, and append entries in .factory/DECISIONS.md.",
     ),
     CommandSpec(
+        "run-quality",
+        "Build & Review",
+        "opencode-run-quality.py",
+        "Score an /oc session or run record against the good-run bar.",
+    ),
+    CommandSpec(
         "run-review",
         "Build & Review",
         "factory-run-review.py",

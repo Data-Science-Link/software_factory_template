@@ -135,6 +135,12 @@ timeout -k 15 "$worker_timeout" opencode run --pure --format default \
   --agent factory-fix --model "deepinfra/${oc_model}" \
   "$prompt" >>"$log" 2>&1 || oc_rc=$?
 meter end .
+quality_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}/usage"
+python3 "$trusted/scripts/opencode-run-quality.py" --session-dir "$quality_dir" --role fix \
+  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
+  >/dev/null || true
+[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
+[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
 if [ "$oc_rc" -eq 124 ] || [ "$oc_rc" -eq 137 ]; then
   echo "agent-fix: worker stopped at the ${worker_timeout}s limit (#89); keeping what it produced" >&2
   printf '\n[harness] worker stopped at the %ss limit\n' "$worker_timeout" >>"$log"
@@ -228,7 +234,9 @@ bash "$scan" --base-scripts "$base_scripts" \
   "$OC_ARTIFACT_DIR/worker-note.md" \
   "$OC_ARTIFACT_DIR/usage-metrics.md" \
   "$OC_ARTIFACT_DIR/spec.md" \
-  "$OC_ARTIFACT_DIR/opencode.log"
+  "$OC_ARTIFACT_DIR/opencode.log" \
+  "$OC_ARTIFACT_DIR/run-quality.md" \
+  "$OC_ARTIFACT_DIR/run-quality.json"
 
 if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ]; then
   echo "agent-fix: no changes produced" >&2

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Good `/oc` run quality scorecard** ([#363](https://github.com/Data-Science-Link/software_factory_template/issues/363)): [`scripts/opencode-run-quality.py`](scripts/opencode-run-quality.py) scores sanitized session exports and run records for first-pass success, tokens, cache hit, step-cap use, narration, cost, and the 10-run streak. Spec/build/fix harness scripts write `run-quality.md` after metering. See [`docs/RUN_QUALITY.md`](docs/RUN_QUALITY.md).
+
 ### Fixed
 
 - **Reusable `/oc` workflows failed at startup on `${{ runner.temp }}` in job-level `env:`** (live `v0.1.13` test on `perspectiverse` [#341](https://github.com/Data-Science-Link/perspectiverse/issues/341)): GitHub Actions does not allow the `runner` context in job-level or workflow-level `env:`. The four `FACTORY_TEMPLATE_DIR: ${{ runner.temp }}/factory-template` lines are removed; `scripts/factory-template-overlay.sh relocate` still writes `FACTORY_TEMPLATE_DIR` to `$GITHUB_ENV`, and the overlay helper already falls back to `$RUNNER_TEMP/factory-template`.

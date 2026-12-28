@@ -31,6 +31,7 @@ Run `python3 scripts/factory-cli.py --help` for a grouped command list with scri
 
 | Command | Example |
 |---------|---------|
+| `run-quality` | `python3 scripts/factory-cli.py run-quality --record tests/run-records/pass-pr-opened.json` |
 | `run-review` | `python3 scripts/factory-cli.py run-review --input tests/factory-run-review/run-verification-fail.json` |
 | `fix-policy` | `python3 scripts/factory-cli.py fix-policy --issue 42 --repo-dir .` |
 | `audit-workflows` | `python3 scripts/factory-cli.py audit-workflows --repo-dir .` |

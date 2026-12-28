@@ -1,0 +1,27 @@
+{
+  "info": {
+    "id": "ses_quality_good_spec",
+    "agent": "factory-spec",
+    "cost": 0.04,
+    "tokens": {
+      "input": 8000,
+      "output": 2200,
+      "reasoning": 0,
+      "cache": { "read": 12000, "write": 0 }
+    }
+  },
+  "messages": [
+    {
+      "info": { "role": "user" },
+      "parts": [{ "type": "text", "text": "draft the spec" }]
+    },
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "state": { "status": "completed" } },
+        { "type": "text", "text": "<!-- factory-spec v1 -->\n---\nissue: 1\n---\n# Spec\n<!-- end factory-spec -->" }
+      ]
+    }
+  ]
+}
