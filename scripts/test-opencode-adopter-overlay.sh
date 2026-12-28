@@ -258,6 +258,71 @@ else
   grep -E '^diff --git ' "$art2/changes.patch" 2>/dev/null | head || true
 fi
 
+# GitHub Actions rejects ${{ runner.* }} in workflow-level or job-level env (v0.1.13 startup failure).
+runner_env_hits="$("$py" - <<'PY'
+import pathlib, sys
+try:
+    import yaml
+except ImportError:
+    print("NOYAML")
+    sys.exit(0)
+bad = []
+roots = [pathlib.Path(".github/workflows"), pathlib.Path("docs/reusable-workflows")]
+for root in roots:
+    if not root.is_dir():
+        continue
+    for path in sorted(root.glob("*.yml")):
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            continue
+        def check(env, where, path=path):
+            if not isinstance(env, dict):
+                return
+            for key, val in env.items():
+                if isinstance(val, str) and "${{ runner." in val:
+                    bad.append(f"{path}: {where}.{key}")
+        check(data.get("env"), "workflow.env")
+        jobs = data.get("jobs") or {}
+        if isinstance(jobs, dict):
+            for jid, job in jobs.items():
+                if isinstance(job, dict):
+                    check(job.get("env"), f"jobs.{jid}.env")
+print("\n".join(bad))
+PY
+)"
+if [ "$runner_env_hits" = "NOYAML" ]; then
+  bad "workflow runner env scan: PyYAML missing"
+elif [ -z "$runner_env_hits" ]; then
+  ok "workflows: no \${{ runner.* }} in workflow-level or job-level env"
+else
+  bad "workflows: runner context in job/workflow env"
+  printf '%s\n' "$runner_env_hits"
+fi
+# Synthetic fixture: a job-level runner.temp env must be detected.
+mkdir -p "$work/wf"
+cat >"$work/wf/bad.yml" <<'YAML'
+name: bad
+on: workflow_call
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      FACTORY_TEMPLATE_DIR: ${{ runner.temp }}/factory-template
+    steps:
+      - run: echo hi
+YAML
+if "$py" - "$work/wf/bad.yml" <<'PY'
+import sys, yaml
+data = yaml.safe_load(open(sys.argv[1], encoding="utf-8"))
+env = data["jobs"]["publish"]["env"]
+sys.exit(0 if "${{ runner." in env["FACTORY_TEMPLATE_DIR"] else 1)
+PY
+then
+  ok "workflow runner env scan detects a synthetic job-level runner.temp"
+else
+  bad "workflow runner env scan missed synthetic runner.temp"
+fi
+
 if [ "$failed" -gt 0 ]; then
   echo "test-opencode-adopter-overlay: $failed failure(s), $passed passed"
   exit 1

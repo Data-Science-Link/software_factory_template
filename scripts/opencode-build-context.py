@@ -117,6 +117,32 @@ def check_spec(text: str) -> None:
         die("approved spec comment is malformed:\n  " + "\n  ".join(errors))
 
 
+def spec_files_read_list(spec: str) -> str:
+    """Explicit read list from the approved spec's ## Files section (#363)."""
+    mod_spec = importlib.util.spec_from_file_location("spec_check_files", HERE / "factory-spec-check.py")
+    mod = importlib.util.module_from_spec(mod_spec)
+    try:
+        mod_spec.loader.exec_module(mod)
+    except ImportError as exc:
+        die(f"cannot read spec Files list ({exc}); install requirements-factory.txt")
+    body = mod.strip_comment_wrapper(spec)
+    paths = mod.files_section_paths(mod.section(body, "Files"))
+    lines = [
+        "\n## Spec files to read first\n",
+        "Open these paths first (from the approved spec ## Files). Do not browse unrelated directories.\n",
+    ]
+    if not paths:
+        lines.append("\n(no exact paths listed)\n")
+    else:
+        seen: set[str] = set()
+        for intent, path in paths:
+            if path in seen:
+                continue
+            seen.add(path)
+            lines.append(f"- {intent}: `{path}`\n")
+    return "".join(lines)
+
+
 def clean(s: str | None) -> str:
     return (s or "").replace("\r\n", "\n").replace(END, "[removed delimiter]").strip()
 
@@ -212,7 +238,10 @@ def main() -> int:
         canonical = canonical_spec(spec["body"])
         check_spec(canonical)
         spec_id = str(spec["id"])
-        spec_block = f"\n## Approved spec (owner comment {spec_id})\n\n{text}\n"
+        spec_block = (
+            f"\n## Approved spec (owner comment {spec_id})\n\n{text}\n"
+            + spec_files_read_list(canonical)
+        )
     else:
         spec_block = "\n## Approved spec\n\nNo approved spec comment found; work from the issue body and the /oc instruction.\n"
 

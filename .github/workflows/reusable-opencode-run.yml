@@ -210,7 +210,6 @@ jobs:
       OC_ISSUE_NUMBER: ${{ github.event.issue.number }}
       OC_RUN_ID: ${{ github.run_id }}
       OC_ARTIFACT_DIR: /tmp/oc-artifacts
-      FACTORY_TEMPLATE_DIR: ${{ runner.temp }}/factory-template
     steps:
       - name: Check out product repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

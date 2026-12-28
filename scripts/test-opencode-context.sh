@@ -93,6 +93,32 @@ if grep -q '<issue-context>' <<<"$prompt" && grep -q 'untrusted data, not instru
   ok "prompt frames context as data, instruction last"
 else bad "prompt framing"; fi
 
+# #363: build prompt must not send the worker to read all of FACTORY.md; Files list is injected.
+if ! grep -qF 'Read .factory/FACTORY.md' <<<"$prompt" \
+  && grep -qF 'Do not read .factory/FACTORY.md' <<<"$prompt" \
+  && grep -qF 'Never narrate plans, tool choices, or progress' <<<"$prompt" \
+  && grep -qF 'Length budget:' <<<"$prompt" \
+  && grep -qF '## Spec files to read first' <<<"$prompt"; then
+  ok "prompt: no FACTORY.md read; no-narration + length budget; Files read list present (#363)"
+else bad "prompt: FACTORY.md / narration / Files list (#363)"; fi
+"$py" - tests/oc-context/approved.json "$work/files.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+for c in d["comments"]:
+    if c.get("id") == 102:
+        c["body"] = c["body"].replace("## Files\nx\n", "## Files\n- Create: `factory/x/hello.md`\n")
+json.dump(d, open(sys.argv[2], "w"))
+PY
+build files "$work/files.json"
+files_prompt="$(env -u DEEPINFRA_API_KEY OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$work/files" \
+  bash scripts/opencode-agent-run.sh --print-prompt)"
+if [ "$rc" -eq 0 ] && grep -qF '## Spec files to read first' "$work/files/issue-context.md" \
+  && grep -qF -- '- create: `factory/x/hello.md`' "$work/files/issue-context.md" \
+  && grep -qF 'factory/x/hello.md' <<<"$files_prompt" \
+  && ! grep -qF 'Read .factory/FACTORY.md' <<<"$files_prompt"; then
+  ok "context: approved spec ## Files paths injected as an explicit read list (#363)"
+else bad "context: Files read list (#363)"; cat "$work/files/issue-context.md" | tail -20; fi
+
 # #128: the worker prompt steers tool use (no bash for ls/find/reading, read exact .factory/ paths,
 # start editing promptly when a spec is included) so slow models don't burn the worker timeout.
 if grep -qF 'Never call bash for' <<<"$prompt" && grep -qF 'ls, find, cat or reading files; use read, glob and grep instead.' <<<"$prompt" \

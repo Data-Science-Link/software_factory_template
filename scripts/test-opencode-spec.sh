@@ -293,6 +293,53 @@ if grep -q 'has no spec between' "$work/monologue/spec-comment.md" \
   && [ "$(head -n 1 "$work/monologue/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ]; then
   ok "build: monologue-only output with no spec markers -> 'no draft' note (#358)"
 else bad "build: monologue-only (#358)"; head -12 "$work/monologue/spec-comment.md"; fi
+# #360: a valid spec wrapped in one outer markdown fence still extracts and validates.
+fence_wrap() { # spec-file fence-opener out-file
+  {
+    echo "<!-- factory-spec v1 -->"
+    printf '%s\n' "$2"
+    tail -n +2 "$1"
+    echo '```'
+    echo "<!-- end factory-spec -->"
+  } >"$3"
+}
+fence_wrap tests/oc-spec/good-spec.md '```markdown' "$work/out-fence-md.txt"
+specrun fence_md "$work/out-fence-md.txt"
+if [ "$(head -n 1 "$work/fence_md/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
+  && grep -qx 'status=draft' "$work/fence_md/spec-meta.txt"; then
+  ok "build: outer \`\`\`markdown fence around a valid spec extracts (#360)"
+else bad "build: outer markdown fence (#360)"; head -12 "$work/fence_md/spec-comment.md"; fi
+fence_wrap tests/oc-spec/good-spec.md '```md' "$work/out-fence-md2.txt"
+specrun fence_md2 "$work/out-fence-md2.txt"
+if [ "$(head -n 1 "$work/fence_md2/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ]; then
+  ok "build: outer \`\`\`md fence around a valid spec extracts (#360)"
+else bad "build: outer md fence (#360)"; head -12 "$work/fence_md2/spec-comment.md"; fi
+fence_wrap tests/oc-spec/good-spec.md '```' "$work/out-fence-bare.txt"
+specrun fence_bare "$work/out-fence-bare.txt"
+if [ "$(head -n 1 "$work/fence_bare/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ]; then
+  ok "build: outer bare \`\`\` fence around a valid spec extracts (#360)"
+else bad "build: outer bare fence (#360)"; head -12 "$work/fence_bare/spec-comment.md"; fi
+fence_wrap tests/oc-spec/good-spec.md '```yaml' "$work/out-fence-yaml.txt"
+specrun fence_yaml "$work/out-fence-yaml.txt"
+if [ "$(head -n 1 "$work/fence_yaml/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ]; then
+  ok "build: outer \`\`\`yaml fence around a valid spec extracts (#360)"
+else bad "build: outer yaml fence (#360)"; head -12 "$work/fence_yaml/spec-comment.md"; fi
+# Fenced monologue with markers but no spec body still fails closed.
+{
+  echo "<!-- factory-spec v1 -->"
+  echo '```markdown'
+  echo "Now let me write the final spec."
+  echo '```'
+  echo "<!-- end factory-spec -->"
+} >"$work/out-fence-mono.txt"
+specrun fence_mono "$work/out-fence-mono.txt"
+if grep -qx 'status=failed' "$work/fence_mono/spec-meta.txt" \
+  && [ "$(head -n 1 "$work/fence_mono/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ]; then
+  ok "build: fenced monologue with markers still fails closed (#360)"
+else bad "build: fenced monologue (#360)"; head -12 "$work/fence_mono/spec-comment.md"; fi
+if grep -qF 'Do not wrap the spec block in a markdown code fence' <<<"$pp"; then
+  ok "prompt: do not wrap the spec in a markdown code fence (#360)"
+else bad "prompt: missing no-fence rule (#360)"; fi
 # Brief preamble before a valid marker pair still extracts; checks stay fail-closed on the spec itself.
 wrap tests/oc-spec/good-spec.md "$work/out-preamble.txt"
 specrun preamble "$work/out-preamble.txt"

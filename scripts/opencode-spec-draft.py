@@ -329,6 +329,7 @@ def extract(log_text: str) -> str | None:
     """Return the last complete factory-spec block, or None (fail closed).
 
     Brief text before the marker is ignored so a valid block still extracts (#358).
+    A single outer markdown fence around a valid spec body is stripped (#360).
     Monologue-only output with no marker pair returns None.
     """
     clean = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text).replace("\r", "")
@@ -338,8 +339,30 @@ def extract(log_text: str) -> str | None:
     end = clean.find(END, start)
     if end == -1:
         return None
-    inner = clean[start + len(MARKER):end].strip("\n")
+    inner = strip_outer_fence(clean[start + len(MARKER):end])
     return MARKER + "\n" + inner.rstrip() + "\n"
+
+
+# #360: Qwen sometimes wraps a valid spec in one outer markdown fence between the markers.
+# Strip that single fence only. Monologue-only output with no marker pair still returns None.
+OUTER_FENCE_OPEN = re.compile(r"^```(?:markdown|md|yaml)?[ \t]*$", re.I)
+OUTER_FENCE_CLOSE = re.compile(r"^```[ \t]*$")
+
+
+def strip_outer_fence(inner: str) -> str:
+    """Drop one outer ``` / ```markdown / ```md / ```yaml fence wrapping the spec body."""
+    lines = inner.replace("\r\n", "\n").split("\n")
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if len(lines) >= 2 and OUTER_FENCE_OPEN.match(lines[0]) and OUTER_FENCE_CLOSE.match(lines[-1]):
+        lines = lines[1:-1]
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        while lines and not lines[-1].strip():
+            lines.pop()
+    return "\n".join(lines)
 
 
 def fence(text: str, limit: int) -> str:

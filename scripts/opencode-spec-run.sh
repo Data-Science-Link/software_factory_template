@@ -46,7 +46,7 @@ else context="(issue context step did not run; only the /oc spec guidance is ava
 static_prefix="$(bash scripts/opencode-prompt.sh spec)"
 prompt="${static_prefix}
 Per-run front matter issue number: ${OC_ISSUE_NUMBER}
-Per-run Worker prompt opener: Read issue #${OC_ISSUE_NUMBER} and \`.factory/FACTORY.md\` first
+Per-run Worker prompt opener: Read issue #${OC_ISSUE_NUMBER} and the approved spec first
 
 <issue-context>
 ${context}
@@ -88,7 +88,7 @@ cp "scripts/opencode-run-meter.sh" "scripts/deepinfra-cost.sh" "$meter_dir/"
 meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/opencode-run-meter.sh" "$@" || true; }
 meter start .
 rc=0
-timeout -k 10 "$timeout_s" opencode run --pure --format default --model "deepinfra/${model}" "$prompt" >>"$log" 2>&1 || rc=$?
+timeout -k 10 "$timeout_s" opencode run --pure --format default --agent factory-spec --model "deepinfra/${model}" "$prompt" >>"$log" 2>&1 || rc=$?
 meter end .
 [ "$rc" -eq 0 ] || echo "spec-run: opencode exited $rc (124 = stopped at the ${timeout_s}s limit); see opencode.log" >&2
 

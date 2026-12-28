@@ -132,7 +132,7 @@ meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/openc
 meter start .
 oc_rc=0
 timeout -k 15 "$worker_timeout" opencode run --pure --format default \
-  --model "deepinfra/${oc_model}" \
+  --agent factory-fix --model "deepinfra/${oc_model}" \
   "$prompt" >>"$log" 2>&1 || oc_rc=$?
 meter end .
 if [ "$oc_rc" -eq 124 ] || [ "$oc_rc" -eq 137 ]; then
