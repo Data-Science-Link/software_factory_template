@@ -6,6 +6,7 @@ from html import escape
 from pathlib import Path
 
 from ..components import callout, card, data_table, empty_state, esc, sample_badge, section, svg_figure
+from .takeaways import alternatives_section, architecture_takeaway
 from ..identity import template_link
 from .architecture_data import (
     BLOCKS,
@@ -45,7 +46,14 @@ _PLACEHOLDER = (
 def render_architecture(ctx):
     manifest = load_manifest(ctx.repo_root)
     nodes = resource_nodes(manifest)
-    parts = [_intro(ctx)]
+    summary = schema_test_summary(manifest) if manifest else None
+    model_count = len(nodes)
+    test_count = 0
+    if summary:
+        test_count = summary["unique"] + summary["not_null"] + summary["other"] + summary["singular"]
+    parts = [architecture_takeaway(model_count, test_count, ctx.data_mode == "sample")]
+    parts.append(_intro(ctx))
+    parts.append(alternatives_section())
     parts.append(_architecture_section(ctx))
     parts.append(_pipeline_section(ctx))
     if not nodes:
@@ -66,7 +74,6 @@ def _link(ctx, path, label=None):
 
 def _intro(ctx):
     name = (ctx.identity or {}).get("name") or "this repository"
-    badge = sample_badge() if ctx.data_mode == "sample" else ""
     jumps = (
         '<nav class="jump" aria-label="On this page">'
         '<a href="#architecture">Architecture</a>'
@@ -78,8 +85,8 @@ def _intro(ctx):
     )
     return (
         '<header class="page-intro"><p class="lede">How {name}\'s factory turns an issue '
-        "into a pull request, and every dollar into a row of data.</p>{badge}{jumps}</header>"
-    ).format(name=esc(name), badge=badge, jumps=jumps)
+        "into a pull request, and every dollar into a row of data.</p>{jumps}</header>"
+    ).format(name=esc(name), jumps=jumps)
 
 
 def _architecture_section(ctx):
@@ -114,7 +121,7 @@ def _architecture_section(ctx):
     return section(
         "architecture",
         "System architecture",
-        "Four lanes: who decides, where the work lives, what runs the models, and how a dollar becomes a row.",
+        "So what? Four lanes show who decides, where the work lives, what runs the models, and how a dollar becomes a row.",
         "\n".join(panel),
     )
 
@@ -451,7 +458,7 @@ def _why_section(ctx):
     return section(
         "why",
         "Why we chose this",
-        "Six decisions from the log, plus why the cost data goes through dbt.",
+        "So what? Each card is a choice with a trade-off, not a slogan. The decision log is the source.",
         body,
     )
 

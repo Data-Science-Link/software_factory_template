@@ -117,3 +117,49 @@ a { color: var(--accent); }
   font-size: var(--fs-xs);
   font-weight: var(--fw-semibold);
 }
+.takeaway {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow);
+  padding: var(--s5);
+  margin: 0 0 var(--s5);
+}
+.takeaway-kicker {
+  margin: 0 0 var(--s2);
+  color: var(--accent);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.takeaway-badge { margin: 0 0 var(--s2); }
+.takeaway-title, .hero h1 {
+  font-size: var(--fs-hero);
+  margin: 0 0 var(--s3);
+  letter-spacing: -0.03em;
+  overflow-wrap: break-word;
+}
+.takeaway-thesis, .hero .takeaway-thesis {
+  font-size: var(--fs-lg);
+  color: var(--muted);
+  margin: 0 0 var(--s4);
+  max-width: 42rem;
+}
+.takeaway-proofs, .compare-grid {
+  display: grid;
+  gap: var(--s3);
+  grid-template-columns: 1fr;
+}
+.takeaway-proofs .stat, .compare-grid .card { margin: 0; height: 100%; }
+.compare-grid .card p { margin: 0 0 var(--s2); }
+.compare-grid .card p:last-child { margin: 0; }
+.compare-when { color: var(--muted); font-size: var(--fs-sm); }
+.so-what { font-size: var(--fs-md); }
+@media (min-width: 640px) {
+  .takeaway-proofs, .compare-grid { grid-template-columns: 1fr 1fr; }
+}
+@media (min-width: 960px) {
+  .takeaway-proofs { grid-template-columns: repeat(3, 1fr); }
+  .compare-grid { grid-template-columns: repeat(3, 1fr); }
+}

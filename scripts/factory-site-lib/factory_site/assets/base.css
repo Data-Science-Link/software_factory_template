@@ -100,7 +100,8 @@ h1, h2, h3 { line-height: var(--lh-heading); font-weight: var(--fw-semibold); }
   color: var(--on-accent);
   background: var(--accent);
 }
-main { padding: var(--s5) 0 var(--s7); }
+main { padding: var(--s6) 0 var(--s8); }
+.section { margin: var(--s7) 0; }
 .site-footer {
   border-top: 1px solid var(--border);
   color: var(--muted);
@@ -122,14 +123,17 @@ main { padding: var(--s5) 0 var(--s7); }
   outline-offset: 2px;
 }
 @media (max-width: 640px) {
-  html { scroll-padding-top: 18rem; }
+  html { scroll-padding-top: 11rem; }
   .wrap { padding-left: 16px; padding-right: 16px; }
   .brand-name { font-size: var(--fs-lg); }
+  .header-tag { display: none; }
   .header-bar {
-    grid-template-columns: 1fr;
-    grid-template-areas: "brand" "theme" "tag" "nav";
+    grid-template-columns: 1fr auto;
+    grid-template-areas: "brand theme" "nav nav";
+    padding-top: var(--s3);
+    padding-bottom: var(--s3);
   }
-  .theme-toggle { justify-self: start; }
+  .theme-toggle { justify-self: end; }
 }
 @media (min-width: 960px) {
   .header-bar {

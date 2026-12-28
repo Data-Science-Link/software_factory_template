@@ -68,6 +68,18 @@ for leaked in ("$0.62", "41 runs", "93%"):
         raise SystemExit("spec example leaked: %s" % leaked)
 if "Sample data" not in proof:
     raise SystemExit("sample badge missing from the proof strip")
+if 'id="takeaway"' not in html or "Quick takeaway" not in html:
+    raise SystemExit("about takeaway banner missing")
+if "Why this vs. alternatives" not in html:
+    raise SystemExit("about alternatives comparison missing")
+for phrase in (
+    "Vs ad-hoc chat or IDE coding",
+    "Vs heavy multi-agent frameworks or locked-in platforms",
+    "Vs a local GPU rig",
+    "privacy and control choice",
+):
+    if phrase not in html:
+        raise SystemExit("about comparison missing %s" % phrase)
 order = [stage["id"] for stage in STAGES]
 expect = [
     "idea", "triage", "spec", "human-review", "build",

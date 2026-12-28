@@ -12,6 +12,7 @@ from ..currency import usd_rollup_html, usd_unit_html
 from .about_metrics import budget_figures, budget_line, icon_svg, load_marts, model_chips, money, percent, proof_metrics
 from .local_ai_roi import cloud_anchor_from_dir
 from .local_ai_roi_html import render_about_cloud
+from .takeaways import about_hero, alternatives_section
 
 ACTORS = (
     ("anyone", "Anyone", "c1"),
@@ -200,17 +201,7 @@ def _hero(ctx, name, metrics):
             "Your first run will show up here.",
             ("#try", "Try it"),
         )
-    return """
-<header class="hero">
-  <h1>{name} runs on a software factory</h1>
-  <p class="lede">Issues in. Reviewed pull requests out. Every dollar tracked.</p>
-  <p class="hero-actions">
-    <a class="btn" href="financials.html">See the cost dashboard</a>
-    <a class="btn btn-quiet" href="#how">How it works</a>
-  </p>
-  <div class="proof" id="proof">{badge}{body}</div>
-</header>
-""".format(name=esc(name), badge=badge, body=body)
+    return about_hero(name, metrics, body, badge)
 
 
 def _why(ctx, metrics, figures):
@@ -262,7 +253,12 @@ def _why(ctx, metrics, figures):
     anchor = cloud_anchor_from_dir(getattr(ctx, "data_dir", None))
     cloud = render_about_cloud(anchor, ctx.data_mode == "sample")
     body = '{}<div class="why-grid">{}</div>{}'.format(cloud, "".join(parts), chip_row)
-    return section("why", "Why this approach", "", body)
+    return section(
+        "why",
+        "Why this approach",
+        "So what? These cards are the reasons the loop exists: metered cost, cheap parallel models, cloud isolation, and written budgets.",
+        body,
+    )
 
 
 
@@ -375,6 +371,7 @@ def render_about(ctx):
         '<div class="about">',
         _hero(ctx, name, metrics),
         '<div id="what">{}</div>'.format(callout("info", callout_text)),
+        alternatives_section(),
         _why(ctx, metrics, figures),
         render_how(STAGES, ACTORS),
         _who(ctx),

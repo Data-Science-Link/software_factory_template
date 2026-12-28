@@ -62,7 +62,7 @@ fi
 if "$PYTHON" - "$html" <<'PY'
 import sys
 html = open(sys.argv[1], encoding="utf-8").read()
-anchors = ["architecture", "pipeline", "dbt", "contract", "why"]
+anchors = ["takeaway", "alternatives", "architecture", "pipeline", "dbt", "contract", "why"]
 positions = []
 for anchor in anchors:
     token = 'id="{}"'.format(anchor)
@@ -72,7 +72,15 @@ for anchor in anchors:
     positions.append(at)
 if positions != sorted(positions):
     raise SystemExit("anchors out of order %s" % positions)
-for phrase in ("What it is", "Why it's here", "Where it lives", "Sample data"):
+for phrase in (
+    "What it is",
+    "Why it's here",
+    "Where it lives",
+    "Sample data",
+    "Quick takeaway",
+    "Why this vs. alternatives",
+    "Vs a local GPU rig",
+):
     if phrase not in html:
         raise SystemExit("missing %s" % phrase)
 if "Michael" in html or "Grok Bot" in html:

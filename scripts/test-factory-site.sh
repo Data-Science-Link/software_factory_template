@@ -470,6 +470,10 @@ fi
 ok14=1
 for page in index.html financials.html architecture.html; do
   grep -qF 'id="theme-toggle"' "site/$page" || ok14=0
+  grep -qF 'id="takeaway"' "site/$page" || ok14=0
+  grep -qF "Quick takeaway" "site/$page" || ok14=0
+  grep -qF 'id="alternatives"' "site/$page" || ok14=0
+  grep -qF "Why this vs. alternatives" "site/$page" || ok14=0
 done
 grep -qF 'id="forecast"' site/financials.html || ok14=0
 grep -qF 'data-fin-switch="forecast"' site/financials.html || ok14=0
@@ -700,7 +704,8 @@ card = components.card("<script>", "ok")
 if "<script>" in card or "&lt;script&gt;" not in card:
     raise SystemExit("card did not escape the title")
 for name in ("stat", "pill", "section", "data_table", "empty_state", "sample_badge",
-             "callout", "svg_figure", "copy_snippet", "progress_bar"):
+             "callout", "svg_figure", "copy_snippet", "progress_bar",
+             "takeaway", "compare_card", "compare_grid"):
     if not hasattr(components, name):
         raise SystemExit("missing component %s" % name)
 badge = components.sample_badge()

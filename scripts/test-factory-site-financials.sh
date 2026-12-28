@@ -43,6 +43,10 @@ if "$PYTHON" - "$out1/financials.html" <<'PY'
 import sys
 html = open(sys.argv[1], encoding="utf-8").read()
 needles = [
+    "Quick takeaway",
+    "Spend is metered, capped, and visible",
+    "Why this vs. alternatives",
+    "Vs ad-hoc chat or IDE coding",
     "Executive summary",
     ">On track<",
     "$0.00",
@@ -72,8 +76,13 @@ needles = [
 for needle in needles:
     if needle not in html:
         raise SystemExit("missing %r" % needle)
-# Executive summary is the first section.
+takeaway = html.find('id="takeaway"')
+alternatives = html.find('id="alternatives"')
+# Takeaway and alternatives sit above the executive summary.
 summary = html.find('id="summary"')
+if not (0 <= takeaway < alternatives < summary):
+    raise SystemExit("takeaway order %s %s %s" % (takeaway, alternatives, summary))
+# Executive summary is the first section.
 budget = html.find('id="budget"')
 forecast = html.find('id="forecast"')
 if not (0 <= summary < budget < forecast):

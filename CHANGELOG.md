@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Factory site** ([#355](https://github.com/Data-Science-Link/software_factory_template/issues/355)): each dashboard page opens with a quick-takeaway banner and a "Why this vs. alternatives" comparison so a VC or developer can scan the thesis, the proof figures, and the trade-offs before the charts and tables.
 - **dbt** ([#351](https://github.com/Data-Science-Link/software_factory_template/issues/351)): collapsed reporting models to four logical marts — [`fct_agent_runs`](factory/dbt/models/marts/fct_agent_runs.sql), [`mart_period_spend`](factory/dbt/models/marts/mart_period_spend.sql), [`mart_work_spend`](factory/dbt/models/marts/mart_work_spend.sql), [`mart_model_spend`](factory/dbt/models/marts/mart_model_spend.sql). Site export fans these out to the per-section JSON the Financials tab already reads.
 
 ## [0.1.8]

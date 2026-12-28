@@ -131,6 +131,56 @@ def copy_snippet(text, label=""):
     ).format(label=label_html, bid=block_id, text=esc(text))
 
 
+def takeaway(headline, thesis, proofs, kicker="Quick takeaway", heading="h1", badge=""):
+    """Above-the-fold scan banner: headline, thesis, and 2-3 proof stats.
+
+    `proofs` is a sequence of (label, value) or (label, value, sub). Text is
+    escaped. `heading` is h1 or h2 so a page that already has an h1 can reuse
+    the same banner without a second top-level title. `badge` is already-built
+    markup, such as the sample-data pill.
+    """
+    tag = heading if heading in ("h1", "h2") else "h1"
+    tiles = []
+    for item in proofs or ():
+        label = item[0]
+        value = item[1]
+        sub = item[2] if len(item) > 2 else ""
+        tiles.append(stat(label, value, sub))
+    proof_html = (
+        '<div class="takeaway-proofs">{}</div>'.format("".join(tiles)) if tiles else ""
+    )
+    badge_html = '<p class="takeaway-badge">{}</p>'.format(badge) if badge else ""
+    return (
+        '<header class="takeaway" id="takeaway">'
+        "{badge}"
+        '<p class="takeaway-kicker">{kicker}</p>'
+        '<{tag} class="takeaway-title">{headline}</{tag}>'
+        '<p class="takeaway-thesis">{thesis}</p>'
+        "{proofs}</header>"
+    ).format(
+        badge=badge_html,
+        kicker=esc(kicker),
+        tag=tag,
+        headline=esc(headline),
+        thesis=esc(thesis),
+        proofs=proof_html,
+    )
+
+
+def compare_card(title, advantage, alternative, when_other):
+    """One honest comparison: this approach, the alternative, and when the other wins."""
+    body = (
+        "<p><strong>This factory.</strong> {adv}</p>"
+        "<p><strong>The alternative.</strong> {alt}</p>"
+        "<p class=\"compare-when\"><strong>When the other wins.</strong> {when}</p>"
+    ).format(adv=esc(advantage), alt=esc(alternative), when=esc(when_other))
+    return card(title, body)
+
+
+def compare_grid(cards_html):
+    return '<div class="compare-grid">{}</div>'.format(cards_html)
+
+
 def progress_bar(value, maximum, tone=""):
     try:
         current = float(value)

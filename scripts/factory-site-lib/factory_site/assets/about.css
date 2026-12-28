@@ -1,12 +1,7 @@
 /* About page. Colors and type come from tokens.css only. */
 .about .section { margin: var(--s4) 0; }
-.hero h1 {
-  font-size: var(--fs-hero);
-  margin: 0 0 var(--s2);
-  letter-spacing: -0.03em;
-  overflow-wrap: anywhere;
-}
-.hero .lede { font-size: var(--fs-lg); margin: 0 0 var(--s4); max-width: 40rem; }
+.hero.takeaway { margin-bottom: var(--s5); }
+.hero .lede { font-size: var(--fs-lg); margin: 0 0 var(--s4); max-width: 42rem; }
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--s3); margin: 0 0 var(--s4); }
 a.btn.btn-quiet {
   background: var(--surface);
