@@ -342,7 +342,9 @@ out_marts="$tmpdir/out-marts"
 make_root "$root_marts" tests/site/fixtures/FACTORY.md tests/site/fixtures/models.yaml
 data_marts="$tmpdir/data-marts"
 mkdir -p "$data_marts/marts"
-cp tests/site-data/sample-marts/*.json "$data_marts/marts/"
+"$PYTHON" scripts/factory-site-data.py \
+  --source tests/site-data/sample-marts \
+  --out "$data_marts/marts" >/dev/null
 "$PYTHON" - "$data_marts/marts" <<'PY'
 import json, sys
 from pathlib import Path
@@ -433,7 +435,7 @@ src = Path("tests/site/fixtures/manifest.json")
 manifest = json.loads(src.read_text(encoding="utf-8"))
 nodes = manifest.setdefault("nodes", {})
 template = next(iter(nodes.values()))
-for name in ("mart_model_efficiency", "mart_monthly_cfo"):
+for name in ("mart_model_spend", "mart_period_spend"):
     node = copy.deepcopy(template)
     node["name"] = name
     node["unique_id"] = f"model.factory.{name}"
@@ -449,11 +451,11 @@ mkdir -p "$tmpdir/emptydata/marts"
 if "$PYTHON" scripts/factory-site.py --repo-root "$root_dbt" --out "$out_dbt" --data "$tmpdir/emptydata" --now "2026-11-11 12:00:00" >/dev/null; then
   dbt_html="$out_dbt/architecture.html"
   ok15=1
-  grep -q "mart_model_efficiency" "$dbt_html" || ok15=0
-  grep -q "mart_monthly_cfo" "$dbt_html" || ok15=0
-  grep -q 'id="model-mart_model_efficiency"' "$dbt_html" || ok15=0
+  grep -q "mart_model_spend" "$dbt_html" || ok15=0
+  grep -q "mart_period_spend" "$dbt_html" || ok15=0
+  grep -q 'id="model-mart_model_spend"' "$dbt_html" || ok15=0
   if [ "$ok15" = 1 ]; then
-    echo "PASS  dbt tab catalog includes mart_model_efficiency and mart_monthly_cfo"
+    echo "PASS  dbt tab catalog includes mart_model_spend and mart_period_spend"
     passed=$((passed + 1))
   else
     echo "FAIL  dbt tab missing CFO mart models in catalog/lineage"

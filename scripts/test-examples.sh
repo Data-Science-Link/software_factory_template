@@ -172,7 +172,9 @@ fi
 site_data="$tmpdir/site-data"
 site_out="$tmpdir/site"
 mkdir -p "$site_data/marts"
-cp tests/site-data/sample-marts/*.json "$site_data/marts/"
+"$PYTHON" scripts/factory-site-data.py \
+  --source tests/site-data/sample-marts \
+  --out "$site_data/marts" >/dev/null
 "$PYTHON" - "$SAMPLE_RUNS" "$site_data/marts/fct_agent_runs.json" <<'PY'
 import json, sys
 from pathlib import Path

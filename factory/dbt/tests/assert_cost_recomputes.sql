@@ -1,5 +1,5 @@
 select *
-from {{ ref('stg_agent_runs') }}
+from {{ ref('fct_agent_runs') }}
 where cost_method = 'usage_x_price_table'
   and abs(actual_cost_usd - (
       (tokens_in - tokens_cached) * price_in_per_mtok

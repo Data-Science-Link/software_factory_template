@@ -4,7 +4,9 @@ models:
   - name: fct_agent_runs
     meta:
       grain: one row per run
-    description: "One row per agent run, joined to its prices, with cost variance vs the forecast, cache hit rate and first-time gate pass."
+    description: >-
+      One cleaned row per agent run from the seed: cost, tokens, model, issue, PR,
+      work type, forecast vs. actual variance, and price fields for cost reconciliation tests.
     data_tests:
       - unique:
           column_name: run_id
@@ -22,13 +24,13 @@ models:
       - name: pr
         description: "PR number opened or updated by the run, when any."
       - name: harness
-        description: "Agent harness that executed the run (e.g. opencode-github-action, cursor-cloud)."
+        description: "Agent harness that executed the run."
       - name: provider
-        description: "Model provider backing the run (e.g. deepinfra, cursor)."
+        description: "Model provider backing the run."
       - name: complexity
-        description: "Complexity class of the work: simple, standard or complex."
+        description: "Complexity class: simple, standard or complex."
       - name: risk
-        description: "Risk class of the work: trivial, normal or high."
+        description: "Risk class: trivial, normal or high."
       - name: work_type
         description: "Type of work: code, docs, spec, review or data."
       - name: cost_method
@@ -43,16 +45,6 @@ models:
         description: "Run end time in UTC."
       - name: run_date
         description: "Calendar date (UTC) of the run start."
-      - name: requests
-        description: "Number of model requests."
-      - name: tokens_in
-        description: "Input tokens, including cached."
-      - name: tokens_cached
-        description: "Cached input tokens."
-      - name: tokens_out
-        description: "Output tokens."
-      - name: tokens_reasoning
-        description: "Reasoning tokens."
       - name: predicted_cost_usd
         description: "Predicted cost of the run in USD."
       - name: actual_cost_usd
@@ -60,329 +52,96 @@ models:
       - name: cost_variance_usd
         description: "Actual minus predicted cost in USD."
       - name: cost_variance_pct
-        description: "Cost variance as a percentage of predicted cost; null when predicted is zero."
+        description: "Cost variance as a percentage of predicted cost."
       - name: cache_hit_rate
         description: "Fraction of input tokens served from cache."
-      - name: is_merged
-        description: "Whether the run's PR was merged; not yet collected."
-      - name: issue_run_seq
-        description: "Order of the run within its issue by start time."
-      - name: first_time_gate_pass
-        description: "True when this was the issue's first run and it passed the gate."
-      - name: duration_s
-        description: "Run duration in seconds."
-      - name: actions_minutes
-        description: "GitHub Actions minutes billed for the run."
+      - name: price_in_per_mtok
+        description: "Committed input price per million tokens for reconciliation."
+      - name: price_cached_per_mtok
+        description: "Committed cached-input price per million tokens."
+      - name: price_out_per_mtok
+        description: "Committed output price per million tokens."
 
-  - name: agg_spend_daily
+  - name: mart_period_spend
     meta:
-      grain: one row per UTC day
-    description: "Spend, runs, tokens and Actions minutes by calendar day (UTC)."
+      grain: one row per period grain and period key
+    description: >-
+      Period rollups: daily and weekly/monthly budget charts, monthly CFO window,
+      and the single-row run-rate snapshot (period_grain = run_rate).
     data_tests:
-      - unique:
-          column_name: spend_date
       - not_null:
-          column_name: spend_date
+          column_name: period_grain
+      - not_null:
+          column_name: period_key
     columns:
+      - name: period_grain
+        description: "daily | weekly | monthly | monthly_cfo | run_rate"
+      - name: period_key
+        description: "Stable key within the grain (date string or snapshot)."
       - name: spend_date
-        description: "Calendar date (UTC)."
-      - name: runs
-        description: "Number of runs that day."
-      - name: spend_usd
-        description: "Total actual cost in USD that day."
-      - name: tokens_in
-        description: "Total input tokens that day."
-      - name: tokens_cached
-        description: "Total cached input tokens that day."
-      - name: tokens_out
-        description: "Total output tokens that day."
-      - name: actions_minutes
-        description: "Total Actions minutes that day."
-
-  - name: agg_spend_by_issue
-    meta:
-      grain: one row per issue
-    description: "Spend, cap headroom, forecast variance and last-run outcome per issue."
-    data_tests:
-      - unique:
-          column_name: issue
-      - not_null:
-          column_name: issue
-    columns:
-      - name: issue
-        description: "Issue number."
-      - name: runs
-        description: "Number of runs for the issue."
-      - name: spend_usd
-        description: "Total actual cost in USD for the issue."
-      - name: cap_headroom_usd
-        description: "Per-issue cap minus spend, i.e. remaining budget headroom in USD."
-      - name: predicted_usd
-        description: "Total predicted cost in USD for the issue."
-      - name: variance_usd
-        description: "Spend minus predicted cost in USD."
-      - name: last_outcome
-        description: "Outcome of the issue's most recent run."
-      - name: last_run_at_utc
-        description: "Start time of the issue's most recent run in UTC."
-
-  - name: agg_spend_by_model
-    meta:
-      grain: one row per model
-    description: "Runs, tokens, spend, cache hit rate and gate pass rate per model."
-    data_tests:
-      - unique:
-          column_name: model_id
-      - not_null:
-          column_name: model_id
-    columns:
-      - name: model_id
-        description: "Normalized model identifier."
-      - name: runs
-        description: "Number of runs for the model."
-      - name: tokens_in
-        description: "Total input tokens for the model."
-      - name: tokens_cached
-        description: "Total cached input tokens for the model."
-      - name: tokens_out
-        description: "Total output tokens for the model."
-      - name: spend_usd
-        description: "Total actual cost in USD for the model."
-      - name: cache_hit_rate
-        description: "Fraction of input tokens served from cache."
-      - name: gate_pass_rate
-        description: "Fraction of runs that passed the gate."
-
-  - name: fct_forecast_vs_actual
-    meta:
-      grain: one row per issue or complexity tier
-    description: "Predicted vs actual cost and median tokens, per issue and per complexity tier, for measured runs only."
-    data_tests:
-      - not_null:
-          column_name: grain
-      - not_null:
-          column_name: grain_key
-      - not_null:
-          column_name: runs
-    columns:
-      - name: grain
-        description: "Grouping level: 'issue' or 'complexity'."
-      - name: grain_key
-        description: "The issue number (as text) or complexity tier the row is about."
-      - name: runs
-        description: "Number of measured runs in the group."
-      - name: predicted_usd
-        description: "Total predicted cost in USD for the group."
-      - name: actual_usd
-        description: "Total actual cost in USD for the group."
-      - name: median_tokens_in
-        description: "Median input tokens per run in the group; the input for recalibrating token priors."
-      - name: median_tokens_cached
-        description: "Median cached input tokens per run in the group."
-      - name: median_tokens_out
-        description: "Median output tokens per run in the group."
-      - name: error_pct
-        description: "Forecast error as a percentage of predicted cost; null when predicted is zero."
-
-  - name: rpt_run_rate
-    meta:
-      grain: one row for the report date
-    description: "One-row month-to-date run-rate report: spend, projected month-end, budget and Actions minutes usage."
-    data_tests:
-      - not_null:
-          column_name: as_of_date
-    columns:
-      - name: as_of_date
-        description: "The date the report is pinned to."
-      - name: month_start
-        description: "First day of the report month."
-      - name: days_elapsed
-        description: "Calendar day of as_of_date within the month."
-      - name: days_in_month
-        description: "Number of days in the report month."
-      - name: mtd_variable_usd
-        description: "Month-to-date variable (DeepInfra) spend in USD."
-      - name: trailing_7d_usd_per_day
-        description: "Average variable spend per day over the trailing 7 days."
-      - name: trailing_30d_usd_per_day
-        description: "Average variable spend per day over the trailing 30 days."
-      - name: projected_month_end_variable_usd
-        description: "Projected variable spend at month end, from month-to-date run rate."
-      - name: fixed_costs_month_usd
-        description: "Fixed costs for the month (e.g. Cursor plan)."
-      - name: total_mtd_usd
-        description: "Month-to-date variable plus fixed cost in USD."
-      - name: projected_month_end_total_usd
-        description: "Projected month-end variable plus fixed cost in USD."
-      - name: deepinfra_budget_usd
-        description: "Monthly DeepInfra budget in USD."
-      - name: budget_used_pct
-        description: "Month-to-date variable spend as a percentage of the budget."
-      - name: actions_minutes_mtd
-        description: "Month-to-date GitHub Actions minutes used."
-      - name: actions_minutes_quota
-        description: "Monthly Actions minutes quota."
-      - name: actions_minutes_used_pct
-        description: "Month-to-date Actions minutes as a percentage of the quota."
-
-  - name: agg_spend_weekly
-    meta:
-      grain: one row per ISO week
-    description: "Spend, runs, issues, budget, percent used and over-budget flag by ISO week (UTC) over the reporting window."
-    data_tests:
-      - unique:
-          column_name: week_start_utc
-      - not_null:
-          column_name: week_start_utc
-    columns:
+        description: "UTC day for daily rows."
       - name: week_start_utc
-        description: "Start date (UTC) of the ISO week."
-      - name: week_end_utc
-        description: "End date (UTC) of the ISO week."
-      - name: iso_year
-        description: "ISO year of the week."
-      - name: iso_week
-        description: "ISO week number."
-      - name: runs
-        description: "Number of runs that week; 0 when there were none."
-      - name: issues
-        description: "Number of distinct issues with runs that week; 0 when there were none."
-      - name: spend_usd
-        description: "Total actual cost in USD that week; 0 when there were no runs."
-      - name: budget_usd
-        description: "Weekly budget in USD."
-      - name: budget_used_pct
-        description: "Weekly spend as a percentage of the weekly budget."
-      - name: over_budget
-        description: "True when weekly spend exceeds the weekly budget."
-
-  - name: agg_spend_monthly
-    meta:
-      grain: one row per calendar month
-    description: "Spend, runs, issues, budget, percent used and over-budget flag by calendar month (UTC) over the reporting window."
-    data_tests:
-      - unique:
-          column_name: month_start_utc
-      - not_null:
-          column_name: month_start_utc
-    columns:
+        description: "Week start for weekly rows."
       - name: month_start_utc
-        description: "First day (UTC) of the calendar month."
-      - name: runs
-        description: "Number of runs that month; 0 when there were none."
-      - name: issues
-        description: "Number of distinct issues with runs that month; 0 when there were none."
+        description: "Month start for monthly budget chart rows."
+      - name: month_start
+        description: "Month start for monthly CFO rows."
       - name: spend_usd
-        description: "Total actual cost in USD that month; 0 when there were no runs."
+        description: "Spend in USD for daily/weekly/monthly budget rows."
       - name: budget_usd
-        description: "Monthly budget in USD."
+        description: "Budget for weekly or monthly chart rows."
       - name: budget_used_pct
-        description: "Monthly spend as a percentage of the monthly budget."
-      - name: over_budget
-        description: "True when monthly spend exceeds the monthly budget."
+        description: "Spend as a percent of budget for the row's grain."
+      - name: mtd_variable_usd
+        description: "Month-to-date variable spend on the run_rate row."
+      - name: deepinfra_budget_usd
+        description: "Monthly DeepInfra budget on the run_rate row."
 
-  - name: rpt_issue_target_compliance
+  - name: mart_work_spend
     meta:
-      grain: one row per issue, plus a summary row
-    description: "Per issue: total spend, under-target and under-cap flags and number of runs, plus one summary row for all issues."
+      grain: one row per work grain and work key
+    description: >-
+      Work economics: per issue and PR, work-type shares, forecast vs. actual,
+      target compliance, planned-work estimates, and forecast summary.
     data_tests:
       - not_null:
-          column_name: spend_usd
+          column_name: work_grain
       - not_null:
-          column_name: under_cap
+          column_name: work_key
     columns:
+      - name: work_grain
+        description: "issue | pr | work_type | forecast | compliance | planned | forecast_summary"
+      - name: work_key
+        description: "Stable key within the grain."
       - name: issue
-        description: "Issue number; null on the summary row."
-      - name: runs
-        description: "Number of runs for the issue (all runs on the summary row)."
+        description: "Issue number when applicable."
       - name: spend_usd
-        description: "Total actual cost in USD for the issue (all issues on the summary row)."
-      - name: issue_target_usd
-        description: "Per-issue target budget in USD."
-      - name: issue_cap_usd
-        description: "Per-issue cap budget in USD."
-      - name: under_target
-        description: "True when spend is at or below the target."
-      - name: under_cap
-        description: "True when spend is at or below the cap."
-
-  - name: agg_spend_by_pr
-    meta:
-      grain: one row per pull request and issue
-    description: "One row per pull request and issue for runs that recorded a PR."
-    columns:
-      - name: pr
-        description: "Pull request number."
-        data_tests:
-          - not_null
-      - name: issue
-        description: "Issue number the PR's runs belong to."
-      - name: runs
-        description: "Runs that touched this PR and issue."
-      - name: spend_usd
-        description: "Sum of actual cost in USD."
-      - name: predicted_usd
-        description: "Sum of predicted cost in USD."
-      - name: first_run_at_utc
-        description: "Earliest run start in UTC."
-      - name: last_outcome
-        description: "Outcome of the latest run."
-
-  - name: fct_planned_work_forecast
-    meta:
-      grain: one row per open non-epic issue
-    description: "One row per open non-epic issue with a cost estimate, basis, and range."
-    data_tests:
-      - unique:
-          column_name: issue
-      - not_null:
-          column_name: issue
-      - not_null:
-          column_name: estimate_usd
-    columns:
-      - name: issue
-        description: "Issue number."
-      - name: title
-        description: "Issue title from the backlog seed."
-      - name: priority
-        description: "priority label, or none."
-      - name: risk
-        description: "risk label, or unlabeled."
-      - name: is_selected
-        description: "True when the issue carries factory:selected."
+        description: "Total spend for issue, PR, or compliance rows."
+      - name: work_type
+        description: "Normalized work type for work_type rows."
+      - name: grain
+        description: "Forecast grouping: issue or complexity."
       - name: estimate_usd
-        description: "Point estimate in USD, never above the issue cap."
-      - name: predicted_basis
-        description: "approved spec, history median, or target default."
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: ["approved spec", "history median", "target default"]
-      - name: low_usd
-        description: "Low end of the range, or the point estimate when history is thin."
-      - name: high_usd
-        description: "High end of the range, or the point estimate when history is thin."
-      - name: range_note
-        description: "range, or not enough history when fewer than 5 issues have spend."
+        description: "Planned-work point estimate in USD."
 
-  - name: rpt_forecast_summary
+  - name: mart_model_spend
     meta:
-      grain: one row for the forecast
-    description: "One row: selected-work forecast against remaining month and week budget."
+      grain: one row per model grain and model key
+    description: >-
+      Spend and gate rate by model, plus efficiency metrics by model × harness × provider.
+    data_tests:
+      - not_null:
+          column_name: model_grain
+      - not_null:
+          column_name: model_key
     columns:
-      - name: planned_count
-        description: "Selected non-epic issues."
-        data_tests:
-          - not_null
-      - name: forecast_usd
-        description: "Sum of selected estimates."
-      - name: low_usd
-        description: "Sum of selected lows."
-      - name: high_usd
-        description: "Sum of selected highs."
-      - name: month_budget_remaining
-        description: "Monthly budget minus month-to-date variable spend."
-      - name: week_budget_remaining
-        description: "Weekly budget minus trailing-seven-day spend."
-      - name: verdict
-        description: "Whether selected work fits the remaining monthly budget."
+      - name: model_grain
+        description: "model | efficiency"
+      - name: model_key
+        description: "model_id or efficiency_grain_key."
+      - name: model_id
+        description: "Normalized model for model-grain rows."
+      - name: spend_usd
+        description: "Total spend for model-grain rows."
+      - name: efficiency_grain_key
+        description: "model::harness::provider for efficiency rows."

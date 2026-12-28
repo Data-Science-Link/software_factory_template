@@ -36,7 +36,9 @@ from pathlib import Path
 
 path = Path(sys.argv[1])
 base = json.loads(path.read_text(encoding="utf-8"))
-if isinstance(base, list) and base:
+if isinstance(base, dict) and isinstance(base.get("rows"), list) and base["rows"]:
+    template = dict(base["rows"][0])
+elif isinstance(base, list) and base:
     template = dict(base[0])
 else:
     template = {

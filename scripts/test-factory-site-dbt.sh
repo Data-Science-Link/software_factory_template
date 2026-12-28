@@ -42,7 +42,9 @@ render_dbt() {
   local out="$2"
   local data="$3"
   mkdir -p "$data/marts"
-  cp tests/site-data/sample-marts/*.json "$data/marts/" 2>/dev/null || true
+  "$PYTHON" scripts/factory-site-data.py \
+    --source tests/site-data/sample-marts \
+    --out "$data/marts" >/dev/null
   "$PYTHON" scripts/factory-site.py \
     --repo-root "$root" \
     --out "$out" \
@@ -61,12 +63,9 @@ html1="$out1/architecture.html"
 if "$PYTHON" - "$html1" <<'PY'
 import re, sys
 html = open(sys.argv[1], encoding="utf-8").read()
-# 1 seed + 1 staging + 9 marts = 11 resource nodes
-models = ["agent_runs", "stg_agent_runs", "fct_agent_runs",
-          "agg_spend_daily", "agg_spend_by_issue", "agg_spend_by_model",
-          "fct_forecast_vs_actual", "rpt_run_rate", "agg_spend_weekly",
-          "agg_spend_monthly", "rpt_issue_target_compliance",
-          "mart_model_efficiency", "mart_monthly_cfo", "mart_spend_by_work_type"]
+# 1 seed + 4 logical marts
+models = ["agent_runs", "fct_agent_runs", "mart_period_spend",
+          "mart_work_spend", "mart_model_spend"]
 for m in models:
     if m not in html:
         raise SystemExit("missing model %s" % m)
@@ -76,9 +75,8 @@ if 'href="#model-fct_agent_runs"' not in html and "fct_agent_runs" not in html:
     raise SystemExit("missing fct link")
 if "Upstream:" not in html or "Downstream:" not in html:
     raise SystemExit("missing lineage links")
-# stg -> fct edge in text
-if "stg_agent_runs" not in html or "agent_runs" not in html:
-    raise SystemExit("missing parent names")
+if "agent_runs" not in html or "fct_agent_runs" not in html:
+    raise SystemExit("missing seed/fact names")
 PY
 then
   pass "every fixture model appears with upstream/downstream lineage"
@@ -113,8 +111,8 @@ out_miss="$tmpdir/out_miss"
 data_miss="$tmpdir/data_miss"
 setup_repo "$repo_miss"
 render_dbt "$repo_miss" "$out_miss" "$data_miss"
-if grep -q "stg_agent_runs" "$out_miss/architecture.html" \
-   && grep -q "mart_monthly_cfo" "$out_miss/architecture.html" \
+if grep -q "mart_period_spend" "$out_miss/architecture.html" \
+   && grep -q "mart_work_spend" "$out_miss/architecture.html" \
    && ! grep -q "This tab is not available yet" "$out_miss/architecture.html"; then
   pass "missing manifest falls back to offline DAG discovery"
 else
@@ -128,7 +126,7 @@ data_empty="$tmpdir/data_empty"
 setup_repo "$repo_empty"
 install_manifest "$repo_empty" tests/site/fixtures/manifest-empty.json
 render_dbt "$repo_empty" "$out_empty" "$data_empty"
-if grep -q "mart_model_efficiency" "$out_empty/architecture.html" \
+if grep -q "mart_model_spend" "$out_empty/architecture.html" \
    && grep -q 'class="dbt-lineage"' "$out_empty/architecture.html" \
    && ! grep -q "no models or seeds" "$out_empty/architecture.html"; then
   pass "zero-node manifest merges offline models"
@@ -170,7 +168,6 @@ from pathlib import Path
 import yaml
 
 roots = [
-    Path("factory/dbt/models/staging/schema.yml"),
     Path("factory/dbt/models/marts/schema.yml"),
 ]
 for path in roots:
@@ -197,7 +194,7 @@ build_log="$tmpdir/sample-build.log"
 if bash scripts/factory-site-build.sh --sample >"$build_log" 2>&1 \
    && [ -f site/architecture.html ] \
    && [ -f site/dbt.html ] \
-   && grep -q "stg_agent_runs" site/architecture.html \
+   && grep -q "mart_period_spend" site/architecture.html \
    && grep -q "manifest fixture" "$build_log"; then
   pass "--sample build copies manifest fixture and renders dbt tab"
 else
@@ -205,7 +202,7 @@ else
   tail -20 "$build_log" 2>/dev/null || true
 fi
 
-# ---- 9. Offline manifest export includes CFO marts + metadata ----
+# ---- 9. Offline manifest export includes four marts + metadata ----
 manifest_json="$tmpdir/offline-manifest.json"
 if "$PYTHON" scripts/factory-site-dbt-export.py \
     --repo-root "$ROOT" \
@@ -215,7 +212,7 @@ if "$PYTHON" scripts/factory-site-dbt-export.py \
 import json, sys
 data = json.load(open(sys.argv[1], encoding="utf-8"))
 nodes = data.get("nodes") or {}
-for name in ("mart_model_efficiency", "mart_monthly_cfo", "mart_spend_by_work_type"):
+for name in ("mart_period_spend", "mart_work_spend", "mart_model_spend"):
     uid = f"model.factory.{name}"
     node = nodes.get(uid)
     if not node:
@@ -223,19 +220,19 @@ for name in ("mart_model_efficiency", "mart_monthly_cfo", "mart_spend_by_work_ty
     cols = node.get("columns") or {}
     if len(cols) < 3:
         raise SystemExit("%s column metadata thin" % name)
-model_uid = uid
+model_uid = f"model.factory.fct_agent_runs"
 tests = [
     n for n in nodes.values()
     if isinstance(n, dict) and n.get("resource_type") == "test"
     and model_uid in ((n.get("depends_on") or {}).get("nodes") or [])
 ]
 if not tests:
-    raise SystemExit("no tests linked to %s" % name)
+    raise SystemExit("no tests linked to fct_agent_runs")
 PY
 then
-  pass "offline manifest export lists CFO marts with columns and tests"
+  pass "offline manifest export lists four marts with columns and tests"
 else
-  fail "offline manifest export lists CFO marts with columns and tests"
+  fail "offline manifest export lists four marts with columns and tests"
 fi
 
 # ---- 10. Interactive dbt controls in rendered HTML ----
@@ -243,18 +240,21 @@ if grep -q 'id="dbt-filter-bar"' "$html1" \
    && grep -q 'id="dbt-model-search"' "$html1" \
    && grep -q 'id="dbt-lineage-clear"' "$html1" \
    && grep -q 'dbt-meta-badge' "$html1" \
-   && grep -q 'data-model="mart_monthly_cfo"' "$html1" \
+   && grep -q 'data-model="mart_period_spend"' "$html1" \
    && grep -q 'id="dbt-lineage-graph"' "$html1"; then
-  pass "dbt tab renders search, badges, lineage graph data, and CFO nodes"
+  pass "dbt tab renders search, badges, lineage graph data, and period mart nodes"
 else
-  fail "dbt tab renders search, badges, lineage graph data, and CFO nodes"
+  fail "dbt tab renders search, badges, lineage graph data, and period mart nodes"
 fi
 
 # ---- 11a. Cross-tab Financials pacing and Backlog filter UX on same build ----
 data_all="$tmpdir/data_all"
 out_all="$tmpdir/out_all"
 mkdir -p "$data_all"
-cp tests/site-data/sample-marts/*.json "$data_all/marts/" 2>/dev/null || mkdir -p "$data_all/marts" && cp tests/site-data/sample-marts/*.json "$data_all/marts/"
+mkdir -p "$data_all/marts"
+"$PYTHON" scripts/factory-site-data.py \
+  --source tests/site-data/sample-marts \
+  --out "$data_all/marts" >/dev/null
 if [ -f tests/site/fixtures/issues.json ]; then
   cp tests/site/fixtures/issues.json "$data_all/backlog.json"
 fi
@@ -284,13 +284,13 @@ down = re.search(r"<strong>Downstream:</strong>\s*(.*?)</p>", block, re.S)
 if not down:
     raise SystemExit("downstream missing")
 links = re.findall(r'href="#model-([^"]+)"', down.group(1))
-if len(links) < 7:
+if len(links) < 3:
     raise SystemExit("downstream count %d" % len(links))
 PY
 then
-  pass "wide graph lists seven-plus mart downstream links from fct"
+  pass "fct_agent_runs lists downstream links to the three spend marts"
 else
-  fail "wide graph lists seven-plus mart downstream links from fct"
+  fail "fct_agent_runs lists downstream links to the three spend marts"
 fi
 
 echo ""
