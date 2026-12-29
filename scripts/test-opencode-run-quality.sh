@@ -110,6 +110,35 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Redacted exports: identical input_hash still fails no_loops
+run --session "$fix/session-redacted-same-hash.json" --role build --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["no_loops"] is False, s
+print("ok")
+PY
+then
+  ok "redacted export: three identical input_hash fails no_loops"
+else
+  bad "redacted export: three identical input_hash fails no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
+run --session "$fix/session-redacted-distinct-hash.json" --role build --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["no_loops"] is True, s
+print("ok")
+PY
+then
+  ok "redacted export: distinct input_hash passes no_loops"
+else
+  bad "redacted export: distinct input_hash passes no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
 # Repeated identical tool calls fail no_loops
 run --session "$fix/session-repeat-read.json" --role spec --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'

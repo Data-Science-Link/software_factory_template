@@ -81,7 +81,11 @@ for s in data if isinstance(data, list) else []:
     for id in $ids; do
       n=$((n + 1))
       out="$art/usage/session-$n.json"
-      if ! (cd "$dir" && timeout 30 "$oc" export "$id" --sanitize >"$out" 2>/dev/null) \
+      export_py="$here/opencode-session-export.py"
+      if [ -f "$export_py" ] && python3 "$export_py" "$id" "$dir" >"$out" 2>/dev/null \
+        && python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$out" 2>/dev/null; then
+        :
+      elif ! (cd "$dir" && timeout 30 "$oc" export "$id" --sanitize >"$out" 2>/dev/null) \
         || ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$out" 2>/dev/null; then
         rm -f "$out"; say "session $n: export failed"
       fi

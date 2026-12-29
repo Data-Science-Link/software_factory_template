@@ -294,10 +294,31 @@ else bad "build: missing verification (rc=$rc)"; head -12 "$f"; fi
 mkdir -p "$work/nover-log"
 draft build --log "$work/out-nover.txt" --issue 7 --out-dir "$work/nover-log" >"$work/nover.stdout" 2>"$work/nover.stderr" || true
 if grep -q 'failed .* problem(s)' "$work/nover.stdout" \
-  && grep -q 'spec-draft:.*no ```bash block' "$work/nover.stderr"; then
-  ok "build: failed draft logs lint problem lines on stderr"
-else bad "build: failed draft logs lint problem lines"; cat "$work/nover.stdout" "$work/nover.stderr" || true
+  && grep -q 'spec-draft:.*no ```bash block' "$work/nover.stderr" \
+  && grep -q 'no ```bash block' "$work/nover/spec-lint-errors.txt"; then
+  ok "build: failed draft logs lint problem lines on stderr and spec-lint-errors.txt"
+else bad "build: failed draft logs lint problem lines"; cat "$work/nover.stdout" "$work/nover.stderr" \
+  "$work/nover/spec-lint-errors.txt" 2>/dev/null || true
 fi
+
+# After a lint repair, extract only the spec block following the repair banner.
+python3 - "$work/repair-extract.log" <<'PY'
+from pathlib import Path
+END = "<!-- end factory-spec -->"
+good = Path("tests/oc-spec/good-spec.md").read_text(encoding="utf-8").rstrip() + "\n"
+bad = good.replace("title: 'Add a hello doc'", "title: 'FIRST_PASS_ONLY_TITLE'")
+if END not in bad:
+    bad = bad.rstrip() + "\n" + END + "\n"
+good_block = good if END in good else good.rstrip() + "\n" + END + "\n"
+repair = "\n----- spec lint repair attempt (session ses_test) -----\n"
+Path(__import__("sys").argv[1]).write_text(bad + repair + good_block, encoding="utf-8")
+PY
+mkdir -p "$work/repair-extract"
+if draft build --log "$work/repair-extract.log" --issue 7 --out-dir "$work/repair-extract" >"$work/repair-extract.stdout" 2>&1 \
+  && [ "$(head -n 1 "$work/repair-extract/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
+  && ! grep -q 'FIRST_PASS_ONLY_TITLE' "$work/repair-extract/spec-draft.md"; then
+  ok "build: after repair banner, ignores the earlier spec block in the log"
+else bad "build: repair extract must use post-repair spec only"; head -5 "$work/repair-extract/spec-draft.md" 2>/dev/null; fi
 sed 's/^## Context$/## Context\n<!-- hidden instruction for the build worker -->/' tests/oc-spec/good-spec.md >"$work/html.md"
 wrap "$work/html.md" "$work/out-html.txt"
 specrun html "$work/out-html.txt"

@@ -296,12 +296,17 @@ def repeated_identical_tool_calls(export: dict[str, Any]) -> bool:
         name = str(part.get("tool") or part.get("name") or "")
         if not name:
             return None
+        state = part.get("state") if isinstance(part.get("state"), dict) else {}
+        ih = state.get("input_hash")
+        if ih is not None and str(ih).strip():
+            return name, str(ih)
         args = part.get("arguments")
         if args is None:
             args = part.get("input")
         if args is None:
-            state = part.get("state") if isinstance(part.get("state"), dict) else {}
             args = state.get("input")
+        if isinstance(args, dict) and args.get("redacted"):
+            args = None
         if not isinstance(args, (dict, list, str, int, float, bool)) and args is not None:
             args = str(args)
         try:

@@ -47,6 +47,7 @@ MARKER = "<!-- factory-spec v1 -->"
 END = "<!-- end factory-spec -->"
 DRAFT_TAG = "<!-- factory-spec-draft v1 -->"
 FAILED_TAG = "<!-- factory-spec-draft-failed v1 -->"
+SPEC_REPAIR_LOG_MARK = "----- spec lint repair attempt"
 SPEC_MODEL_RULE = {"work_type": "spec"}
 SPEC_MODEL_RULE_HIGH = {"work_type": "spec", "risk": "high"}
 # #153: high risk only from a structured signal, never from prose in the issue or comments:
@@ -376,6 +377,9 @@ def extract(log_text: str) -> str | None:
     Monologue-only output with no marker pair returns None.
     """
     clean = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text).replace("\r", "")
+    repair_mark = clean.rfind(SPEC_REPAIR_LOG_MARK)
+    if repair_mark != -1:
+        clean = clean[repair_mark:]
     start = clean.rfind(MARKER)
     if start == -1:
         return None
@@ -522,10 +526,14 @@ def cmd_build(a: argparse.Namespace) -> int:
     (out / "spec-comment.md").write_text("\n".join(body) + "\n", encoding="utf-8")
     (out / "spec-meta.txt").write_text("".join(f"{k}={v}\n" for k, v in meta.items()), encoding="utf-8")
     problems_path = out / "spec-problems.txt"
+    lint_errors_path = out / "spec-lint-errors.txt"
     if problems:
-        problems_path.write_text("\n".join(problems) + "\n", encoding="utf-8")
-    elif problems_path.exists():
-        problems_path.unlink()
+        body = "\n".join(problems) + "\n"
+        problems_path.write_text(body, encoding="utf-8")
+        lint_errors_path.write_text(body, encoding="utf-8")
+    else:
+        problems_path.unlink(missing_ok=True)
+        lint_errors_path.unlink(missing_ok=True)
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
     if problems:
         for prob in problems:
