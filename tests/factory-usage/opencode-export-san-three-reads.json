@@ -1,0 +1,13 @@
+{
+  "info": { "id": "ses_hash_test", "tokens": { "input": 1, "output": 1, "reasoning": 0, "cache": { "read": 0, "write": 0 } } },
+  "messages": [
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        { "type": "tool", "tool": "read", "id": "prt_1", "state": { "status": "completed", "input": { "redacted": "tool-input" } } },
+        { "type": "tool", "tool": "read", "id": "prt_2", "state": { "status": "completed", "input": { "redacted": "tool-input" } } },
+        { "type": "tool", "tool": "read", "id": "prt_3", "state": { "status": "completed", "input": { "redacted": "tool-input" } } }
+      ]
+    }
+  ]
+}

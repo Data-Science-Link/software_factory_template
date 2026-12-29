@@ -526,14 +526,8 @@ def cmd_build(a: argparse.Namespace) -> int:
     (out / "spec-comment.md").write_text("\n".join(body) + "\n", encoding="utf-8")
     (out / "spec-meta.txt").write_text("".join(f"{k}={v}\n" for k, v in meta.items()), encoding="utf-8")
     problems_path = out / "spec-problems.txt"
-    lint_errors_path = out / "spec-lint-errors.txt"
     if problems:
-        body = "\n".join(problems) + "\n"
-        problems_path.write_text(body, encoding="utf-8")
-        lint_errors_path.write_text(body, encoding="utf-8")
-    else:
-        problems_path.unlink(missing_ok=True)
-        lint_errors_path.unlink(missing_ok=True)
+        problems_path.write_text("\n".join(problems) + "\n", encoding="utf-8")
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
     if problems:
         for prob in problems:

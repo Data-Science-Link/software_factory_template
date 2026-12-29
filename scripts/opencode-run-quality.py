@@ -412,34 +412,12 @@ def score_session(
     tokens = info.get("tokens") if isinstance(info.get("tokens"), dict) else {}
     cache = tokens.get("cache") if isinstance(tokens.get("cache"), dict) else {}
 
-    assistant_turns = 0
-    tool_calls = 0
-    steps = 0
-    visible_text_chars = 0
-    tool_errors = 0
-    for message in messages:
-        if not isinstance(message, dict):
-            continue
-        minfo = message.get("info") if isinstance(message.get("info"), dict) else {}
-        role_name = minfo.get("role")
-        parts = message.get("parts") if isinstance(message.get("parts"), list) else []
-        if role_name == "assistant":
-            assistant_turns += 1
-        for part in parts:
-            if not isinstance(part, dict):
-                continue
-            ptype = part.get("type")
-            if ptype == "step-start":
-                steps += 1
-            elif ptype == "tool":
-                tool_calls += 1
-                state = part.get("state") if isinstance(part.get("state"), dict) else {}
-                if state.get("status") in {"error", "failed"}:
-                    tool_errors += 1
-            elif ptype == "text" and role_name == "assistant":
-                text = part.get("text")
-                if isinstance(text, str):
-                    visible_text_chars += len(text)
+    counts = count_session_messages(messages)
+    assistant_turns = counts["assistant_turns"]
+    tool_calls = counts["tool_calls"]
+    steps = counts["steps"]
+    visible_text_chars = counts["visible_text_chars"]
+    tool_errors = counts["tool_errors"]
 
     raw_in = _int(tokens.get("input"))
     tokens_cached = _int(cache.get("read"))
@@ -497,10 +475,12 @@ def score_session(
     }
 
 
-def message_row_stats(messages: list[Any]) -> dict[str, int]:
+def count_session_messages(messages: list[Any]) -> dict[str, int]:
     assistant_turns = 0
     tool_calls = 0
+    steps = 0
     visible_text_chars = 0
+    tool_errors = 0
     for message in messages:
         if not isinstance(message, dict):
             continue
@@ -513,8 +493,13 @@ def message_row_stats(messages: list[Any]) -> dict[str, int]:
             if not isinstance(part, dict):
                 continue
             ptype = part.get("type")
-            if ptype == "tool":
+            if ptype == "step-start":
+                steps += 1
+            elif ptype == "tool":
                 tool_calls += 1
+                state = part.get("state") if isinstance(part.get("state"), dict) else {}
+                if state.get("status") in {"error", "failed"}:
+                    tool_errors += 1
             elif ptype == "text" and role_name == "assistant":
                 text = part.get("text")
                 if isinstance(text, str):
@@ -522,7 +507,9 @@ def message_row_stats(messages: list[Any]) -> dict[str, int]:
     return {
         "assistant_turns": assistant_turns,
         "tool_calls": tool_calls,
+        "steps": steps,
         "visible_text_chars": visible_text_chars,
+        "tool_errors": tool_errors,
     }
 
 
@@ -548,38 +535,34 @@ def sole_session_breakdown(
     score: dict[str, Any],
     repair_attempts: int,
 ) -> list[dict[str, Any]]:
-    def row(label: str, stats: dict[str, int]) -> dict[str, Any]:
-        return {
-            "label": label,
-            "agent": score.get("agent"),
-            "assistant_turns": stats["assistant_turns"],
-            "tool_calls": stats["tool_calls"],
-            "tokens_out": 0,
-            "tokens_reasoning": 0,
-            "duration_s": score.get("duration_s"),
-            "session_good": score.get("session_good"),
-        }
-
+    full_row = {
+        "label": "initial",
+        "agent": score.get("agent"),
+        "assistant_turns": score.get("assistant_turns"),
+        "tool_calls": score.get("tool_calls"),
+        "tokens_out": score.get("tokens_out"),
+        "tokens_reasoning": score.get("tokens_reasoning"),
+        "duration_s": score.get("duration_s"),
+        "session_good": score.get("session_good"),
+    }
     if repair_attempts <= 0:
-        return [
-            {
-                "label": "initial",
-                "agent": score.get("agent"),
-                "assistant_turns": score.get("assistant_turns"),
-                "tool_calls": score.get("tool_calls"),
-                "tokens_out": score.get("tokens_out"),
-                "tokens_reasoning": score.get("tokens_reasoning"),
-                "duration_s": score.get("duration_s"),
-                "session_good": score.get("session_good"),
-            }
-        ]
+        return [full_row]
     messages = export.get("messages") if isinstance(export.get("messages"), list) else []
     split = repair_split_index(messages)
     if split is None:
-        return []
-    before = message_row_stats(messages[:split])
-    after = message_row_stats(messages[split:])
-    return [row("initial", before), row("repair", after)]
+        return [full_row]
+    rows = []
+    for label, chunk in (("initial", messages[:split]), ("repair", messages[split:])):
+        c = count_session_messages(chunk)
+        rows.append({
+            "label": label,
+            "agent": score.get("agent"),
+            "assistant_turns": c["assistant_turns"],
+            "tool_calls": c["tool_calls"],
+            "duration_s": score.get("duration_s"),
+            "session_good": score.get("session_good"),
+        })
+    return rows
 
 
 def session_labels(count: int) -> list[str]:
