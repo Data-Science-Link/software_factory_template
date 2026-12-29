@@ -13,11 +13,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-DEFAULT_MAX_BYTES = 72_000
-TREE_MAX_LINES = 60
-TREE_MAX_BYTES = 8_000
-MAX_FILES = 6
-PER_FILE_BYTES = 10_000
+DEFAULT_MAX_BYTES = 15_000
+TREE_MAX_LINES = 40
+TREE_MAX_BYTES = 4_000
+MAX_FILES = 5
+PER_FILE_BYTES = 6_000
+AGENTS_MD_MAX_BYTES = 3_072
 PATH_RE = re.compile(r"`([^`]+)`|(?:^|[\s(])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)")
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
 EXCLUDE_PREFIXES = ("factory/specs/", "factory/runs/", "docs/")
@@ -78,13 +79,35 @@ def clip_bytes(text: str, limit: int) -> str:
     return raw[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(raw) - keep} bytes]"
 
 
+def root_doc_basename(name: str) -> bool:
+    if name == "FILES.md":
+        return True
+    for prefix in ("README", "ROADMAP", "CHANGELOG"):
+        if name == prefix or name.startswith(prefix + ".") or name.startswith(prefix + "_"):
+            return True
+    return False
+
+
 def excluded_path(path: str) -> bool:
     path = path.lstrip("./")
     if not path:
         return True
     if path.split("/")[-1] in LOCKFILE_NAMES:
         return True
+    if "/" not in path and root_doc_basename(path.split("/")[-1]):
+        return True
     return any(path.startswith(p) for p in EXCLUDE_PREFIXES)
+
+
+def agents_md_too_large(repo: Path, path: str) -> bool:
+    base = path.rsplit("/", 1)[-1]
+    if base != "AGENTS.md":
+        return False
+    full = repo / path
+    try:
+        return full.is_file() and full.stat().st_size > AGENTS_MD_MAX_BYTES
+    except OSError:
+        return True
 
 
 def list_tracked(repo: Path) -> list[str]:
@@ -97,7 +120,13 @@ def list_tracked(repo: Path) -> list[str]:
         ).stdout
     except (OSError, subprocess.CalledProcessError):
         return []
-    return [ln for ln in out.splitlines() if ln.strip() and not excluded_path(ln.strip())]
+    rows: list[str] = []
+    for ln in out.splitlines():
+        ln = ln.strip()
+        if not ln or excluded_path(ln) or agents_md_too_large(repo, ln):
+            continue
+        rows.append(ln)
+    return rows
 
 
 def repo_tree(repo: Path, focus_dirs: list[str]) -> str:
@@ -186,6 +215,8 @@ def score_candidates(repo: Path, paths: list[str], terms: list[str]) -> list[str
     def add(path: str, weight: int) -> None:
         path = path.lstrip("./")
         if not path or path in seen or ".." in path or excluded_path(path):
+            return
+        if agents_md_too_large(repo, path):
             return
         full = repo / path
         if not full.is_file():

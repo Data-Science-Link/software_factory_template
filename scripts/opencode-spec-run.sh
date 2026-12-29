@@ -65,15 +65,15 @@ agent = (cfg.get("agent") or {}).get("factory-spec") or {}
 print(agent.get("steps", 14))
 PY
 )"
-case "$step_cap" in '' | *[!0-9]*) step_cap=14 ;; esac
-stop_explore=$(( step_cap > 3 ? step_cap - 3 : 1 ))
+case "$step_cap" in '' | *[!0-9]*) step_cap=10 ;; esac
+stop_explore=$(( step_cap > 2 ? step_cap - 2 : 1 ))
 
 static_prefix="$(bash "$here/opencode-prompt.sh" spec)"
 prompt="${static_prefix}
 Per-run front matter issue number: ${OC_ISSUE_NUMBER}
 Per-run Worker prompt opener: Read issue #${OC_ISSUE_NUMBER} and the approved spec first
 
-Step budget: You have ${step_cap} steps. By step ${stop_explore} you MUST stop exploring (no more read/glob/grep) and output the full spec between <!-- factory-spec v1 --> and <!-- end factory-spec -->.
+Step budget: You have ${step_cap} steps total. The harness pre-seed below already includes the main source excerpts — do not re-read README, ROADMAP, AGENTS.md, or other root docs. Read at most 2–3 additional paths if the issue names something missing from the pre-seed. By step ${stop_explore} you MUST stop exploring (no more read/glob/grep) and output the full spec between <!-- factory-spec v1 --> and <!-- end factory-spec -->.
 
 <issue-context>
 ${context}
@@ -197,7 +197,7 @@ if [ "$draft_status" = failed ] && [ -s "$OC_ARTIFACT_DIR/spec-problems.txt" ]; 
   else
     repair_attempts=1
     if [ "$no_spec" -eq 1 ]; then
-      repair_msg="Output the spec now from what you have already read; no more exploration. Emit one complete spec between <!-- factory-spec v1 --> and <!-- end factory-spec --> only. Harness lint errors to fix:
+      repair_msg="Stop reading. Output the complete spec now between <!-- factory-spec v1 --> and <!-- end factory-spec -->, using only what you have already read. No tools; no exploration. Harness lint errors to fix if any:
 ${lint_errors}"
     else
       repair_msg="The previous spec draft failed harness lint/checks. Output one corrected spec only between <!-- factory-spec v1 --> and <!-- end factory-spec -->. No exploration. Fix every error:

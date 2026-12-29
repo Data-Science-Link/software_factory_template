@@ -32,7 +32,6 @@ prior = float(start.get("prior_spend_usd") or 0)
 cap = float(start.get("cap_usd") or 1.0)
 target = float(start.get("issue_target_usd") or 0.15)
 predicted = float(start.get("predicted_cost_usd") or 0)
-run_cap = predicted * 2 if predicted > 0 else cap
 
 def parse_cost_usd(text: str) -> float | None:
     m = re.search(r"OpenCode-reported cost:\s*\$([0-9]+(?:\.[0-9]+)?)", text)
@@ -65,13 +64,6 @@ if prior + spent + estimate > cap + 1e-9:
     print(
         f"spec-repair: skip repair (issue cap): prior ${prior:.4f} + spent ${spent:.4f} "
         f"+ estimate ${estimate:.4f} > cap ${cap:.2f}",
-        file=sys.stderr,
-    )
-    raise SystemExit(1)
-if spent + estimate > run_cap + 1e-9:
-    print(
-        f"spec-repair: skip repair (run cap): spent ${spent:.4f} + estimate ${estimate:.4f} "
-        f"> run cap ${run_cap:.4f}",
         file=sys.stderr,
     )
     raise SystemExit(1)

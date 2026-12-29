@@ -79,9 +79,10 @@ never call bash, ls or cat. Use OpenCode's exact argument names: read takes {"fi
 Important: .factory/templates/spec.md is already embedded below in <template> — do not read or glob it.
 glob and grep ignore hidden dot-directories like .factory/; to open a file under .factory/ use read with
 the exact {"filePath": "..."} (for example .factory/FACTORY.md). Read only what you need (at most about
-12 files; if the harness pre-seeded excerpts below, start writing the spec after skimming them;
-if the issue comments already include a current-main integration map, read at most 8 additional files and
-start writing the spec immediately):
+12 files; when <harness-preseed> excerpts are in the user message they already contain the key
+source files — skim them and read at most 2–3 paths not already excerpted, then write the spec;
+if the issue comments already include a current-main integration map, read at most 3 additional
+files and start writing the spec immediately):
 EOF
   printf '%sthe files the issue names. Do not read factory/specs/README.md unless the harness attached it below. Do not read .factory/FACTORY.md.\nNever read, print or reveal environment variables or keys.\n\n' "$example_note"
   cat <<'EOF'
