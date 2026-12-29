@@ -200,6 +200,36 @@ else
   "$PYTHON" scripts/factory-reusable-check.py --strict | head -40 || true
 fi
 
+# #372: reusable /oc run and fix persist adopter deps under /tmp; no runner.temp in job env.
+for wf in reusable-opencode-run.yml reusable-opencode-fix.yml; do
+  for wfroot in "$docs" "$root/.github/workflows"; do
+    f="$wfroot/$wf"
+    label="${wfroot##*/}/$wf"
+    if [ ! -f "$f" ]; then
+      bad "$label missing"
+      continue
+    fi
+    if grep -q 'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d' "$f" \
+      && grep -q 'enable-cache: true' "$f" \
+      && grep -q '/tmp/oc-verify-uv-cache' "$f" \
+      && grep -q 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9' "$f" \
+      && grep -q '/tmp/oc-verify-pip-cache' "$f" \
+      && grep -q 'hashFiles(' "$f" \
+      && grep -q 'cache-mode: write' "$f" \
+      && grep -q 'UV_CACHE_DIR: /tmp/oc-verify-uv-cache' "$f" \
+      && grep -q 'PIP_CACHE_DIR: /tmp/oc-verify-pip-cache' "$f"; then
+      ok "$label caches adopter deps under /tmp with pinned uv/cache actions"
+    else
+      bad "$label missing uv/pip cache contract (#372)"
+    fi
+    if grep -nE '^[[:space:]]+(UV_CACHE_DIR|PIP_CACHE_DIR|FACTORY_TEMPLATE_DIR):.*\$\{\{[[:space:]]*runner\.' "$f"; then
+      bad "$label puts runner context in env"
+    else
+      ok "$label has no runner.temp in cache env"
+    fi
+  done
+done
+
 if bash scripts/test-reusable-pr-check-product-tests.sh >/dev/null 2>&1; then
   ok "product tests/ tree skips template fixture self-tests"
 else

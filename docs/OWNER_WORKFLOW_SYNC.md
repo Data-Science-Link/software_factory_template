@@ -25,6 +25,8 @@ Reuse these 40-character pins everywhere (from template `main` workflows):
 | `actions/upload-pages-artifact` | `fc324d3547104276b827a68afc52ff2a11cc49c9` # v5.0.0 |
 | `actions/deploy-pages` | `368f82528645a54fb793d4d04e342629a3f51346` # v5.0.1 |
 | `step-security/harden-runner` | `46b06cea07f9e64621fdf066ba77ac6915163d43` # v2.22.3 |
+| `astral-sh/setup-uv` | `1db35dd8eee11c5894872e0b383ae6c406cf738d` # v10.4.0 |
+| `actions/cache` | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` # v6.1.0 |
 
 **Verify:** `python3 scripts/factory-audit-workflows.py --json | grep action_pin` — every workflow file should show `pass` for `action_pin`.
 
