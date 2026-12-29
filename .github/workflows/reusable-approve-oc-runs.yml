@@ -1,0 +1,37 @@
+# Ready to paste into .github/workflows/reusable-approve-oc-runs.yml in the template repository (owner paste).
+# Product repos invoke this from docs/reusable-workflows/callers/approve-oc-runs.yml (#214, #74).
+# Sweeps held pr-check/secret-scan runs for same-repo oc/ branches; never checks out PR code.
+name: reusable-approve-oc-runs
+
+on:
+  workflow_call: {}
+
+permissions: {}
+
+jobs:
+  approve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Approve held runs for same-repo oc branches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            ids=$(gh api --paginate "repos/$REPO/actions/runs?event=pull_request&status=action_required&per_page=100" \
+              --jq '.workflow_runs[] | select((.head_branch // "") | startswith("oc/")) | select(.head_repository.full_name == env.REPO) | select(.path == ".github/workflows/pr-check.yml" or .path == ".github/workflows/secret-scan.yml") | .id')
+            if [ -n "$ids" ]; then
+              while IFS= read -r id; do
+                [ -z "$id" ] && continue
+                echo "Approving run $id"
+                if ! gh api -X POST "repos/$REPO/actions/runs/$id/approve"; then
+                  echo "::warning::Failed to approve run $id (GITHUB_TOKEN may be refused for bot-created runs)"
+                fi
+              done <<< "$ids"
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep 10; fi
+          done

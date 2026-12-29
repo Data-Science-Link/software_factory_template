@@ -88,12 +88,17 @@ for rel in \
   .github/workflows/opencode-fix.yml \
   .github/workflows/opencode-run.yml \
   .github/workflows/opencode-spec.yml \
-  .github/workflows/pr-check.yml; do
+  .github/workflows/pr-check.yml \
+  .github/workflows/approve-oc-runs.yml; do
   assert_file "scaffold $rel" "$repo/$rel"
 done
 wf_n="$(find "$repo/.github/workflows" -maxdepth 1 -name '*.yml' | wc -l | tr -d ' ')"
-[ "$wf_n" -eq 5 ] && ok "five caller workflows under .github/workflows" \
-  || bad "five caller workflows under .github/workflows (got $wf_n)"
+[ "$wf_n" -eq 6 ] && ok "six caller workflows under .github/workflows" \
+  || bad "six caller workflows under .github/workflows (got $wf_n)"
+
+grep -q 'workflows: \[opencode-run, opencode-fix\]' "$repo/.github/workflows/approve-oc-runs.yml" \
+  && ok "approve-oc-runs listens to opencode-run and opencode-fix" \
+  || bad "approve-oc-runs opencode-run/fix workflow_run"
 
 mode="$(python3 -c "import yaml; print(yaml.safe_load(open('$repo/.factory/mode.yml'))['mode'])")"
 [ "$mode" = product ] && ok "mode is product" || bad "mode is product (got $mode)"

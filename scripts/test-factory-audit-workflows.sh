@@ -88,21 +88,22 @@ YML
 cat >"$pass_dir/approve-oc-runs.yml" <<'YML'
 name: approve-oc-runs
 on:
-  pull_request_target:
   workflow_run:
-    workflows: [pr-check, secret-scan]
-    types: [requested]
+    workflows: [opencode-spike, opencode-fix]
+    types: [completed]
+  workflow_dispatch:
 permissions: {}
 jobs:
   approve:
-    if: >-
-      startsWith(github.event.pull_request.head.ref, 'oc/') &&
-      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       actions: write
     steps:
-      - run: echo approve
+      - run: |
+          ids=$(echo 'startswith("oc/")')
+          head_repository.full_name == env.REPO
+          .github/workflows/pr-check.yml
+          .github/workflows/secret-scan.yml
 YML
 
 set +e
