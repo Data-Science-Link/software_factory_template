@@ -424,7 +424,11 @@ def print_summary(
     print("Owner next steps:")
     print("  1. Add the `DEEPINFRA_API_KEY` Actions secret (and `FACTORY_DEEPINFRA_KEY_NAME` variable).")
     print("  2. As repo admin, run `bash scripts/harden-repo.sh` (branch protection + security baseline).")
-    print("  3. Run `python3 scripts/factory-doctor.py --repo-dir", str(target.resolve()) + "`")
+    print(
+        "  3. Keep `.github/workflows/approve-oc-runs.yml` (releases held CI on bot-opened `/oc` PRs). "
+        "See docs/reusable-workflows/callers/approve-oc-runs.yml."
+    )
+    print("  4. Run `python3 scripts/factory-doctor.py --repo-dir", str(target.resolve()) + "`")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

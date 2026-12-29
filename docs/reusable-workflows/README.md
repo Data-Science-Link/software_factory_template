@@ -9,7 +9,7 @@ Product repositories stop copying factory `scripts/`, shared `.factory/` skills,
 | `reusable-*.yml` | Owner-paste bodies for `.github/workflows/reusable-*.yml` **in this template repo** (`on: workflow_call`). |
 | `callers/*.yml` | Owner-paste thin triggers for **product** repos (issue comment, pull request, push, `workflow_run`, and so on). |
 
-`callers/approve-oc-runs.yml` listens for completed `opencode-run` / `opencode-fix` and calls `reusable-approve-oc-runs.yml`. The template repo itself ships a non-reusable [`.github/workflows/approve-oc-runs.yml`](../../.github/workflows/approve-oc-runs.yml) that listens to `opencode-spike` and `opencode-fix`.
+`callers/approve-oc-runs.yml` listens for completed `opencode-run` / `opencode-fix` and calls `reusable-approve-oc-runs.yml`. Product adopters need this caller on the default branch so bot-opened `/oc` PRs are not stuck in **Approve workflows to run** (see [`callers/README.md`](callers/README.md)). The template repo itself ships a non-reusable [`.github/workflows/approve-oc-runs.yml`](../../.github/workflows/approve-oc-runs.yml) that listens to `opencode-spike` and `opencode-fix`.
 
 Callers pin a semver tag on both the `uses:` line and `with.factory_ref`, for example `@v0.1.8` and `factory_ref: v0.1.8`.
 

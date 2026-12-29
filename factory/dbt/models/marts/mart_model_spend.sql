@@ -58,9 +58,7 @@ efficiency as (
             else null
         end as cost_per_passed_run_usd,
         sum(
-            coalesce(tokens_in, 0)
-            + coalesce(tokens_out, 0)
-            + coalesce(tokens_reasoning, 0)
+            coalesce(tokens_in, 0) + coalesce(tokens_out, 0)
         ) as total_tokens,
         avg(duration_s) as avg_duration_seconds
     from {{ ref('fct_agent_runs') }}

@@ -79,8 +79,9 @@ See [`.factory/schemas/README.md`](../../.factory/schemas/README.md): `provider_
 | `requests` | int | Model API calls (run total) |
 | `tokens_in` | int | Prompt tokens, including cached |
 | `tokens_cached` | int | Subset of `tokens_in` at cached price |
-| `tokens_out` | int | Completion tokens, including reasoning |
-| `tokens_reasoning` | int | Subset of `tokens_out` |
+| `tokens_out` | int | Billed completion tokens (`output` + `reasoning` from OpenCode) |
+| `tokens_reasoning` | int | Reasoning-channel breakdown (included in `tokens_out`) |
+| `verify_repair_attempts` | int | Optional harness verification repair count |
 | `predicted_cost_usd` | number | From the spec |
 | `actual_cost_usd` | number | Primary cost for the run total |
 | `cost_method` | enum | `provider_reported` \| `usage_x_price_table` \| `key_spend_delta` \| `not_measured` |

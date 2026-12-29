@@ -40,7 +40,8 @@ ISSUE_TARGET_USD = 0.15
 ISSUE_CAP_USD = 1.00
 PREDICTED_COST_MULTIPLIER = 2.0
 CACHE_HIT_TARGET = 0.50
-OUTPUT_TOKEN_BUDGET = 4000
+# Billed output (completion + reasoning) per build/fix run; see docs/RUN_QUALITY.md.
+OUTPUT_TOKEN_BUDGET = 16000
 SPEC_JOB_SECONDS = 120
 BUILD_JOB_SECONDS = 240
 NARRATION_TEXT_CHARS = 2000
@@ -120,6 +121,33 @@ def cost_within_predicted(actual: float, predicted: float) -> bool:
     if predicted <= 0:
         return True
     return actual <= predicted * PREDICTED_COST_MULTIPLIER
+
+
+def billed_output_tokens(tokens: dict[str, Any]) -> tuple[int, int]:
+    """Return (tokens_out billed, tokens_reasoning) from session token block."""
+    raw_out = _int(tokens.get("output"))
+    tokens_reasoning = _int(tokens.get("reasoning"))
+    return raw_out + tokens_reasoning, tokens_reasoning
+
+
+def session_created_ms(export: dict[str, Any]) -> int:
+    info = export.get("info") if isinstance(export.get("info"), dict) else {}
+    time_obj = info.get("time") if isinstance(info.get("time"), dict) else {}
+    created = time_obj.get("created")
+    if isinstance(created, int):
+        return created
+    return 0
+
+
+def session_duration_from_export(export: dict[str, Any]) -> int | None:
+    info = export.get("info") if isinstance(export.get("info"), dict) else {}
+    time_obj = info.get("time") if isinstance(info.get("time"), dict) else {}
+    created = time_obj.get("created")
+    updated = time_obj.get("updated")
+    if isinstance(created, int) and isinstance(updated, int) and updated >= created:
+        # OpenCode session exports use millisecond timestamps.
+        return max(0, int((updated - created) // 1000))
+    return None
 
 
 def parse_iso(value: Any) -> datetime | None:
@@ -341,8 +369,7 @@ def score_session(
     tokens_cached = _int(cache.get("read"))
     tokens_write = _int(cache.get("write"))
     tokens_in = raw_in + tokens_cached + tokens_write
-    tokens_out = _int(tokens.get("output"))
-    tokens_reasoning = _int(tokens.get("reasoning"))
+    tokens_out, tokens_reasoning = billed_output_tokens(tokens)
     hit = cache_hit_rate(tokens_in, tokens_cached)
     cap = caps.get(role, DEFAULT_STEP_CAPS.get(role, 28))
     narration = visible_text_chars >= NARRATION_TEXT_CHARS and tool_calls == 0
@@ -390,6 +417,120 @@ def score_session(
     }
 
 
+def session_labels(count: int) -> list[str]:
+    if count == 1:
+        return ["initial"]
+    if count == 2:
+        return ["initial", "repair"]
+    return [f"session_{idx}" for idx in range(1, count + 1)]
+
+
+def aggregate_session_scores(
+    parts: list[tuple[str, dict[str, Any]]],
+    role: str,
+    *,
+    duration_s: int | None,
+    repair_attempts: int,
+) -> dict[str, Any]:
+    labels = session_labels(len(parts))
+    breakdown: list[dict[str, Any]] = []
+    total_turns = 0
+    total_steps = 0
+    total_tools = 0
+    total_tool_errors = 0
+    total_visible = 0
+    total_in = 0
+    total_cached = 0
+    total_out = 0
+    total_reasoning = 0
+    total_duration = 0
+    duration_known = 0
+    step_cap = parts[0][1].get("step_cap") if parts else None
+
+    for label, score in zip(labels, (p[1] for p in parts), strict=True):
+        breakdown.append(
+            {
+                "label": label,
+                "agent": score.get("agent"),
+                "assistant_turns": score.get("assistant_turns"),
+                "tool_calls": score.get("tool_calls"),
+                "tokens_out": score.get("tokens_out"),
+                "tokens_reasoning": score.get("tokens_reasoning"),
+                "duration_s": score.get("duration_s"),
+                "session_good": score.get("session_good"),
+            }
+        )
+        total_turns += _int(score.get("assistant_turns"))
+        total_steps += _int(score.get("steps"))
+        total_tools += _int(score.get("tool_calls"))
+        total_tool_errors += _int(score.get("tool_errors"))
+        total_visible += _int(score.get("visible_text_chars"))
+        total_in += _int(score.get("tokens_in"))
+        total_cached += _int(score.get("tokens_cached"))
+        total_out += _int(score.get("tokens_out"))
+        total_reasoning += _int(score.get("tokens_reasoning"))
+        session_dur = score.get("duration_s")
+        if isinstance(session_dur, int) and session_dur >= 0:
+            total_duration += session_dur
+            duration_known += 1
+
+    hit = cache_hit_rate(total_in, total_cached)
+    budget_s = job_budget_s(role)
+    run_duration = duration_s
+    if duration_known == len(parts) and len(parts) > 1:
+        run_duration = total_duration
+
+    any_looped = any(not (p[1].get("checks") or {}).get("no_loops", True) for p in parts)
+    any_step_cap = any(not (p[1].get("checks") or {}).get("within_step_cap", True) for p in parts)
+    all_used_tools = all((p[1].get("checks") or {}).get("used_tools", True) for p in parts)
+
+    checks = {
+        "session_present": True,
+        "used_tools": all_used_tools or role == "spec",
+        "no_loops": not any_looped,
+        "within_step_cap": not any_step_cap,
+        "output_within_budget": total_out <= OUTPUT_TOKEN_BUDGET or total_out == 0,
+        "cache_hit": cache_hit_ok(hit, total_in),
+        "within_job_time": run_duration is None or run_duration <= budget_s,
+        "zero_retries": run_attempt() <= 1 and repair_attempts == 0,
+    }
+    if role == "spec":
+        checks["used_tools"] = True
+        checks["surgical_diff"] = True
+    else:
+        surgical_vals = [(p[1].get("checks") or {}).get("surgical_diff") for p in parts]
+        if all(v is True for v in surgical_vals):
+            checks["surgical_diff"] = True
+        elif any(v is False for v in surgical_vals):
+            checks["surgical_diff"] = False
+        else:
+            checks["surgical_diff"] = True
+
+    last = parts[-1][1]
+    merged: dict[str, Any] = {
+        "role": role,
+        "agent": last.get("agent"),
+        "assistant_turns": total_turns,
+        "steps": total_steps,
+        "step_cap": step_cap,
+        "tool_calls": total_tools,
+        "tool_errors": total_tool_errors,
+        "visible_text_chars": total_visible,
+        "tokens_in": total_in,
+        "tokens_cached": total_cached,
+        "tokens_out": total_out,
+        "tokens_reasoning": total_reasoning,
+        "cache_hit_rate": hit,
+        "cost_usd": last.get("cost_usd"),
+        "duration_s": run_duration,
+        "checks": checks,
+        "session_good": all(checks.values()),
+        "sessions": len(parts),
+        "session_breakdown": breakdown,
+    }
+    return merged
+
+
 def score_sessions(
     session_dir: Path,
     role: str,
@@ -398,25 +539,33 @@ def score_sessions(
     duration_s: int | None = None,
     surgical: bool | None = None,
 ) -> dict[str, Any]:
-    files = sorted(session_dir.glob("session-*.json")) if session_dir.is_dir() else []
-    scored = []
+    files = list(session_dir.glob("session-*.json")) if session_dir.is_dir() else []
+    scored_parts: list[tuple[int, str, dict[str, Any], dict[str, Any]]] = []
+    repair_attempts = verify_repair_attempts(session_dir.parent if session_dir else None)
     for path in files:
         try:
             data = load_json(path)
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(data, dict):
-            scored.append(
-                score_session(
-                    data,
-                    role,
-                    caps,
-                    session_dir=session_dir,
-                    duration_s=duration_s,
-                    surgical=surgical,
-                )
-            )
-    if not scored:
+        if not isinstance(data, dict):
+            continue
+        session_dur = session_duration_from_export(data)
+        if session_dur is None and len(files) == 1:
+            session_dur = duration_s
+        score = score_session(
+            data,
+            role,
+            caps,
+            session_dir=session_dir,
+            duration_s=session_dur,
+            surgical=surgical,
+        )
+        scored_parts.append((session_created_ms(data), path.name, data, score))
+
+    scored_parts.sort(key=lambda row: (row[0], row[1]))
+    parts = [(row[1], row[3]) for row in scored_parts]
+
+    if not parts:
         return {
             "role": role,
             "sessions": 0,
@@ -424,9 +573,25 @@ def score_sessions(
             "checks": {"session_present": False},
             "notes": "no sanitized session export found",
         }
-    primary = scored[-1]
-    primary["sessions"] = len(scored)
-    return primary
+
+    if len(parts) == 1:
+        sole = parts[0][1]
+        sole["sessions"] = 1
+        sole["session_breakdown"] = [
+            {
+                "label": "initial",
+                "agent": sole.get("agent"),
+                "assistant_turns": sole.get("assistant_turns"),
+                "tool_calls": sole.get("tool_calls"),
+                "tokens_out": sole.get("tokens_out"),
+                "tokens_reasoning": sole.get("tokens_reasoning"),
+                "duration_s": sole.get("duration_s"),
+                "session_good": sole.get("session_good"),
+            }
+        ]
+        return sole
+
+    return aggregate_session_scores(parts, role, duration_s=duration_s, repair_attempts=repair_attempts)
 
 
 def infer_role(record: dict[str, Any]) -> str:
@@ -452,6 +617,10 @@ def score_record(
     tokens_in = _int(record.get("tokens_in"))
     tokens_cached = _int(record.get("tokens_cached"))
     tokens_out = _int(record.get("tokens_out"))
+    tokens_reasoning = _int(record.get("tokens_reasoning"))
+    if tokens_reasoning and tokens_out < tokens_reasoning:
+        # Older records may store raw completion in tokens_out; prefer billed total.
+        tokens_out = tokens_out + tokens_reasoning
     hit = cache_hit_rate(tokens_in, tokens_cached)
     cost_method = record.get("cost_method")
     actual = _float(record.get("actual_cost_usd"))
@@ -556,13 +725,27 @@ def markdown_session(score: dict[str, Any]) -> str:
         f"- Steps / cap: {score.get('steps', 'n/a')} / {score.get('step_cap', 'n/a')}",
         f"- Tool calls: {score.get('tool_calls', 'n/a')}",
         f"- Visible assistant text chars: {score.get('visible_text_chars', 'n/a')}",
-        f"- Tokens in / cached / out: {score.get('tokens_in', 'n/a')} / {score.get('tokens_cached', 'n/a')} / {score.get('tokens_out', 'n/a')}",
+        f"- Tokens in / cached / out (billed): {score.get('tokens_in', 'n/a')} / {score.get('tokens_cached', 'n/a')} / {score.get('tokens_out', 'n/a')}",
+        f"- Tokens reasoning (detail): {score.get('tokens_reasoning', 'n/a')}",
         f"- Cache hit rate: {score.get('cache_hit_rate') if score.get('cache_hit_rate') is not None else 'n/a'}",
         f"- Duration s: {score.get('duration_s') if score.get('duration_s') is not None else 'n/a'}",
         f"- Session good: {'yes' if score.get('session_good') else 'no'}",
         "",
-        "### Checks",
     ]
+    breakdown = score.get("session_breakdown")
+    if isinstance(breakdown, list) and breakdown:
+        lines.append("### Per-session breakdown")
+        for row in breakdown:
+            if not isinstance(row, dict):
+                continue
+            lines.append(
+                f"- {row.get('label', 'session')}: turns {row.get('assistant_turns', 'n/a')}, "
+                f"tools {row.get('tool_calls', 'n/a')}, billed out {row.get('tokens_out', 'n/a')}, "
+                f"reasoning {row.get('tokens_reasoning', 'n/a')}, duration s {row.get('duration_s', 'n/a')}, "
+                f"good {'yes' if row.get('session_good') else 'no'}"
+            )
+        lines.append("")
+    lines.append("### Checks")
     for name, value in checks.items():
         lines.append(f"- {name}: {'pass' if value else 'fail'}")
     if score.get("notes"):

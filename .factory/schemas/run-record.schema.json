@@ -157,6 +157,11 @@
     },
     "gate_passed": { "type": "boolean" },
     "notes": { "type": "string" },
+    "verify_repair_attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Harness verification repair rounds (0 = none). Optional on older records."
+    },
     "steps": {
       "type": "array",
       "description": "Extension (#41): optional per-step costs (harness vs review). Not in vision §8 table; see schemas/README.md.",

@@ -119,6 +119,25 @@ neg["tokens_in"] = -1
 )
 
 (out_dir / "malformed.json").write_text('{"schema_version": 1,', encoding="utf-8")
+
+repair = dict(base)
+repair["verify_repair_attempts"] = 1
+(out_dir / "verify-repair.json").write_text(
+    json.dumps(repair, indent=2) + "\n", encoding="utf-8"
+)
+
+reasoning = dict(base)
+reasoning["tokens_out"] = 7500
+reasoning["tokens_reasoning"] = 12000
+reasoning["actual_cost_usd"] = round(
+    (reasoning["tokens_in"] - reasoning["tokens_cached"]) * reasoning["price_in_per_mtok"] / 1_000_000
+    + reasoning["tokens_cached"] * reasoning["price_cached_per_mtok"] / 1_000_000
+    + reasoning["tokens_out"] * reasoning["price_out_per_mtok"] / 1_000_000,
+    6,
+)
+(out_dir / "reasoning-billed.json").write_text(
+    json.dumps(reasoning, indent=2) + "\n", encoding="utf-8"
+)
 PY
 
 for sample in examples/sample-runs/*.json; do
@@ -128,6 +147,9 @@ done
 
 run_expect_fail "$tmpdir_schema/bad-work-type.json" "'coding' is not one of"
 run_expect_fail_contains "$tmpdir_schema/negative-tokens.json" "tokens_in: -1 is less than the minimum of 0"
+
+run_expect_ok "$tmpdir_schema/verify-repair.json"
+run_expect_ok "$tmpdir_schema/reasoning-billed.json"
 
 set +e
 mal_out="$("$PYTHON" scripts/factory-validate-run.py "$tmpdir_schema/malformed.json" 2>&1)"

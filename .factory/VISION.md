@@ -200,7 +200,7 @@ One JSON file per agent run, written by `scripts/factory-run-end.sh`, validated 
 | `tokens_in` | int | `412000` | All prompt tokens, **including** cached |
 | `tokens_cached` | int | `350000` | Subset of `tokens_in` billed at the cached price |
 | `tokens_out` | int | `18200` | All completion tokens, **including** reasoning |
-| `tokens_reasoning` | int | `6100` | Subset of `tokens_out`, for insight |
+| `tokens_reasoning` | int | `6100` | Reasoning-channel breakdown (included in billed `tokens_out`) |
 | `predicted_cost_usd` | number | `0.011` | From the spec |
 | `actual_cost_usd` | number | `0.0122` | `(in − cached)×p_in + cached×p_cached + out×p_out`, per million |
 | `cost_method` | enum | `usage_x_price_table` | `usage_x_price_table` / `key_spend_delta` / `not_measured` |
