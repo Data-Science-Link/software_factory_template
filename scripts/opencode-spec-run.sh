@@ -141,6 +141,13 @@ ${lint_errors}
   build_draft
 fi
 meter end .
+record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+quality_dir="$record_dir/usage"
+python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role spec \
+  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
+  >/dev/null || true
+[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
+[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
 
 tree_note="unchanged"
 if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$before" ]; then
@@ -163,5 +170,6 @@ printf 'worktree=%s\nopencode_exit=%s\nspec_repair_attempts=%s\n' "$tree_note" "
 
 # Fail closed before upload if anything secret-looking is in what publish will read.
 bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/spec-comment.md" "$OC_ARTIFACT_DIR/spec-meta.txt" \
-  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md"
+  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md" \
+  "$OC_ARTIFACT_DIR/run-quality.md" "$OC_ARTIFACT_DIR/run-quality.json"
 echo "spec-run: artifacts ready in $OC_ARTIFACT_DIR ($(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt"))"

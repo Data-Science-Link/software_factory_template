@@ -15,6 +15,7 @@ Pointers only — do not duplicate long docs here. Update paths when you drop th
 | Code owners | `.github/CODEOWNERS` | copy from sketches; set handles |
 | Architecture | `docs/architecture.md` | create or retarget |
 | Monthly factory review | `docs/MONTHLY_REVIEW.md` | 30-day stdlib review (`scripts/factory-monthly-review.py`) |
+| Good `/oc` run quality | `docs/RUN_QUALITY.md` | Good-run gates, efficiency metrics, 10-run streak (`scripts/opencode-run-quality.py`) |
 | How to run tests / CI | *(fill in)* | agents need this for verify |
 | Deploy / release | *(fill in)* | |
 | Domain / product glossary | *(fill in)* | |

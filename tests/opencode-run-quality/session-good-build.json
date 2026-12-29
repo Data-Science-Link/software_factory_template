@@ -1,0 +1,29 @@
+{
+  "info": {
+    "id": "ses_quality_good_build",
+    "agent": "factory-build",
+    "cost": 0.012,
+    "tokens": {
+      "input": 12000,
+      "output": 1800,
+      "reasoning": 0,
+      "cache": { "read": 28000, "write": 0 }
+    }
+  },
+  "messages": [
+    {
+      "info": { "role": "user" },
+      "parts": [{ "type": "text", "text": "implement the spec" }]
+    },
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "state": { "status": "completed" } },
+        { "type": "tool", "tool": "edit", "state": { "status": "completed" } },
+        { "type": "step-finish" },
+        { "type": "text", "text": "## What I changed and why\n- edited the listed file" }
+      ]
+    }
+  ]
+}
