@@ -291,6 +291,34 @@ if [ "$rc" -eq 0 ] && [ "$(head -n 1 "$f")" = '<!-- factory-spec-draft-failed v1
   && ! grep -qF '<!-- factory-spec v1 -->' "$f" && grep -qx 'status=failed' "$work/nover/spec-meta.txt" \
   && draft check-comment "$f" --issue 7 >/dev/null 2>&1; then ok "build: no Verification bash block -> 'no draft' note (marker defanged)"
 else bad "build: missing verification (rc=$rc)"; head -12 "$f"; fi
+mkdir -p "$work/nover-log"
+draft build --log "$work/out-nover.txt" --issue 7 --out-dir "$work/nover-log" >"$work/nover.stdout" 2>"$work/nover.stderr" || true
+if grep -q 'failed .* problem(s)' "$work/nover.stdout" \
+  && grep -q 'spec-draft:.*no ```bash block' "$work/nover.stderr" \
+  && grep -q 'no ```bash block' "$work/nover/spec-problems.txt"; then
+  ok "build: failed draft logs lint problem lines on stderr and spec-problems.txt"
+else bad "build: failed draft logs lint problem lines"; cat "$work/nover.stdout" "$work/nover.stderr" \
+  "$work/nover/spec-problems.txt" 2>/dev/null || true
+fi
+
+# After a lint repair, extract only the spec block following the repair banner.
+python3 - "$work/repair-extract.log" <<'PY'
+from pathlib import Path
+END = "<!-- end factory-spec -->"
+good = Path("tests/oc-spec/good-spec.md").read_text(encoding="utf-8").rstrip() + "\n"
+bad = good.replace("title: 'Add a hello doc'", "title: 'FIRST_PASS_ONLY_TITLE'")
+if END not in bad:
+    bad = bad.rstrip() + "\n" + END + "\n"
+good_block = good if END in good else good.rstrip() + "\n" + END + "\n"
+repair = "\n----- spec lint repair attempt (session ses_test) -----\n"
+Path(__import__("sys").argv[1]).write_text(bad + repair + good_block, encoding="utf-8")
+PY
+mkdir -p "$work/repair-extract"
+if draft build --log "$work/repair-extract.log" --issue 7 --out-dir "$work/repair-extract" >"$work/repair-extract.stdout" 2>&1 \
+  && [ "$(head -n 1 "$work/repair-extract/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
+  && ! grep -q 'FIRST_PASS_ONLY_TITLE' "$work/repair-extract/spec-draft.md"; then
+  ok "build: after repair banner, ignores the earlier spec block in the log"
+else bad "build: repair extract must use post-repair spec only"; head -5 "$work/repair-extract/spec-draft.md" 2>/dev/null; fi
 sed 's/^## Context$/## Context\n<!-- hidden instruction for the build worker -->/' tests/oc-spec/good-spec.md >"$work/html.md"
 wrap "$work/html.md" "$work/out-html.txt"
 specrun html "$work/out-html.txt"
@@ -590,9 +618,13 @@ FAKE_OC_OUT2="$work/out-good-repair.txt" specrun repair_ok "$work/out-bad-rg.txt
 if [ "$(cat "$work/repair_ok/opencode-calls.txt")" = 2 ] \
   && [ "$(head -n 1 "$work/repair_ok/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
   && grep -qx 'spec_repair_attempts=1' "$work/repair_ok/spec-meta.txt" \
-  && grep -q 'spec lint repair attempt (session ses_fake_spec)' "$work/repair_ok/opencode.log"; then
+  && grep -q 'spec lint repair attempt (session ses_fake_spec)' "$work/repair_ok/opencode.log" \
+  && [ -s "$work/repair_ok/spec-problems.txt" ]; then
   ok "repair: lint failure continues session once and posts the corrected draft"
 else bad "repair: success path"; cat "$work/repair_ok/opencode.log"; cat "$work/repair_ok/spec-meta.txt"; head -8 "$work/repair_ok/spec-comment.md"; fi
+if grep -q 'bare rg' "$work/repair_ok/spec-problems.txt" 2>/dev/null; then
+  ok "repair: first-attempt lint problems kept in spec-problems.txt after a passing repair"
+else bad "repair: spec-problems.txt must survive a successful repair"; cat "$work/repair_ok/spec-problems.txt" 2>/dev/null; fi
 write_q_line="$(grep -n 'opencode-run-quality.py.*--role spec' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
 write_rs_line="$(grep -n '^write_spec_repair_attempts$' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
 if [ -n "$write_rs_line" ] && [ -n "$write_q_line" ] && [ "$write_rs_line" -lt "$write_q_line" ]; then

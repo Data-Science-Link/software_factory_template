@@ -324,6 +324,45 @@ if (cd "$m/repo" && env -u OC_ARTIFACT_DIR bash "$OLDPWD/scripts/opencode-run-me
   ok "run meter exits 0 when it can't measure (no artifact dir, bad mode, no opencode)"
 else bad "run meter must never fail the run"; fi
 
+# Copied meter only (production copies opencode-run-meter.sh before the worker runs).
+mc="$work/meter-copy"
+mkdir -p "$mc/bin" "$mc/repo"
+git -C "$mc/repo" init -q && git -C "$mc/repo" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+cp "$OLDPWD/scripts/opencode-run-meter.sh" "$mc/"
+printf '#!/usr/bin/env bash\necho 0\n' >"$mc/deepinfra-cost.sh"
+RAW="$PWD/tests/factory-usage/opencode-export-raw-three-reads.json"
+SAN="$PWD/tests/factory-usage/opencode-export-san-three-reads.json"
+cat >"$mc/bin/opencode" <<OC
+#!/usr/bin/env bash
+case "\$1 \$2" in
+  "session list") echo '[{"id": "ses_hash_test"}]' ;;
+  "export ses_hash_test"*)
+    if [[ "\$*" == *--sanitize* ]]; then cat "$SAN"; else cat "$RAW"; fi ;;
+esac
+OC
+chmod +x "$mc/bin/opencode"
+mc_env=(env PATH="$mc/bin:$PATH" OC_ARTIFACT_DIR="$mc/src" OC_METER_COST_SH="$mc/deepinfra-cost.sh" OC_KEY_SPEND_SETTLE_SECONDS=0)
+(cd "$mc/repo" && "${mc_env[@]}" bash "$mc/opencode-run-meter.sh" start . \
+  && "${mc_env[@]}" bash "$mc/opencode-run-meter.sh" end .) >/dev/null 2>&1
+if python3 - "$mc/src-record/usage/session-1.json" "$OLDPWD/scripts/opencode-run-quality.py" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+
+path, score_py = Path(sys.argv[1]), Path(sys.argv[2])
+data = json.loads(path.read_text(encoding="utf-8"))
+parts = data["messages"][0]["parts"]
+hashes = {p["id"]: p["state"].get("input_hash") for p in parts if p.get("type") == "tool"}
+assert len({h for h in hashes.values() if h}) == 3, hashes
+out = subprocess.run(
+    [sys.executable, str(score_py), "--session", str(path), "--role", "build", "--json"],
+    capture_output=True, text=True, check=True,
+)
+score = json.loads(out.stdout)["session"]
+assert score["checks"]["no_loops"] is True, score
+print("ok")
+PY
+then ok "copied meter export adds input_hash; distinct reads pass no_loops"
+else bad "copied meter input_hash export"; fi
 
 # --- scripts/factory-run-pack.sh (agent job, always) ---
 p="$work/pack"; mkdir -p "$p/src" "$p/src-record/usage"

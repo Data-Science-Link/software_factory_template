@@ -81,8 +81,43 @@ for s in data if isinstance(data, list) else []:
     for id in $ids; do
       n=$((n + 1))
       out="$art/usage/session-$n.json"
-      if ! (cd "$dir" && timeout 30 "$oc" export "$id" --sanitize >"$out" 2>/dev/null) \
-        || ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$out" 2>/dev/null; then
+      if ! (cd "$dir" && timeout 60 python3 - "$id" "$out" "$oc" <<'PY' 2>/dev/null
+import hashlib, json, subprocess, sys
+
+def load_export(oc, sid, sanitize):
+    cmd = [oc, "export", sid] + (["--sanitize"] if sanitize else [])
+    p = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    if p.returncode != 0:
+        return None
+    try:
+        return json.loads(p.stdout)
+    except json.JSONDecodeError:
+        return None
+
+sid, out_path, oc = sys.argv[1:4]
+th = lambda v: hashlib.sha256(json.dumps(v, sort_keys=True, default=str).encode()).hexdigest()[:12]
+raw, san = load_export(oc, sid, False), load_export(oc, sid, True)
+if san is None:
+    sys.exit(1)
+hashes = {}
+for msg in (raw or {}).get("messages") or []:
+    for part in (msg.get("parts") if isinstance(msg, dict) else None) or []:
+        if not isinstance(part, dict) or part.get("type") != "tool":
+            continue
+        pid, st = part.get("id"), part.get("state") if isinstance(part.get("state"), dict) else {}
+        inp = st.get("input")
+        if isinstance(pid, str) and pid and inp is not None and not (isinstance(inp, dict) and inp.get("redacted")):
+            hashes[pid] = th(inp)
+for msg in san.get("messages") or []:
+    for part in (msg.get("parts") if isinstance(msg, dict) else None) or []:
+        if not isinstance(part, dict) or part.get("type") != "tool":
+            continue
+        pid = part.get("id")
+        if isinstance(pid, str) and pid in hashes:
+            part.setdefault("state", {})["input_hash"] = hashes[pid]
+json.dump(san, open(out_path, "w"), indent=2)
+PY
+      ) || ! python3 -c 'import json,sys; json.load(open(sys.argv[1]))' "$out" 2>/dev/null; then
         rm -f "$out"; say "session $n: export failed"
       fi
     done

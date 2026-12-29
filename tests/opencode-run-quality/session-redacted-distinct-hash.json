@@ -1,0 +1,40 @@
+{
+  "info": { "id": "ses_redact_dist", "agent": "factory-build", "tokens": { "input": 1, "output": 1, "reasoning": 0, "cache": { "read": 0, "write": 0 } } },
+  "messages": [
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        {
+          "type": "tool",
+          "tool": "edit",
+          "id": "prt_1",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "aaa111aaa111"
+          }
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "id": "prt_2",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "bbb222bbb222"
+          }
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "id": "prt_3",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "ccc333ccc333"
+          }
+        }
+      ]
+    }
+  ]
+}

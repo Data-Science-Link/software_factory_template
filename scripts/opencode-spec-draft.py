@@ -38,7 +38,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -47,6 +47,7 @@ MARKER = "<!-- factory-spec v1 -->"
 END = "<!-- end factory-spec -->"
 DRAFT_TAG = "<!-- factory-spec-draft v1 -->"
 FAILED_TAG = "<!-- factory-spec-draft-failed v1 -->"
+SPEC_REPAIR_LOG_MARK = "----- spec lint repair attempt"
 SPEC_MODEL_RULE = {"work_type": "spec"}
 SPEC_MODEL_RULE_HIGH = {"work_type": "spec", "risk": "high"}
 # #153: high risk only from a structured signal, never from prose in the issue or comments:
@@ -376,6 +377,9 @@ def extract(log_text: str) -> str | None:
     Monologue-only output with no marker pair returns None.
     """
     clean = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text).replace("\r", "")
+    repair_mark = clean.rfind(SPEC_REPAIR_LOG_MARK)
+    if repair_mark != -1:
+        clean = clean[repair_mark:]
     start = clean.rfind(MARKER)
     if start == -1:
         return None
@@ -524,9 +528,10 @@ def cmd_build(a: argparse.Namespace) -> int:
     problems_path = out / "spec-problems.txt"
     if problems:
         problems_path.write_text("\n".join(problems) + "\n", encoding="utf-8")
-    elif problems_path.exists():
-        problems_path.unlink()
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
+    if problems:
+        for prob in problems:
+            print(f"spec-draft:   {prob}", file=sys.stderr)
     return 0
 
 
@@ -567,7 +572,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
             die(f"risk {risk}: only Michael approves high-risk specs (approved_by: michael)")
     elif who != "michael":
         die("approved_by must be grok-bot (trivial or normal risk) or michael")
-    at = a.at or datetime.now().astimezone().isoformat(timespec="seconds")
+    at = a.at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for key, val in (("status", "approved"), ("approved_by", who), ("approved_at", yq(at))):
         fm = set_field(fm, key, val)
     fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))

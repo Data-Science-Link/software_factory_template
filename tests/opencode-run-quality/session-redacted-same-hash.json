@@ -1,0 +1,40 @@
+{
+  "info": { "id": "ses_redact_same", "agent": "factory-build", "tokens": { "input": 1, "output": 1, "reasoning": 0, "cache": { "read": 0, "write": 0 } } },
+  "messages": [
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        {
+          "type": "tool",
+          "tool": "read",
+          "id": "prt_a",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "samehash0001"
+          }
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "id": "prt_b",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "samehash0001"
+          }
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "id": "prt_c",
+          "state": {
+            "status": "completed",
+            "input": { "redacted": "tool-input" },
+            "input_hash": "samehash0001"
+          }
+        }
+      ]
+    }
+  ]
+}
