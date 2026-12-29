@@ -187,14 +187,18 @@ def duration_from_clock(record_dir: Path | None) -> int | None:
     return max(0, int((ended - started).total_seconds()))
 
 
-def verify_repair_attempts(record_dir: Path | None) -> int:
+def _start_json_candidates(record_dir: Path | None) -> list[Path]:
     candidates: list[Path] = []
     art = os.environ.get("OC_ARTIFACT_DIR", "").strip()
     if art:
         candidates.append(Path(art) / "run-start.json")
     if record_dir is not None:
         candidates.append(record_dir / "run-start.json")
-    for start in candidates:
+    return candidates
+
+
+def verify_repair_attempts(record_dir: Path | None) -> int:
+    for start in _start_json_candidates(record_dir):
         if not start.is_file():
             continue
         try:
@@ -205,6 +209,24 @@ def verify_repair_attempts(record_dir: Path | None) -> int:
         if isinstance(attempts, int) and attempts > 0:
             return int(attempts)
     return 0
+
+
+def spec_repair_attempts(record_dir: Path | None) -> int:
+    for start in _start_json_candidates(record_dir):
+        if not start.is_file():
+            continue
+        try:
+            data = load_json(start)
+        except (OSError, json.JSONDecodeError):
+            continue
+        attempts = data.get("spec_repair_attempts")
+        if isinstance(attempts, int) and attempts > 0:
+            return int(attempts)
+    return 0
+
+
+def harness_retry_attempts(record_dir: Path | None) -> int:
+    return max(verify_repair_attempts(record_dir), spec_repair_attempts(record_dir))
 
 
 def run_attempt(record: dict[str, Any] | None = None) -> int:
@@ -257,6 +279,47 @@ def session_is_loop(session_dir: Path | None, export: dict[str, Any] | None = No
             if part.get("type") == "step-finish" and str(part.get("reason") or "") == "length":
                 high = True
     return bool(high and not saw_edit)
+
+
+def repeated_identical_tool_calls(export: dict[str, Any]) -> bool:
+    """True when the same tool+arguments repeats 3+ times in a row (real loop, not step cap)."""
+    messages = export.get("messages") if isinstance(export.get("messages"), list) else []
+    streak = 0
+    last_sig: tuple[str, str] | None = None
+
+    def tool_sig(part: dict[str, Any]) -> tuple[str, str] | None:
+        name = str(part.get("tool") or part.get("name") or "")
+        if not name:
+            return None
+        args = part.get("arguments")
+        if args is None:
+            args = part.get("input")
+        if not isinstance(args, (dict, list, str, int, float, bool)) and args is not None:
+            args = str(args)
+        try:
+            payload = json.dumps(args, sort_keys=True, default=str) if args is not None else ""
+        except (TypeError, ValueError):
+            payload = repr(args)
+        return name, payload
+
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        parts = message.get("parts") if isinstance(message.get("parts"), list) else []
+        for part in parts:
+            if not isinstance(part, dict) or part.get("type") != "tool":
+                continue
+            sig = tool_sig(part)
+            if sig is None:
+                continue
+            if sig == last_sig:
+                streak += 1
+            else:
+                streak = 1
+                last_sig = sig
+            if streak >= 3:
+                return True
+    return False
 
 
 def spec_file_paths(spec_text: str) -> set[str]:
@@ -374,10 +437,14 @@ def score_session(
     cap = caps.get(role, DEFAULT_STEP_CAPS.get(role, 28))
     narration = visible_text_chars >= NARRATION_TEXT_CHARS and tool_calls == 0
     hit_step_cap = steps >= cap > 0
-    looped = session_is_loop(session_dir, export) or narration or hit_step_cap
+    looped = (
+        session_is_loop(session_dir, export)
+        or narration
+        or repeated_identical_tool_calls(export)
+    )
     budget_s = job_budget_s(role)
 
-    repair_attempts = verify_repair_attempts(session_dir.parent if session_dir else None)
+    retry_attempts = harness_retry_attempts(session_dir.parent if session_dir else None)
     checks = {
         "session_present": True,
         "used_tools": tool_calls > 0 or role == "spec",
@@ -386,7 +453,7 @@ def score_session(
         "output_within_budget": tokens_out <= OUTPUT_TOKEN_BUDGET or tokens_out == 0,
         "cache_hit": cache_hit_ok(hit, tokens_in),
         "within_job_time": duration_s is None or duration_s <= budget_s,
-        "zero_retries": run_attempt() <= 1 and repair_attempts == 0,
+        "zero_retries": run_attempt() <= 1 and retry_attempts == 0,
     }
     if role == "spec":
         checks["used_tools"] = True
@@ -444,6 +511,8 @@ def aggregate_session_scores(
     total_out = 0
     total_reasoning = 0
     total_duration = 0
+    total_cost = 0.0
+    cost_known = False
     duration_known = 0
     step_cap = parts[0][1].get("step_cap") if parts else None
 
@@ -473,6 +542,10 @@ def aggregate_session_scores(
         if isinstance(session_dur, int) and session_dur >= 0:
             total_duration += session_dur
             duration_known += 1
+        raw_cost = score.get("cost_usd")
+        if isinstance(raw_cost, (int, float)):
+            total_cost += float(raw_cost)
+            cost_known = True
 
     hit = cache_hit_rate(total_in, total_cached)
     budget_s = job_budget_s(role)
@@ -521,7 +594,7 @@ def aggregate_session_scores(
         "tokens_out": total_out,
         "tokens_reasoning": total_reasoning,
         "cache_hit_rate": hit,
-        "cost_usd": last.get("cost_usd"),
+        "cost_usd": round(total_cost, 6) if cost_known else None,
         "duration_s": run_duration,
         "checks": checks,
         "session_good": all(checks.values()),
@@ -541,7 +614,7 @@ def score_sessions(
 ) -> dict[str, Any]:
     files = list(session_dir.glob("session-*.json")) if session_dir.is_dir() else []
     scored_parts: list[tuple[int, str, dict[str, Any], dict[str, Any]]] = []
-    repair_attempts = verify_repair_attempts(session_dir.parent if session_dir else None)
+    repair_attempts = harness_retry_attempts(session_dir.parent if session_dir else None)
     for path in files:
         try:
             data = load_json(path)
@@ -576,6 +649,9 @@ def score_sessions(
 
     if len(parts) == 1:
         sole = parts[0][1]
+        sole["checks"] = dict(sole.get("checks") or {})
+        sole["checks"]["zero_retries"] = run_attempt() <= 1 and repair_attempts == 0
+        sole["session_good"] = all(sole["checks"].values())
         sole["sessions"] = 1
         sole["session_breakdown"] = [
             {

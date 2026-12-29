@@ -100,9 +100,12 @@ PROTECTED_SCRIPTS=(
   scripts/opencode-publish-pr.sh
   scripts/opencode-publish-spec.sh
   scripts/opencode-run-facts.sh
+  scripts/opencode-run-jsonl.py
   scripts/opencode-run-meter.sh
   scripts/opencode-spec-draft.py
+  scripts/opencode-spec-repair.sh
   scripts/opencode-spec-run.sh
+  scripts/opencode-spec-seed-context.py
   scripts/opencode-stage-spec-files.sh
   scripts/opencode-usage-report.sh
   scripts/opencode-verify.sh

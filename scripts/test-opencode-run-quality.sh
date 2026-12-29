@@ -79,6 +79,74 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Step cap alone does not fail no_loops (within_step_cap is separate)
+run --session "$fix/session-at-step-cap.json" --role spec --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["no_loops"] is True, s
+assert s["checks"]["within_step_cap"] is False, s
+print("ok")
+PY
+then
+  ok "step-cap spec session fails within_step_cap only, not no_loops"
+else
+  bad "step-cap spec session fails within_step_cap only, not no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
+# Repeated identical tool calls fail no_loops
+run --session "$fix/session-repeat-read.json" --role spec --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["no_loops"] is False, s
+print("ok")
+PY
+then
+  ok "repeated identical reads fail no_loops"
+else
+  bad "repeated identical reads fail no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
+# spec_repair_attempts fails zero_retries
+mkdir -p "$work/specrec/usage"
+echo '{"spec_repair_attempts": 1}' >"$work/specrec/run-start.json"
+cp "$fix/session-good-spec.json" "$work/specrec/usage/session-1.json"
+OC_RECORD_DIR="$work/specrec" "$py" "$score" --session-dir "$work/specrec/usage" --role spec --json >"$work/specrepair.json"
+if "$py" - "$work/specrepair.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["zero_retries"] is False, s
+print("ok")
+PY
+then
+  ok "zero_retries fails when spec_repair_attempts=1"
+else
+  bad "zero_retries fails when spec_repair_attempts=1"
+  cat "$work/specrepair.json" || true
+fi
+
+# Multi-session cost_usd is summed
+mkdir -p "$work/multi/usage"
+cp "$fix/session-multi-a.json" "$work/multi/usage/session-1.json"
+cp "$fix/session-multi-b.json" "$work/multi/usage/session-2.json"
+"$py" "$score" --session-dir "$work/multi/usage" --role spec --json >"$work/multi.json"
+if "$py" - "$work/multi.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert abs(float(s["cost_usd"]) - 0.08) < 1e-6, s
+assert s.get("sessions") == 2
+print("ok")
+PY
+then
+  ok "aggregate cost_usd sums sessions"
+else
+  bad "aggregate cost_usd sums sessions"
+  cat "$work/multi.json" || true
+fi
+
 # Repetition-loop session fails no_loops
 run --session "$fix/session-loop-build.json" --role build --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'

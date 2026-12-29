@@ -113,9 +113,26 @@ git ls-files -co --exclude-standard | tar -T - -cf - | tar -xf - -C "$repo"
 mkdir -p "$work/bin"
 cat >"$work/bin/opencode" <<'OC'
 #!/usr/bin/env bash
-# Fake OpenCode: prints $FAKE_OC_OUT as the session output; may touch the tree.
-[ "${1:-}" = run ] || exit 0
-printf 'some tool chatter\n'
+# Fake OpenCode: NDJSON for --format json; prints canned output into the harness log via jsonl append.
+case "${1:-}" in
+  run) ;;
+  stats|session|export) exit 0 ;;
+  *) exit 0 ;;
+esac
+shift
+session_id="${OC_FAKE_SESSION_ID:-ses_fake_spec}"
+format=json
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session) session_id="$2"; shift 2 ;;
+    --format) format="$2"; shift 2 ;;
+    --pure|--agent|--model) shift 2 ;;
+    --file) shift 2 ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
+msg="${*:-}"
 calls_file="${FAKE_OC_CALLS:-}"
 n=1
 if [ -n "$calls_file" ]; then
@@ -124,10 +141,17 @@ if [ -n "$calls_file" ]; then
   n=$((n + 1))
   printf '%s\n' "$n" >"$calls_file"
 fi
+out="${FAKE_OC_OUT:-}"
 if [ "$n" -ge 2 ] && [ -n "${FAKE_OC_OUT2:-}" ] && [ -f "$FAKE_OC_OUT2" ]; then
-  cat "$FAKE_OC_OUT2"
+  out="${FAKE_OC_OUT2}"
+fi
+if [ -f "$out" ]; then out="$(cat "$out")"; fi
+if [ "$format" = json ]; then
+  printf '{"type":"session","id":"%s"}\n' "$session_id"
+  printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$out")"
 else
-  cat "$FAKE_OC_OUT"
+  printf 'some tool chatter\n'
+  cat <<<"$out"
 fi
 if [ -n "${FAKE_OC_TOUCH:-}" ]; then echo x >"$FAKE_OC_TOUCH"; fi
 if [ -n "${FAKE_OC_CFG:-}" ]; then printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"; fi
@@ -173,8 +197,11 @@ else bad "prompt: tool rules (#88)"; fi
 # #125: template already embedded; glob/grep skip .factory/; prefer ≤8 reads when comments have a map.
 if grep -qF 'already embedded below in <template>' <<<"$pp" && grep -qF 'do not read or glob it' <<<"$pp" \
   && grep -qF 'ignore hidden dot-directories like .factory/' <<<"$pp" \
-  && grep -qF 'read at most 8 files' <<<"$pp"; then ok "prompt: embedded template + no .factory glob (#125)"
-else bad "prompt: embedded template / dot-dir rules (#125)"; fi
+  && grep -qF 'read at most 8 additional files' <<<"$pp" && grep -qF 'Step budget:' <<<"$pp"; then
+  ok "prompt: embedded template + preseed/step budget (#125)"
+else bad "prompt: embedded template / preseed rules (#125)"; fi
+if ! grep -qF 'factory/specs/README.md,' <<<"$pp"; then ok "prompt: does not mandate factory/specs/README.md"
+else bad "prompt: still mandates README path"; fi
 if grep -qF 'No exclusion' <<<"$pp" && grep -qF 'under "## Out of scope", in plain words' <<<"$pp"; then
   ok "prompt: Files lists exact paths only; exclusions go under Out of scope (#64)"
 else bad "prompt: Files exact-paths rule (#64)"; fi
@@ -558,14 +585,14 @@ Path(__import__("sys").argv[1]).write_text(src, encoding="utf-8")
 PY
 wrap "$work/bad-rg-spec.md" "$work/out-bad-rg.txt"
 wrap tests/oc-spec/good-spec.md "$work/out-good-repair.txt"
-FAKE_OC_OUT2="$work/out-good-repair.txt" specrun repair_ok "$work/out-bad-rg.txt"
+FAKE_OC_OUT2="$work/out-good-repair.txt" specrun repair_ok "$work/out-bad-rg.txt" 0.0200
 if [ "$(cat "$work/repair_ok/opencode-calls.txt")" = 2 ] \
   && [ "$(head -n 1 "$work/repair_ok/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
   && grep -qx 'spec_repair_attempts=1' "$work/repair_ok/spec-meta.txt" \
-  && grep -q 'draft failed lint; one repair attempt' "$work/repair_ok.log"; then
-  ok "repair: lint failure re-prompts once and posts the corrected draft"
-else bad "repair: success path"; cat "$work/repair_ok.log"; cat "$work/repair_ok/spec-meta.txt"; head -8 "$work/repair_ok/spec-comment.md"; fi
-FAKE_OC_OUT2="$work/out-bad-rg.txt" specrun repair_fail "$work/out-bad-rg.txt"
+  && grep -q 'spec lint repair attempt (session ses_fake_spec)' "$work/repair_ok/opencode.log"; then
+  ok "repair: lint failure continues session once and posts the corrected draft"
+else bad "repair: success path"; cat "$work/repair_ok/opencode.log"; cat "$work/repair_ok/spec-meta.txt"; head -8 "$work/repair_ok/spec-comment.md"; fi
+FAKE_OC_OUT2="$work/out-bad-rg.txt" specrun repair_fail "$work/out-bad-rg.txt" 0.0200
 if [ "$(cat "$work/repair_fail/opencode-calls.txt")" = 2 ] \
   && [ "$(head -n 1 "$work/repair_fail/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ] \
   && grep -qx 'status=failed' "$work/repair_fail/spec-meta.txt" \
