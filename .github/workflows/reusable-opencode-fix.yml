@@ -41,6 +41,9 @@ jobs:
     runs-on: ubuntu-latest
     # 20 min: the worker, then the spec's Verification run by script (#76/#80) inside this budget.
     timeout-minutes: 20
+    # #372: issue_comment is a low-trust trigger, so the default cache token is read-only.
+    # The called reusable job may request write when the caller omits cache-mode.
+    cache-mode: write
     concurrency:
       group: oc-fix-agent-pr-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -67,6 +70,9 @@ jobs:
       # Seconds the agent script may use before it stops starting work (verification is
       # trimmed or skipped to fit); leaves ~3 minutes of the job for the scan and upload.
       OC_AGENT_BUDGET_SECONDS: "1020"
+      # #372: keep verify caches under /tmp (sandbox-readable). Never use runner.temp here.
+      UV_CACHE_DIR: /tmp/oc-verify-uv-cache
+      PIP_CACHE_DIR: /tmp/oc-verify-pip-cache
     steps:
       - name: Harden runner (audit egress)
         uses: step-security/harden-runner@46b06cea07f9e64621fdf066ba77ac6915163d43 # v2.22.3
@@ -88,6 +94,36 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      # #372: uv + persisted cache so harness verification does not reinstall adopter
+      # deps from PyPI on every /oc fix. Cache lives under /tmp, never the git tree.
+      - name: Install uv and restore adopter dependency cache
+        continue-on-error: true
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: true
+          cache-local-path: /tmp/oc-verify-uv-cache
+          cache-dependency-glob: |
+            requirements*.txt
+            requirements-dev.txt
+            requirements-test.txt
+            pyproject.toml
+            uv.lock
+            poetry.lock
+            Pipfile.lock
+          ignore-nothing-to-cache: true
+          ignore-empty-workdir: true
+
+      - name: Restore pip fallback cache
+        continue-on-error: true
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/oc-verify-pip-cache
+          key: oc-verify-pip-${{ runner.os }}-py312-${{ hashFiles('requirements*.txt', 'requirements-dev.txt', 'requirements-test.txt', 'pyproject.toml', 'uv.lock', 'poetry.lock', 'Pipfile.lock') }}
+          restore-keys: |
+            oc-verify-pip-${{ runner.os }}-py312-
 
       - name: Check out factory template (pinned ref)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -130,22 +130,86 @@ fi
 # Isolated venv lives in the scratch dir (under /tmp, reachable by the sandbox user).
 # Never create .venv inside the adopter working tree. RUNNER_TEMP is often under
 # /home/runner (mode 750) and is not traversable by ocverify.
+# Dependency caches also stay under /tmp (#372): GitHub-hosted runners start empty,
+# so the reusable workflows persist these dirs with setup-uv / actions/cache.
 venv="$w/venv"
 venv_line=""
-if [ -n "$verify_python" ]; then
-  if "$verify_python" -m venv "$venv" >/dev/null 2>"$w/venv.err"; then
-    pip_cache="${PIP_CACHE_DIR:-${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-pip-cache}"
-    mkdir -p "$pip_cache"
-    pip_install() {
-      PIP_CACHE_DIR="$pip_cache" PIP_DISABLE_PIP_VERSION_CHECK=1 \
-        "$venv/bin/python" -m pip install -q --disable-pip-version-check "$@"
-    }
-    repo="$w/repo"
-    if [ -f "$repo/requirements.txt" ]; then pip_install -r "$repo/requirements.txt" || true; fi
-    if [ -f "$repo/requirements-dev.txt" ]; then pip_install -r "$repo/requirements-dev.txt" || true; fi
-    if [ -f "$repo/requirements-test.txt" ]; then pip_install -r "$repo/requirements-test.txt" || true; fi
-    if [ -f "$repo/pyproject.toml" ]; then
-      extras="$("$venv/bin/python" - "$repo/pyproject.toml" <<'PY'
+deps_line=""
+repo="$w/repo"
+
+# Keep caches out of the adopter git tree even if the caller points UV_CACHE_DIR /
+# PIP_CACHE_DIR at the workspace. Default paths are world-traversable /tmp dirs so
+# the sandbox user can read them if a later step needs to.
+cache_under_tmp() {
+  local cand="$1" fallback="$2" resolved
+  mkdir -p "$fallback"
+  if [ -z "$cand" ]; then
+    printf '%s\n' "$fallback"
+    return 0
+  fi
+  mkdir -p "$cand" 2>/dev/null || { printf '%s\n' "$fallback"; return 0; }
+  resolved="$(cd "$cand" && pwd)"
+  case "$resolved" in
+    /tmp | /tmp/*) printf '%s\n' "$resolved" ;;
+    *) printf '%s\n' "$fallback" ;;
+  esac
+}
+
+uv_cache="$(cache_under_tmp "${UV_CACHE_DIR:-}" "${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-uv-cache")"
+pip_cache="$(cache_under_tmp "${PIP_CACHE_DIR:-}" "${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-pip-cache")"
+chmod a+rX "$uv_cache" "$pip_cache" 2>/dev/null || true
+
+# True when the scratch repo or the adopter checkout would receive cache writes.
+cache_in_worktree() {
+  local cand="$1" root resolved
+  for root in "$repo" "$base"; do
+    [ -n "$root" ] && [ -d "$root" ] || continue
+    resolved="$(cd "$root" && pwd)"
+    case "$cand" in
+      "$resolved" | "$resolved"/*) return 0 ;;
+    esac
+  done
+  return 1
+}
+if cache_in_worktree "$uv_cache"; then
+  uv_cache="${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-uv-cache"
+  mkdir -p "$uv_cache"
+fi
+if cache_in_worktree "$pip_cache"; then
+  pip_cache="${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-pip-cache"
+  mkdir -p "$pip_cache"
+fi
+
+installer="pip"
+have_uv=0
+if command -v uv >/dev/null 2>&1; then have_uv=1; fi
+
+pip_install() {
+  PIP_CACHE_DIR="$pip_cache" PIP_DISABLE_PIP_VERSION_CHECK=1 \
+    "$venv/bin/python" -m pip install -q --disable-pip-version-check "$@"
+}
+
+uv_install() {
+  UV_CACHE_DIR="$uv_cache" UV_NO_PROGRESS=1 \
+    uv pip install --python "$venv/bin/python" -q "$@"
+}
+
+pkg_install() {
+  if [ "$installer" = uv ]; then
+    uv_install "$@" && return 0
+    # uv failed this spec; seed pip into the uv venv and retry with the pip cache.
+    uv_install pip >/dev/null 2>&1 || true
+    if [ -x "$venv/bin/pip" ] || "$venv/bin/python" -m pip --version >/dev/null 2>&1; then
+      installer="pip"
+      pip_install "$@" && return 0
+    fi
+    return 1
+  fi
+  pip_install "$@"
+}
+
+pyproject_extras() {
+  "$venv/bin/python" - "$repo/pyproject.toml" <<'PY'
 import sys
 from pathlib import Path
 try:
@@ -162,22 +226,53 @@ if tomllib is not None:
             extras.append(name)
 print(",".join(extras))
 PY
-)"
-      if [ -n "$extras" ]; then
-        pip_install -e "$repo/.[${extras}]" || pip_install -e "$repo" || true
-      else
-        pip_install -e "$repo" || true
-      fi
+}
+
+install_adopter_deps() {
+  if [ -f "$repo/requirements.txt" ]; then pkg_install -r "$repo/requirements.txt" || true; fi
+  if [ -f "$repo/requirements-dev.txt" ]; then pkg_install -r "$repo/requirements-dev.txt" || true; fi
+  if [ -f "$repo/requirements-test.txt" ]; then pkg_install -r "$repo/requirements-test.txt" || true; fi
+  if [ -f "$repo/pyproject.toml" ]; then
+    extras="$(pyproject_extras)"
+    if [ -n "$extras" ]; then
+      pkg_install -e "$repo/.[${extras}]" || pkg_install -e "$repo" || true
+    else
+      pkg_install -e "$repo" || true
     fi
-    if grep -qE '(^|[[:space:]/])pytest([[:space:]]|$)|python([0-9.]*)?[[:space:]]+-m[[:space:]]+pytest' <<<"$block"; then
-      if ! "$venv/bin/python" -c "import pytest" >/dev/null 2>&1; then
-        pip_install pytest || true
-      fi
+  fi
+  if grep -qE '(^|[[:space:]/])pytest([[:space:]]|$)|python([0-9.]*)?[[:space:]]+-m[[:space:]]+pytest' <<<"$block"; then
+    if ! "$venv/bin/python" -c "import pytest" >/dev/null 2>&1; then
+      pkg_install pytest || true
     fi
+  fi
+}
+
+create_venv() {
+  if [ "$have_uv" = 1 ]; then
+    if UV_CACHE_DIR="$uv_cache" uv venv --python "$verify_python" "$venv" >"$w/venv.err" 2>&1; then
+      installer="uv"
+      return 0
+    fi
+  fi
+  installer="pip"
+  rm -rf "$venv"
+  "$verify_python" -m venv "$venv" >"$w/venv.err" 2>&1
+}
+
+if [ -n "$verify_python" ]; then
+  deps_start=$SECONDS
+  if create_venv; then
+    install_adopter_deps
+    chmod -R a+rX "$uv_cache" "$pip_cache" 2>/dev/null || true
+    deps_s=$((SECONDS - deps_start))
+    cache_note="$pip_cache"
+    [ "$installer" = uv ] && cache_note="$uv_cache"
     # Put the venv bin dir first. A pybin symlink to the venv interpreter can
     # skip pyvenv.cfg and fall back to system site-packages (no pytest).
     verify_python="$venv/bin/python"
     venv_line="Venv: ${venv} (adopter deps installed when present; working tree untouched)."
+    deps_line="Deps: ${deps_s}s via ${installer}; cache ${cache_note}."
+    echo "verify: venv+deps ${deps_s}s via ${installer} (cache ${cache_note})"
     verify_path="$venv/bin:$host_path"
   else
     ln -sf "$verify_python" "$w/pybin/python3"
@@ -252,6 +347,7 @@ esac
   echo "Sandbox: ${sandbox}; network not blocked; ${timeout_s}s limit."
   if [ -n "$python_line" ]; then echo "$python_line"; fi
   if [ -n "$venv_line" ]; then echo "$venv_line"; fi
+  if [ -n "$deps_line" ]; then echo "$deps_line"; fi
   echo "Result: ${status}; ${dur}s. Each \"+ \" line is a command as run; read the outputs below it."
   echo "Per-command status: every command ran; any that exited non-zero is listed here (line in the block, exit code, command)."
   if [ "$nfail" -gt 0 ]; then printf '%s\n' "$failed_cmds" | sed 's/^/  FAILED /'; else echo "  (none failed)"; fi

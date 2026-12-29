@@ -290,10 +290,49 @@ class AdopterZeroTouchTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + evidence)
         self.assertIn("PASS: every command exited 0", evidence)
         self.assertIn("Venv:", evidence)
+        self.assertRegex(evidence, r"(?m)^Deps: \d+s via (uv|pip); cache /tmp/")
         self.assertNotIn("No module named pytest", evidence)
         self.assertNotIn("/usr/bin/python3, 3.14", evidence)
         self.assertFalse((self.adopter / ".venv").exists())
         self.assertFalse((self.adopter / "venv").exists())
+        self.assertFalse((self.adopter / ".cache").exists())
+        self.assertFalse((self.adopter / "oc-verify-uv-cache").exists())
+        self.assertFalse((self.adopter / "oc-verify-pip-cache").exists())
+        status = _run(["git", "status", "--porcelain"], cwd=self.adopter, env=env).stdout
+        self.assertEqual(status.strip(), "", f"verification dirtied the adopter tree:\n{status}")
+
+    def test_verify_cache_dir_inside_adopter_tree_is_relocated(self):
+        """A cache path inside the adopter checkout must be ignored (#372)."""
+        poison = self.adopter / "in-tree-cache"
+        poison.mkdir()
+        spec = self.tmp / "verify-cache-spec.md"
+        spec.write_text("## Verification\n```bash\npython -c 'print(1)'\n```\n", encoding="utf-8")
+        env = self.env.copy()
+        env["OC_VERIFY_SANDBOX"] = "none"
+        env["UV_CACHE_DIR"] = str(poison)
+        env["PIP_CACHE_DIR"] = str(poison)
+        out = self.tmp / "verify-cache-evidence.md"
+        proc = _run(
+            [
+                "bash",
+                str(ROOT / "scripts" / "opencode-verify.sh"),
+                "--spec",
+                str(spec),
+                "--base",
+                str(self.adopter),
+                "--out",
+                str(out),
+                "--timeout",
+                "60",
+            ],
+            cwd=self.adopter,
+            env=env,
+            check=False,
+        )
+        evidence = out.read_text(encoding="utf-8") if out.is_file() else proc.stdout
+        self.assertEqual(proc.returncode, 0, proc.stdout + evidence)
+        self.assertIn("PASS: every command exited 0", evidence)
+        self.assertEqual(list(poison.iterdir()), [])
         status = _run(["git", "status", "--porcelain"], cwd=self.adopter, env=env).stdout
         self.assertEqual(status.strip(), "", f"verification dirtied the adopter tree:\n{status}")
 
