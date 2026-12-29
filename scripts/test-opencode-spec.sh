@@ -154,7 +154,11 @@ else
   cat <<<"$out"
 fi
 if [ -n "${FAKE_OC_TOUCH:-}" ]; then echo x >"$FAKE_OC_TOUCH"; fi
-if [ -n "${FAKE_OC_CFG:-}" ]; then printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"; fi
+if [ -n "${FAKE_OC_CFG:-}" ]; then
+  cfg_snap="${FAKE_OC_CFG}.${n}"
+  printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$cfg_snap"
+  printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"
+fi
 OC
 chmod +x "$work/bin/opencode"
 mkstats() { # cost -> stats file
@@ -625,6 +629,25 @@ else bad "repair: success path"; cat "$work/repair_ok/opencode.log"; cat "$work/
 if grep -q 'bare rg' "$work/repair_ok/spec-problems.txt" 2>/dev/null; then
   ok "repair: first-attempt lint problems kept in spec-problems.txt after a passing repair"
 else bad "repair: spec-problems.txt must survive a successful repair"; cat "$work/repair_ok/spec-problems.txt" 2>/dev/null; fi
+if [ -f "$work/repair_ok.cfg.1" ] && [ -f "$work/repair_ok.cfg.2" ] && python3 - "$work/repair_ok.cfg.1" "$work/repair_ok.cfg.2" <<'PY'
+import json, sys
+
+
+def norm(path: str) -> dict:
+    cfg = json.load(open(path, encoding="utf-8"))
+    agent = (cfg.get("agent") or {}).get("factory-spec")
+    if isinstance(agent, dict):
+        agent = dict(agent)
+        agent.pop("steps", None)
+        cfg.setdefault("agent", {})["factory-spec"] = agent
+    return cfg
+
+
+raise SystemExit(0 if norm(sys.argv[1]) == norm(sys.argv[2]) else 1)
+PY
+then
+  ok "repair: OPENCODE_CONFIG_CONTENT unchanged across session continue (#388 prompt cache)"
+else bad "repair: OPENCODE_CONFIG_CONTENT must not change on repair (#388)"; fi
 write_q_line="$(grep -n 'opencode-run-quality.py.*--role spec' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
 write_rs_line="$(grep -n '^write_spec_repair_attempts$' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
 if [ -n "$write_rs_line" ] && [ -n "$write_q_line" ] && [ "$write_rs_line" -lt "$write_q_line" ]; then

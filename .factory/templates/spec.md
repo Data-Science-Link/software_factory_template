@@ -50,12 +50,12 @@ drafted_by: grok-bot
      (exit code or message), and the test or fixture that covers it. Optional for trivial risk. -->
 
 ## Verification
-<!-- Commands + expected output. Put the commands in ONE ```bash block: the /oc harness runs that block
-     itself after the worker (scripts/opencode-verify.sh: scratch copy of the base + the patch, HEAD~1 is the
-     base, no origin remote, empty environment, network allowed, ~5 min cap; pipefail is on) and pastes
-     the output into the PR Evidence. The worker can't run commands. Do not hide failures: never pipe a
-     checked command into head, tail, or grep -q unless the block also has set -o pipefail (prefer full output).
-     Do not use bare rg/grep to assert absence (exit 1 on no match); use ! rg or rg ... || true. -->
+<!-- Commands + expected output. Put the commands in ONE ```bash block, then an "Expected:" line outside it.
+     For work_type: code the harness runs this on main at spec-draft time and rejects blocks that pass on main
+     or fail for harness reasons (timeouts, syntax, unplanned missing tests). Pytest may target a file listed
+     under Files as Create/Modify before it exists on main. No print-only checks. Build verify after the patch.
+     Do not hide failures: never pipe a checked command into head, tail, or grep -q without set -o pipefail.
+     Do not use bare rg/grep to assert absence; use ! rg or rg ... || true. -->
 
 ## Classification
 <!-- Complexity, risk, model + reasons (match front matter). -->

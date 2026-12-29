@@ -175,7 +175,7 @@ build_draft() {
   bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
   build_args=(build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR"
     --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url"
-    --context "$context_file" --guidance="$guidance")
+    --context "$context_file" --guidance="$guidance" --base "$(git rev-parse --show-toplevel)")
   if [ "${rc:-0}" -ne 0 ]; then build_args+=(--opencode-exit "$rc"); fi
   python3 "$here/opencode-spec-draft.py" "${build_args[@]}"
 }
@@ -206,6 +206,7 @@ ${lint_errors}"
     printf 'spec-run: draft failed lint; one repair attempt (continuing session %s)\n' "$session_id" | tee -a "$log" >&2
     printf '\n----- spec lint repair attempt (session %s) -----\n' "$session_id" >>"$log"
     repair_rc=0
+    # #388: repair_msg is only appended via opencode run --session (new user turn, same history).
     spec_repair_with_step_config run_opencode "$session_id" "$repair_msg" || repair_rc=$?
     python3 "$here/opencode-run-jsonl.py" append-log "$jsonl" "$log" 2>/dev/null || true
     [ "$repair_rc" -eq 0 ] || echo "spec-run: repair opencode exited $repair_rc; see opencode.log" >&2
@@ -218,14 +219,19 @@ ${lint_errors}"
   fi
 fi
 write_spec_repair_attempts() {
-  python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" <<'PY' || true
+  python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" "$OC_ARTIFACT_DIR/spec-meta.txt" <<'PY' || true
 import json, sys
-path, attempts = sys.argv[1], int(sys.argv[2])
+from pathlib import Path
+path, attempts, meta_path = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
 try:
     data = json.load(open(path, encoding="utf-8"))
 except Exception:
     data = {}
 data["spec_repair_attempts"] = attempts
+if meta_path.is_file():
+    for line in meta_path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("verification_fails_on_main="):
+            data["verification_fails_on_main"] = line.split("=", 1)[1]
 json.dump(data, open(path, "w"), indent=2, sort_keys=True)
 PY
 }

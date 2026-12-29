@@ -559,6 +559,9 @@ def main():
     repair_attempts = start_state.get("spec_repair_attempts")
     if isinstance(repair_attempts, int) and repair_attempts > 0:
         notes_parts.append(f"spec lint repair attempts: {repair_attempts}")
+    vfm = start_state.get("verification_fails_on_main")
+    if isinstance(vfm, str) and vfm.strip():
+        notes_parts.append(f"verification_fails_on_main: {vfm.strip()}")
     verify_repairs = start_state.get("verify_repair_attempts")
     if isinstance(verify_repairs, int) and verify_repairs > 0:
         notes_parts.append(f"verification repair attempts: {verify_repairs}")

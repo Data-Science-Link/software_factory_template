@@ -65,7 +65,8 @@ DEFAULT_RUNS_DIR = ROOT / "factory" / "runs"
 MAX_SPEC_BYTES = 40000
 OWNED_FIELDS = ("issue", "status", "approved_by", "approved_at", "drafted_by", "model", "model_reason",
                 "predicted_tokens_in", "predicted_tokens_cached", "predicted_tokens_out",
-                "predicted_cost_usd", "budget_cap_usd", "price_table_version")
+                "predicted_cost_usd", "budget_cap_usd", "price_table_version",
+                "verification_fails_on_main")
 
 
 def die(msg: str, code: int = 1) -> None:
@@ -443,6 +444,8 @@ def run_high_risk(a: argparse.Namespace) -> bool:
 
 
 def cmd_build(a: argparse.Namespace) -> int:
+    verify_main = load("spec_verify_main", "opencode-spec-verify-main.py")
+    base_dir = Path(a.base).resolve() if getattr(a, "base", None) else ROOT
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     data = models_data(Path(a.models))
@@ -469,7 +472,10 @@ def cmd_build(a: argparse.Namespace) -> int:
                 "the worker's output has no spec between the factory-spec marker line and the end marker line"
             )
     pred: dict | None = None
+    verify_flag = "skipped"
+    verify_warn = ""
     if spec is not None:
+        spec, _ = verify_main.fix_expected_lines_in_verification(spec)
         try:
             head, fm, tail = split_spec(spec)
         except ValueError as exc:
@@ -485,6 +491,13 @@ def cmd_build(a: argparse.Namespace) -> int:
             problems.append(f"factory-predict-cost.py refused the spec: {err}")
         spec = "\n".join(head + fm + tail)
         problems += checks(spec, a.issue)
+        work_type = get_field(fm, "work_type")
+        verify_flag, verr, verify_warn = verify_main.check_verify_main(
+            spec, work_type, base_dir, timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
+        fm = set_field(fm, "verification_fails_on_main", verify_flag)
+        spec = "\n".join(head + fm + tail)
+        if verr:
+            problems.append(verr)
     if run_cost is not None and run_cost > cap:
         problems.append(f"this spec run cost ${run_cost:.4f}, above the ${cap:.2f} cap; not posted as a draft")
     run_line = (f"- Spec run: {run_model} ({rule}, set by the harness), tokens {toks}, cost "
@@ -492,10 +505,16 @@ def cmd_build(a: argparse.Namespace) -> int:
                 + f"; predicted ${predicted_run:.4f}, target under ${target:.2f}, cap ${cap:.2f}"
                 + (" (over target)" if run_cost is not None and run_cost > target else ""))
     run_url = f"- Run: {a.run_url}" if a.run_url else "- Run: (not given)"
-    meta = {"issue": a.issue, "spec_run_cost_usd": "" if run_cost is None else f"{run_cost:.4f}"}
+    meta = {
+        "issue": a.issue,
+        "spec_run_cost_usd": "" if run_cost is None else f"{run_cost:.4f}",
+        "verification_fails_on_main": verify_flag,
+    }
     if problems:
         body = [FAILED_TAG, "**`/oc spec`: no draft posted.** The worker's spec failed the harness checks:", ""]
         body += [f"- {p}" for p in problems]
+        if verify_warn:
+            body.append(f"- Verification on main warning: {verify_warn}")
         body += ["", run_line, run_url, "", "Worker output (model-written, unverified; the last 6000 bytes, defanged):", ""]
         body.append(fence(re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text)[-6000:], 6000).rstrip("\n"))
         meta["status"] = "failed"
@@ -515,6 +534,8 @@ def cmd_build(a: argparse.Namespace) -> int:
                 f"(cap ${float(pred['budget_cap_usd']):.2f})",
                 "- Checks (scripts): factory-spec-check.py and factory-spec-lint.py passed; Verification has a bash block and expected output; "
                 "Files and Worker prompt filled; no HTML comments in prose (code spans/fences OK)",
+                f"- Verification on main (harness): verification_fails_on_main: {verify_flag}",
+                *([] if not verify_warn else [f"- Verification on main warning: {verify_warn}"]),
                 run_line, run_url]
         if risk == "high" and not high:
             body.append(f"- Note: the issue has no risk:high label, so this spec run used {run_model} ({rule}); "
@@ -621,6 +642,8 @@ def main() -> int:
     b.add_argument("--usage")
     b.add_argument("--run-url", default="")
     b.add_argument("--opencode-exit", default="", help="opencode run exit code (non-124 failures)")
+    b.add_argument("--base", default=str(ROOT), help="git checkout to run Verification on main against")
+    b.add_argument("--verify-timeout", type=int, default=180, help="seconds for verify-on-main (code specs)")
     c = sub.add_parser("check-comment")
     c.add_argument("file")
     c.add_argument("--issue", required=True)

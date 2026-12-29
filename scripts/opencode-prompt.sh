@@ -105,9 +105,13 @@ the first draft of #135 wasted $0.12 on two of them):
   sandbox with an empty environment after the worker; HEAD~1 is the base; no origin remote;
   the harness already enables pipefail; commands run from the repo root in a scratch copy —
   relative paths only, never cd to an absolute path or reference /home/runner or
-  GITHUB_WORKSPACE), then a line starting "Expected:" with the expected output. Do not hide
-  failures: never pipe a checked command into head, tail, or grep -q unless the block also has
-  set -o pipefail (prefer printing full output instead).
+  GITHUB_WORKSPACE), then a line starting "Expected:" with the expected output (outside the
+  fence — never put Expected: lines inside the bash block). For work_type: code the harness
+  also runs this block on current main before posting the draft: it must exit non-zero with a
+  real assertion (fail before the fix, pass after); pytest may target a test file listed under
+  ## Files as Create/Modify even when that file is not on main yet — no print-only checks.
+  Do not hide failures: never pipe a checked command into head, tail, or grep -q unless the
+  block also has set -o pipefail (prefer printing full output instead).
   Do not use bare rg or grep to assert absence: those exit 1 when there is no match, so a
   successful fix would fail Verification. Write ! rg ... or rg ... || true. Name only files
   that exist in the repo or are listed under ## Files.
