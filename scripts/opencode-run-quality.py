@@ -707,7 +707,10 @@ def score_record(
     notes = str(record.get("notes") or "")
     looped = "repetition_loop" in notes or "repetition loop" in notes.lower()
 
-    repair_attempts = _int(record.get("verify_repair_attempts"))
+    repair_attempts = max(
+        _int(record.get("verify_repair_attempts")),
+        _int(record.get("spec_repair_attempts")),
+    )
     first_push = outcome in success_set and role != "fix"
     checks = {
         "pass_at_1": first_push

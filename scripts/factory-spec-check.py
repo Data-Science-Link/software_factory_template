@@ -18,7 +18,10 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-from factory_spec_front_matter import normalize_front_matter_raw  # noqa: E402
+from factory_spec_front_matter import (  # noqa: E402
+    normalize_front_matter_raw,
+    split_front_matter as _split_spec_front_matter,
+)
 ARTIFACT_SCAN = HERE / "opencode-artifact-scan.sh"
 
 SPEC_MARKER = "<!-- factory-spec v1 -->"
@@ -103,21 +106,10 @@ def strip_comment_wrapper(text: str) -> str:
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str]:
-    body_start = text.lstrip()
-    if not body_start.startswith("---"):
+    fm, body, _ = _split_spec_front_matter(text)
+    if fm is not None and "__fm_incomplete__" in fm:
         return None, text
-    parts = body_start.split("---", 2)
-    if len(parts) < 3:
-        return None, text
-    raw = parts[1]
-    body = parts[2]
-    try:
-        data = yaml.safe_load(normalize_front_matter_raw(raw))
-    except yaml.YAMLError as exc:
-        return {"__yaml_error__": str(exc)}, body
-    if not isinstance(data, dict):
-        return None, body
-    return data, body
+    return fm, body
 
 
 def extract_headings(markdown: str) -> list[str]:

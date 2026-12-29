@@ -217,6 +217,19 @@ ${lint_errors}"
     printf '\n----- spec lint repair skipped: %s -----\n' "$repair_skipped" >>"$log"
   fi
 fi
+write_spec_repair_attempts() {
+  python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" <<'PY' || true
+import json, sys
+path, attempts = sys.argv[1], int(sys.argv[2])
+try:
+    data = json.load(open(path, encoding="utf-8"))
+except Exception:
+    data = {}
+data["spec_repair_attempts"] = attempts
+json.dump(data, open(path, "w"), indent=2, sort_keys=True)
+PY
+}
+write_spec_repair_attempts
 meter end .
 record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
 quality_dir="$record_dir/usage"
@@ -233,16 +246,7 @@ if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$befor
 fi
 
 bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
-python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" <<'PY' || true
-import json, sys
-path, attempts = sys.argv[1], int(sys.argv[2])
-try:
-    data = json.load(open(path, encoding="utf-8"))
-except Exception:
-    data = {}
-data["spec_repair_attempts"] = attempts
-json.dump(data, open(path, "w"), indent=2, sort_keys=True)
-PY
+write_spec_repair_attempts
 printf 'worktree=%s\nopencode_exit=%s\nspec_repair_attempts=%s\n' "$tree_note" "$rc" "$repair_attempts" >>"$OC_ARTIFACT_DIR/spec-meta.txt"
 
 # Fail closed before upload if anything secret-looking is in what publish will read.

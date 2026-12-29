@@ -30,6 +30,9 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from factory_spec_front_matter import split_front_matter as _split_spec_front_matter  # noqa: E402
 
 SPEC_MARKER = "<!-- factory-spec v1 -->"
 TRUSTED_AUTHOR = "github-actions[bot]"
@@ -104,19 +107,10 @@ def split_marker(text: str) -> tuple[str, str]:
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str]:
-    body_start = text.lstrip("\ufeff").lstrip()
-    if not body_start.startswith("---"):
-        return None, text
-    parts = body_start.split("---", 2)
-    if len(parts) < 3:
-        return None, text
-    try:
-        data = yaml.safe_load(parts[1])
-    except yaml.YAMLError:
-        return None, parts[2]
-    if not isinstance(data, dict):
-        return None, parts[2]
-    return data, parts[2]
+    fm, body, _ = _split_spec_front_matter(text)
+    if fm is not None and "__yaml_error__" in fm:
+        return None, body
+    return fm, body
 
 
 _REFUSAL_OUT: list[Path] = []

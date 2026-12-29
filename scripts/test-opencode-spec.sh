@@ -593,6 +593,11 @@ if [ "$(cat "$work/repair_ok/opencode-calls.txt")" = 2 ] \
   && grep -q 'spec lint repair attempt (session ses_fake_spec)' "$work/repair_ok/opencode.log"; then
   ok "repair: lint failure continues session once and posts the corrected draft"
 else bad "repair: success path"; cat "$work/repair_ok/opencode.log"; cat "$work/repair_ok/spec-meta.txt"; head -8 "$work/repair_ok/spec-comment.md"; fi
+write_q_line="$(grep -n 'opencode-run-quality.py.*--role spec' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
+write_rs_line="$(grep -n '^write_spec_repair_attempts$' "$root/scripts/opencode-spec-run.sh" | head -1 | cut -d: -f1)"
+if [ -n "$write_rs_line" ] && [ -n "$write_q_line" ] && [ "$write_rs_line" -lt "$write_q_line" ]; then
+  ok "repair: spec_repair_attempts recorded before run-quality scorecard"
+else bad "repair: scorecard must run after spec_repair_attempts is written"; fi
 FAKE_OC_OUT2="$work/out-bad-rg.txt" specrun repair_fail "$work/out-bad-rg.txt" 0.0200
 if [ "$(cat "$work/repair_fail/opencode-calls.txt")" = 2 ] \
   && [ "$(head -n 1 "$work/repair_fail/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ] \

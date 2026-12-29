@@ -65,3 +65,24 @@ def parse_front_matter_raw(raw: str) -> tuple[dict[str, Any] | None, str | None]
     if not isinstance(data, dict):
         return None, "front matter must be a YAML mapping"
     return data, None
+
+
+def split_front_matter(
+    text: str, *, incomplete_marker: bool = False
+) -> tuple[dict[str, Any] | None, str, str | None]:
+    """Split leading --- YAML --- from a spec body (shared by all factory parsers)."""
+    body_start = text.lstrip("\ufeff").lstrip()
+    if not body_start.startswith("---"):
+        return None, text, None
+    parts = body_start.split("---", 2)
+    if len(parts) < 3:
+        partial = parts[1] if len(parts) > 1 else ""
+        if incomplete_marker:
+            return {"__fm_incomplete__": True}, text, partial
+        return None, text, partial or None
+    raw = parts[1]
+    body = parts[2]
+    data, err = parse_front_matter_raw(raw)
+    if err:
+        return {"__yaml_error__": err}, body, raw
+    return data, body, raw

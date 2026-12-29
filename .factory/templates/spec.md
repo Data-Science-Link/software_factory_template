@@ -1,7 +1,7 @@
 ---
 spec_version: 1
 issue: 0
-title: Short title
+title: 'Short title'
 status: draft
 complexity: simple
 complexity_reason: one line
