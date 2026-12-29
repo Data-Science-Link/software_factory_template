@@ -80,6 +80,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/factory-run-start.sh`
 - `scripts/factory-spec-check.py`
 - `scripts/factory-status.sh`
+- `scripts/factory-trusted-git.sh`
 - `scripts/factory-usage.py`
 - `scripts/factory-validate-run.py`
 - `scripts/harden-repo.sh`
@@ -97,9 +98,12 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/opencode-publish-pr.sh`
 - `scripts/opencode-publish-spec.sh`
 - `scripts/opencode-run-facts.sh`
+- `scripts/opencode-run-jsonl.py`
 - `scripts/opencode-run-meter.sh`
 - `scripts/opencode-spec-draft.py`
+- `scripts/opencode-spec-repair.sh`
 - `scripts/opencode-spec-run.sh`
+- `scripts/opencode-spec-seed-context.py`
 - `scripts/opencode-stage-spec-files.sh`
 - `scripts/opencode-usage-report.sh`
 - `scripts/opencode-verify.sh`

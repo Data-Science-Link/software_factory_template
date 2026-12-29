@@ -58,6 +58,14 @@ else
   bad "jsonl append-log adds assistant text to harness log"
 fi
 
+prot_missing=""
+for req in scripts/opencode-run-jsonl.py scripts/opencode-spec-repair.sh scripts/opencode-spec-seed-context.py; do
+  bash scripts/opencode-artifact-scan.sh --list-protected | grep -qxF "$req" \
+    || prot_missing="$prot_missing $req"
+done
+if [ -z "$prot_missing" ]; then ok "spec harness scripts are PROTECTED_SCRIPTS"
+else bad "spec harness scripts not protected:$prot_missing"; fi
+
 if grep -q 'opencode-spec-seed-context.py' scripts/opencode-spec-run.sh \
   && grep -q 'opencode-run-jsonl.py' scripts/opencode-spec-run.sh \
   && grep -q 'spec_repair_with_step_config' scripts/opencode-spec-run.sh \

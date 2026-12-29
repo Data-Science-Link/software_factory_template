@@ -241,11 +241,14 @@ for req in \
   scripts/protect-main.sh \
   scripts/harden-repo.sh \
   scripts/factory-issue-spend.py \
-  scripts/opencode-worker-test.sh; do
+  scripts/opencode-worker-test.sh \
+  scripts/opencode-run-jsonl.py \
+  scripts/opencode-spec-repair.sh \
+  scripts/opencode-spec-seed-context.py; do
   bash "$scan" --list-protected | grep -qxF "$req" || req_missing="$req_missing $req"
 done
 if [ -z "$req_missing" ]; then
-  ok "--list-protected includes path-policy, protect-main, harden-repo, issue-spend, worker-test"
+  ok "--list-protected includes path-policy, spend guards, and spec harness scripts"
 else bad "--list-protected missing required entries:$req_missing"; fi
 
 # --- #107 #115 #44: newly protected scripts blocked in template and product mode ---
