@@ -160,17 +160,23 @@ def duration_from_clock(record_dir: Path | None) -> int | None:
 
 
 def verify_repair_attempts(record_dir: Path | None) -> int:
-    if record_dir is None:
-        return 0
-    start = record_dir / "run-start.json"
-    if not start.is_file():
-        return 0
-    try:
-        data = load_json(start)
-    except (OSError, json.JSONDecodeError):
-        return 0
-    attempts = data.get("verify_repair_attempts")
-    return int(attempts) if isinstance(attempts, int) and attempts > 0 else 0
+    candidates: list[Path] = []
+    art = os.environ.get("OC_ARTIFACT_DIR", "").strip()
+    if art:
+        candidates.append(Path(art) / "run-start.json")
+    if record_dir is not None:
+        candidates.append(record_dir / "run-start.json")
+    for start in candidates:
+        if not start.is_file():
+            continue
+        try:
+            data = load_json(start)
+        except (OSError, json.JSONDecodeError):
+            continue
+        attempts = data.get("verify_repair_attempts")
+        if isinstance(attempts, int) and attempts > 0:
+            return int(attempts)
+    return 0
 
 
 def run_attempt(record: dict[str, Any] | None = None) -> int:

@@ -88,6 +88,9 @@
           "limit": {
             "context": 1048576,
             "output": 8192
+          },
+          "options": {
+            "reasoningEffort": "medium"
           }
         },
         "deepseek-ai/DeepSeek-V4-Pro-0813": {

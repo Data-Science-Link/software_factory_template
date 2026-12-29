@@ -87,6 +87,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/install-hooks.sh`
 - `scripts/opencode-agent-fix.sh`
 - `scripts/opencode-agent-run.sh`
+- `scripts/opencode-agent-stage-patch.sh`
 - `scripts/opencode-artifact-scan.sh`
 - `scripts/opencode-capture-usage.sh`
 - `scripts/opencode-git-push-lease.sh`
@@ -102,6 +103,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/opencode-stage-spec-files.sh`
 - `scripts/opencode-usage-report.sh`
 - `scripts/opencode-verify.sh`
+- `scripts/opencode-verify-repair.sh`
 - `scripts/opencode-worker-test.sh`
 - `scripts/pr-check.sh`
 - `scripts/protect-main.sh`
