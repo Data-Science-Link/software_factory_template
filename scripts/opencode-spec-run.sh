@@ -206,9 +206,8 @@ ${lint_errors}"
     printf 'spec-run: draft failed lint; one repair attempt (continuing session %s)\n' "$session_id" | tee -a "$log" >&2
     printf '\n----- spec lint repair attempt (session %s) -----\n' "$session_id" >>"$log"
     repair_rc=0
-    # #388: keep OPENCODE_CONFIG_CONTENT unchanged so DeepInfra prompt-cache prefix matches; append
-    # lint/verify problems only via opencode run --session (new user message, same history).
-    run_opencode "$session_id" "$repair_msg" || repair_rc=$?
+    # #388: repair_msg is only appended via opencode run --session (new user turn, same history).
+    spec_repair_with_step_config run_opencode "$session_id" "$repair_msg" || repair_rc=$?
     python3 "$here/opencode-run-jsonl.py" append-log "$jsonl" "$log" 2>/dev/null || true
     [ "$repair_rc" -eq 0 ] || echo "spec-run: repair opencode exited $repair_rc; see opencode.log" >&2
     rc=$repair_rc

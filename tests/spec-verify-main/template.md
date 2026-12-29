@@ -2,7 +2,7 @@
 ---
 spec_version: 1
 issue: 382
-title: 'Fixture: verification passes on main'
+title: 'Harness verify-on-main fixture'
 status: draft
 complexity: simple
 complexity_reason: harness fixture
@@ -26,7 +26,7 @@ drafted_by: oc-spec-run
 Harness fixture only.
 
 ## Context
-#382 verify-on-main rejection case.
+#382 verify-on-main tests.
 
 ## Scope
 No product change.
@@ -35,19 +35,19 @@ No product change.
 Everything.
 
 ## Files
-- Read: `AGENTS.md`
+@@FILES@@
 
 ## Acceptance criteria
-- [ ] Harness rejects this Verification on main.
+- [ ] Harness behaves as expected.
 
 ## Bad inputs and edge cases
-- Fixture only; not used in production runs.
+- Fixture only.
 
 ## Verification
 ```bash
-test -f AGENTS.md
+@@VERIFY@@
 ```
-Expected: file exists.
+Expected: harness-only.
 
 ## Classification
 Simple, trivial.
@@ -62,4 +62,4 @@ None.
 None.
 
 ## Worker prompt
-Fixture; do not use in production runs.
+Fixture; not for live runs.

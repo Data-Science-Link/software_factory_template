@@ -5,7 +5,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
 py="${FACTORY_PYTHON:-python3}"
-fixtures="$root/tests/spec-verify-main"
+tpl="$root/tests/spec-verify-main/template.md"
 passed=0
 failed=0
 ok() { echo "PASS  $1"; passed=$((passed + 1)); }
@@ -14,91 +14,123 @@ bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
 unset GITHUB_ACTIONS GH_TOKEN GITHUB_TOKEN DEEPINFRA_API_KEY || true
 export OC_VERIFY_SANDBOX=none
 
-if ! "$py" -c "import yaml" 2>/dev/null; then
-  echo "PyYAML is required" >&2
-  exit 2
-fi
-
-fixed="$("$py" - <<'PY'
+mk_spec() { # out files_block verify_cmd
+  "$py" - "$tpl" "$1" "$2" "$3" <<'PY'
 from pathlib import Path
-import importlib.util
-spec = importlib.util.spec_from_file_location(
-    "v", Path("scripts/opencode-spec-verify-main.py"))
+import sys
+tpl, out, files, verify = sys.argv[1:5]
+text = Path(tpl).read_text(encoding="utf-8").replace("@@FILES@@", files).replace("@@VERIFY@@", verify)
+Path(out).write_text(text, encoding="utf-8")
+PY
+}
+
+chk() { # sets CHK_FLAG CHK_PROB CHK_WARN
+  local spec="$1" wt="$2" base="$3"
+  local -a lines
+  mapfile -t lines < <("$py" - "$spec" "$wt" "$base" <<'PY'
+import importlib.util, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("v", Path("scripts/opencode-spec-verify-main.py"))
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-text = """## Verification
-```bash
-echo hi
-Expected: output
-```
-"""
-new, changed = mod.fix_expected_lines_in_verification(
-    "<!-- factory-spec v1 -->\n---\nissue: 1\n---\n" + text)
-print("1" if changed and "Expected:" in new and "Expected:" not in new.split("```bash")[1].split("```")[0] else "0")
+text = Path(sys.argv[1]).read_text(encoding="utf-8")
+flag, prob, warn = mod.check_verify_main(text, sys.argv[2], Path(sys.argv[3]))
+print(flag)
+print(prob)
+print(warn)
+PY
+)
+  CHK_FLAG="${lines[0]:-}"
+  CHK_PROB="${lines[1]:-}"
+  CHK_WARN="${lines[2]:-}"
+}
+
+fixed="$("$py" - <<'PY'
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("v", Path("scripts/opencode-spec-verify-main.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+text = "## Verification\n```bash\necho hi\nExpected: x\n```\n"
+new, ch = mod.fix_expected_lines_in_verification("<!-- factory-spec v1 -->\n---\n---\n" + text)
+print("1" if ch and "Expected: x" in new and "Expected: x" not in new.split("```bash")[1].split("```")[0] else "0")
 PY
 )"
 if [ "$fixed" = 1 ]; then ok "autofix: Expected: moved out of bash fence"
 else bad "autofix: Expected: in fence"; fi
 
-flag_pass="$("$py" scripts/opencode-spec-verify-main.py "$fixtures/pass-on-main.md" --base "$root" 2>/dev/null || true)"
-if [ "$flag_pass" = false ]; then ok "verify-main: passes on main -> false flag"
-else bad "verify-main: pass-on-main flag=$flag_pass"; fi
-set +e
-err_pass="$("$py" scripts/opencode-spec-verify-main.py "$fixtures/pass-on-main.md" --base "$root" 2>&1 >/dev/null)"
-set -e
-if grep -q 'passed on current main' <<<"$err_pass"; then ok "verify-main: pass-on-main rejected with message"
-else bad "verify-main: pass-on-main message"; echo "$err_pass"; fi
-
-flag_fail="$("$py" scripts/opencode-spec-verify-main.py "$fixtures/fail-assert.md" --base "$root" 2>/dev/null)"
-if [ "$flag_fail" = true ]; then ok "verify-main: assertion fail on main -> true flag"
-else bad "verify-main: fail-assert flag=$flag_fail"; fi
-
-set +e
-py_out="$("$py" scripts/opencode-spec-verify-main.py "$fixtures/pytest-exit4.md" --base "$root" 2>&1)"
-pe_rc=$?
-set -e
-if [ "$pe_rc" -ne 0 ] && grep -qiE 'pytest|collected 0|harness reason|not found|no module named pytest' <<<"$py_out"; then
-  ok "verify-main: pytest missing / collection error rejected"
-else bad "verify-main: pytest-exit4 rc=$pe_rc"; echo "$py_out"; fi
-
-class_rc="$("$py" - <<'PY'
-import importlib.util
-import sys
-from pathlib import Path
-spec = importlib.util.spec_from_file_location(
-    "v", Path("scripts/opencode-spec-verify-main.py"))
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-evidence = """Result: FAIL: 1 command(s) exited non-zero (block exit 4)
-  FAILED line 1: exit 4: pytest tests/missing.py
---- output ---
-ERROR: file or directory not found: tests/missing.py
-"""
-flag, err = mod.classify_verify_main(evidence, "code")
-assert flag == "false" and err and "harness reason" in err.lower(), (flag, err)
-PY
-)"; class_rc=$?
-if [ "$class_rc" -eq 0 ]; then ok "verify-main: pytest exit 4 classified invalid"
-else bad "verify-main: exit 4 classify"; fi
-
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+mk_spec "$work/pass-on-main.md" '- Read: `AGENTS.md`' 'test -f AGENTS.md'
+mk_spec "$work/fail-assert.md" '- Read: `AGENTS.md`' "grep -q 'ZZZ_ISSUE_382_VERIFY_SENTINEL' AGENTS.md"
+mk_spec "$work/new-test.md" '- Create: `tests/spec-verify-main/planned_new_test.py`' \
+  'python3 -m pytest tests/spec-verify-main/planned_new_test.py'
+mk_spec "$work/bad-pytest.md" '- Read: `AGENTS.md`' \
+  'python3 -m pytest tests/spec-verify-main/unplanned_missing_test.py'
+
+chk "$work/pass-on-main.md" code "$root"
+if [ "$CHK_FLAG" = false ] && grep -q 'passed on current main' <<<"$CHK_PROB"; then
+  ok "verify-main: passes on main -> false flag"
+else bad "verify-main: pass-on-main"; echo "$CHK_FLAG $CHK_PROB"; fi
+
+chk "$work/fail-assert.md" code "$root"
+if [ "$CHK_FLAG" = true ] && [ -z "$CHK_PROB" ]; then ok "verify-main: assertion fail on main -> true"
+else bad "verify-main: fail-assert"; echo "$CHK_FLAG $CHK_PROB"; fi
+
+chk "$work/new-test.md" code "$root"
+if [ "$CHK_FLAG" = true ] && [ -z "$CHK_PROB" ]; then ok "verify-main: planned missing pytest file -> true"
+else bad "verify-main: new-test-file"; echo "$CHK_FLAG $CHK_PROB"; fi
+
+chk "$work/bad-pytest.md" code "$root"
+if [ "$CHK_FLAG" = false ] && grep -qi 'harness reason' <<<"$CHK_PROB"; then
+  ok "verify-main: unplanned pytest missing rejected"
+else bad "verify-main: bad-pytest"; echo "$CHK_FLAG $CHK_PROB"; fi
+
+chk "$work/pass-on-main.md" code "$work/not-a-git-dir"
+if [ "$CHK_FLAG" = skipped ] && [ -n "$CHK_WARN" ] && [ -z "$CHK_PROB" ]; then
+  ok "verify-main: non-git base skipped with warning"
+else bad "verify-main: cant-run"; echo "FLAG=$CHK_FLAG WARN=$CHK_WARN PROB=$CHK_PROB"; fi
+
 wrap() { { echo "<!-- factory-spec v1 -->"; tail -n +2 "$1"; echo "<!-- end factory-spec -->"; } >"$2"; }
-wrap "$fixtures/pass-on-main.md" "$work/out-pass.txt"
-"$py" scripts/opencode-spec-draft.py build --log "$work/out-pass.txt" --issue 382 --out-dir "$work/out-pass" \
-  --base "$root" >/dev/null 2>&1 || true
+wrap "$work/pass-on-main.md" "$work/out-pass.txt"
+"$py" scripts/opencode-spec-draft.py build --log "$work/out-pass.txt" --issue 382 \
+  --out-dir "$work/out-pass" --base "$root" >/dev/null 2>&1 || true
 if [ "$(head -n 1 "$work/out-pass/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ] \
   && grep -q 'passed on current main' "$work/out-pass/spec-comment.md"; then
-  ok "spec-draft build: pass-on-main spec refused"
-else bad "spec-draft build: pass-on-main"; head -15 "$work/out-pass/spec-comment.md" 2>/dev/null || true; fi
+  ok "spec-draft build: pass-on-main refused"
+else bad "spec-draft build: pass-on-main"; head -12 "$work/out-pass/spec-comment.md" 2>/dev/null || true; fi
 
-wrap "$fixtures/fail-assert.md" "$work/out-fail.txt"
-"$py" scripts/opencode-spec-draft.py build --log "$work/out-fail.txt" --issue 382 --out-dir "$work/out-fail" \
-  --base "$root" >/dev/null 2>&1 || true
+wrap "$work/fail-assert.md" "$work/out-fail.txt"
+"$py" scripts/opencode-spec-draft.py build --log "$work/out-fail.txt" --issue 382 \
+  --out-dir "$work/out-fail" --base "$root" >/dev/null 2>&1 || true
 if [ "$(head -n 1 "$work/out-fail/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
   && grep -qx 'verification_fails_on_main=true' "$work/out-fail/spec-meta.txt"; then
-  ok "spec-draft build: fail-assert accepted draft"
-else bad "spec-draft build: fail-assert"; head -10 "$work/out-fail/spec-meta.txt" 2>/dev/null; head -5 "$work/out-fail/spec-comment.md" 2>/dev/null; fi
+  ok "spec-draft build: fail-assert accepted"
+else bad "spec-draft build: fail-assert"; head -8 "$work/out-fail/spec-meta.txt" 2>/dev/null; fi
+
+mkdir -p "$work/nogit"
+"$py" scripts/opencode-spec-draft.py build --log "$work/out-fail.txt" --issue 382 \
+  --out-dir "$work/nogit" --base "$work/nogit" >/dev/null 2>&1 || true
+if grep -q 'Verification on main warning:' "$work/nogit/spec-comment.md" \
+  && ! grep -q NameError "$work/nogit/spec-comment.md"; then
+  ok "spec-draft build: cant-run posts warning not crash"
+else bad "spec-draft build: cant-run warning"; head -10 "$work/nogit/spec-comment.md" 2>/dev/null; fi
+
+"$py" - <<'PY'
+import importlib.util
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("v", Path("scripts/opencode-spec-verify-main.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+stub = "<!-- factory-spec v1 -->\n---\nwork_type: code\n---\n## Files\n## Verification\n```bash\nfalse\n```\n"
+evidence = "Result: FAIL: timed out after 60s\n--- output ---\n"
+flag, err = mod.classify_verify_main(evidence, "code", stub, Path("."))
+assert flag == "false" and "harness reason" in err.lower(), (flag, err)
+evidence2 = "Result: FAIL\n  FAILED line 1: exit 127: missingcmd\n--- output ---\ncommand not found in doc\n"
+flag2, err2 = mod.classify_verify_main(evidence2, "code", stub, Path("."))
+assert flag2 == "false" and "127" in err2, (flag2, err2)
+PY
+ok "verify-main: timeout and exit 127 invalid; prose not counted as 127"
 
 echo "Results: ${passed} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

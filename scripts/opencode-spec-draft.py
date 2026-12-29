@@ -473,6 +473,7 @@ def cmd_build(a: argparse.Namespace) -> int:
             )
     pred: dict | None = None
     verify_flag = "skipped"
+    verify_warn = ""
     if spec is not None:
         spec, _ = verify_main.fix_expected_lines_in_verification(spec)
         try:
@@ -491,7 +492,7 @@ def cmd_build(a: argparse.Namespace) -> int:
         spec = "\n".join(head + fm + tail)
         problems += checks(spec, a.issue)
         work_type = get_field(fm, "work_type")
-        verify_flag, verr = verify_main.check_verify_main(
+        verify_flag, verr, verify_warn = verify_main.check_verify_main(
             spec, work_type, base_dir, timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
         fm = set_field(fm, "verification_fails_on_main", verify_flag)
         spec = "\n".join(head + fm + tail)
@@ -512,6 +513,8 @@ def cmd_build(a: argparse.Namespace) -> int:
     if problems:
         body = [FAILED_TAG, "**`/oc spec`: no draft posted.** The worker's spec failed the harness checks:", ""]
         body += [f"- {p}" for p in problems]
+        if verify_warn:
+            body.append(f"- Verification on main warning: {verify_warn}")
         body += ["", run_line, run_url, "", "Worker output (model-written, unverified; the last 6000 bytes, defanged):", ""]
         body.append(fence(re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text)[-6000:], 6000).rstrip("\n"))
         meta["status"] = "failed"
@@ -532,6 +535,7 @@ def cmd_build(a: argparse.Namespace) -> int:
                 "- Checks (scripts): factory-spec-check.py and factory-spec-lint.py passed; Verification has a bash block and expected output; "
                 "Files and Worker prompt filled; no HTML comments in prose (code spans/fences OK)",
                 f"- Verification on main (harness): verification_fails_on_main: {verify_flag}",
+                *([] if not verify_warn else [f"- Verification on main warning: {verify_warn}"]),
                 run_line, run_url]
         if risk == "high" and not high:
             body.append(f"- Note: the issue has no risk:high label, so this spec run used {run_model} ({rule}); "

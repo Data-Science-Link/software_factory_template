@@ -52,8 +52,8 @@ drafted_by: grok-bot
 ## Verification
 <!-- Commands + expected output. Put the commands in ONE ```bash block, then an "Expected:" line outside it.
      For work_type: code the harness runs this on main at spec-draft time and rejects blocks that pass on main
-     or fail with pytest exit 4/5, syntax errors, or command-not-found. Use real assertions (existing tests or
-     new functions the build adds); no print-only checks. Build verify: scripts/opencode-verify.sh after the patch.
+     or fail for harness reasons (timeouts, syntax, unplanned missing tests). Pytest may target a file listed
+     under Files as Create/Modify before it exists on main. No print-only checks. Build verify after the patch.
      Do not hide failures: never pipe a checked command into head, tail, or grep -q without set -o pipefail.
      Do not use bare rg/grep to assert absence; use ! rg or rg ... || true. -->
 

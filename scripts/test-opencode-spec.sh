@@ -154,11 +154,7 @@ else
   cat <<<"$out"
 fi
 if [ -n "${FAKE_OC_TOUCH:-}" ]; then echo x >"$FAKE_OC_TOUCH"; fi
-if [ -n "${FAKE_OC_CFG:-}" ]; then
-  cfg_snap="${FAKE_OC_CFG}.${n}"
-  printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$cfg_snap"
-  printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"
-fi
+if [ -n "${FAKE_OC_CFG:-}" ]; then printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"; fi
 OC
 chmod +x "$work/bin/opencode"
 mkstats() { # cost -> stats file
