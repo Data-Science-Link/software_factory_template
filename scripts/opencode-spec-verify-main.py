@@ -60,31 +60,47 @@ def planned_paths(spec: str) -> set[str]:
     return out
 
 
+_PYPATH = re.compile(r"([^\s#;|&`\"']+\.py)\b")
+_LINE_M_PYTEST = re.compile(r"python3?[ \t]+-m[ \t]+pytest\b")
+_LINE_BARE_PYTEST = re.compile(r"\bpytest\b")
+
+
 def pytest_targets(block: str) -> list[str]:
     paths: list[str] = []
-    for pat in (
-        r"\bpytest(?:\s+[^\n|;&]+)*\s+([^\s#;|&`]+\.py)\b",
-        r"python3?\s+-m\s+pytest\s+([^\s#;|&`]+\.py)",
-    ):
-        paths.extend(re.findall(pat, block))
+    for line in block.splitlines():
+        if not (_LINE_M_PYTEST.search(line) or _LINE_BARE_PYTEST.search(line)):
+            continue
+        paths.extend(m.group(1) for m in _PYPATH.finditer(line))
     return paths
 
 
-def planned_missing_pytest_ok(spec: str, base: Path, evidence: str) -> bool:
+def _pytest_target_rows(spec: str, base: Path) -> list[tuple[str, bool, bool]]:
     block = verification_bash(spec)
     if not block.strip():
-        return False
+        return []
     planned = planned_paths(spec)
+    seen: set[str] = set()
+    rows: list[tuple[str, bool, bool]] = []
     for rel in pytest_targets(block):
-        if rel in planned and not (base / rel).is_file():
-            if rel in evidence or re.search(r"exit 4\b|file or directory not found|not found:", evidence, re.I):
-                return True
+        if rel in seen:
+            continue
+        seen.add(rel)
+        rows.append((rel, rel in planned, (base / rel).is_file()))
+    return rows
+
+
+def planned_missing_pytest_ok(spec: str, base: Path, evidence: str) -> bool:
+    for rel, in_planned, on_main in _pytest_target_rows(spec, base):
+        if in_planned and not on_main and (
+            rel in evidence or re.search(r"exit 4\b|file or directory not found|not found:", evidence, re.I)
+        ):
+            return True
     return False
 
 
 def run_verify_on_main(spec_text: str, base: Path, timeout_s: int = 180) -> tuple[bool, str]:
     base = base.resolve()
-    if not (base / ".git").is_dir():
+    if not (base / ".git").exists():
         return False, "verify on main: base is not a git checkout"
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as sf:
         sf.write(spec_text)
@@ -117,12 +133,9 @@ def _invalid_reason(evidence: str, spec: str, base: Path) -> str:
         return ""
     if "no module named pytest" in evidence.lower():
         return "pytest not available in verify venv"
-    block = verification_bash(spec)
-    if block.strip() and pytest_targets(block):
-        planned = planned_paths(spec)
-        for rel in pytest_targets(block):
-            if rel not in planned and rel in evidence and not (base / rel).is_file():
-                return f"pytest target {rel} not on main and not in Files as Create/Modify"
+    for rel, in_planned, on_main in _pytest_target_rows(spec, base):
+        if not in_planned and not on_main and rel in evidence:
+            return f"pytest target {rel} not on main and not in Files as Create/Modify"
     for exit_m in FAILED_EXIT.finditer(evidence):
         code = int(exit_m.group(1))
         if code in (4, 5):

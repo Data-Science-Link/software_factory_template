@@ -132,5 +132,46 @@ assert flag2 == "false" and "127" in err2, (flag2, err2)
 PY
 ok "verify-main: timeout and exit 127 invalid; prose not counted as 127"
 
+"$py" - <<'PY'
+import importlib.util
+import time
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("v", Path("scripts/opencode-spec-verify-main.py"))
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+fixture = Path("tests/spec-verify-main/multiline-verify-block.bash")
+block = fixture.read_text(encoding="utf-8") if fixture.is_file() else ""
+if not block.strip():
+    lines = [
+        "# perspectiverse-style long Verification bash (regression for catastrophic regex backtrack)",
+    ]
+    for i in range(120):
+        lines.append(f"echo 'step {i}'")
+        lines.append("  " + "arg " * 40)
+        if i % 17 == 0:
+            lines.append("pytest -q --co -q 2>/dev/null || true")
+    lines.append("python3 -m pytest tests/conftest.py tests/integration/test_pilot.py")
+    lines.append("bash scripts/test-something.sh")
+    block = "\n".join(lines)
+
+t0 = time.monotonic()
+paths = mod.pytest_targets(block)
+elapsed = time.monotonic() - t0
+assert elapsed < 1.0, f"pytest_targets took {elapsed:.2f}s"
+assert "tests/integration/test_pilot.py" in paths
+stub = (
+    "<!-- factory-spec v1 -->\n---\nwork_type: code\n---\n## Files\n"
+    "- Create: `tests/integration/test_pilot.py`\n## Verification\n```bash\n"
+    + block
+    + "\n```\n"
+)
+rows = mod._pytest_target_rows(stub, Path("."))
+assert any(r[0] == "tests/integration/test_pilot.py" and r[1] for r in rows)
+assert time.monotonic() - t0 < 1.0
+PY
+ok "verify-main: multiline pytest block finishes in under 1s"
+
 echo "Results: ${passed} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

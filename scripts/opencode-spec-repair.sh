@@ -76,9 +76,13 @@ spec_repair_export_step_config() {
   local steps="$SPEC_REPAIR_STEPS"
   [ -f "$cfg" ] || return 0
   OC_SPEC_REPAIR_CONFIG_CONTENT="$(python3 - "$cfg" "$steps" <<'PY'
-import json, sys
-cfg = json.load(open(sys.argv[1], encoding="utf-8"))
+import json, os, sys
 steps = int(sys.argv[2])
+raw = (os.environ.get("OPENCODE_CONFIG_CONTENT") or "").strip()
+if raw:
+    cfg = json.loads(raw)
+else:
+    cfg = json.load(open(sys.argv[1], encoding="utf-8"))
 agent = (cfg.get("agent") or {}).get("factory-spec")
 if isinstance(agent, dict):
     agent["steps"] = max(1, steps)
