@@ -7,8 +7,14 @@ complexity: simple
 ## Context
 x
 
+## Out of scope
+Nothing else.
+
 ## Files
 - Read: `README.md`
+
+## Acceptance criteria
+- [ ] Context stays short.
 
 ## Bad inputs and edge cases
 - x

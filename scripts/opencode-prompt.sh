@@ -99,6 +99,9 @@ the first draft of #135 wasted $0.12 on two of them):
   the harness already enables pipefail), then a line starting "Expected:" with the expected
   output. Do not hide failures: never pipe a checked command into head, tail, or grep -q
   unless the block also has set -o pipefail (prefer printing full output instead).
+  Do not use bare rg or grep to assert absence: those exit 1 when there is no match, so a
+  successful fix would fail Verification. Write ! rg ... or rg ... || true. Name only files
+  that exist in the repo or are listed under ## Files.
 - Front matter: use the per-run issue number below, status: draft, drafted_by: oc-spec-run, plain or
   single-quoted values, never backslash-escaped quotes. Quote any value that contains a colon
   (for example title: 'Site data: collect records') so YAML does not break. Pick complexity

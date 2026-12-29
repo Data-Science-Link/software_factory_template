@@ -43,7 +43,7 @@ if [ "$OC_KIND" = fix ]; then issue="$(meta issue_number)"; pr="$(meta pr_number
 # Work on a copy so the downloaded artifact stays as uploaded.
 rec="$(mktemp -d)"
 trap 'rm -rf "$rec"' EXIT
-for f in run-clock.json run-start.json spec.md key-spend.json; do
+for f in run-clock.json run-start.json spec.md key-spend.json spec-meta.txt; do
   [ -f "$art/$f" ] && cp "$art/$f" "$rec/$f"
 done
 [ -d "$art/usage" ] && cp -r "$art/usage" "$rec/usage"
@@ -129,6 +129,16 @@ if [ -n "$pr" ] && { [ "$outcome" = pr_opened ] || [ "$outcome" = pr_updated ]; 
   fi
   if pr_files="$(gh pr diff "$pr" --repo "$GITHUB_REPOSITORY" --name-only 2>/dev/null)"; then
     if grep -q '^\.github/workflows/' <<<"$pr_files"; then no_wf=fail; else no_wf=pass; fi
+    printf '%s\n' "$pr_files" >"$rec/pr-files.txt"
+    spec_for_scope="$rec/spec.md"
+    if [ -f "$spec_for_scope" ] && [ -f "$here/factory-file-scope.py" ]; then
+      scope_out="$(python3 "$here/factory-file-scope.py" --spec "$spec_for_scope" \
+        --files "$rec/pr-files.txt" --issue "$issue" 2>/dev/null || true)"
+      if printf '%s\n' "$scope_out" | grep -qE '^(WARNING|FAIL):'; then
+        printf '%s\n' "$scope_out" | sed -nE 's/^(WARNING|FAIL): //p' | head -n 1 >"$rec/file-scope.txt"
+        echo "- File scope: $(cat "$rec/file-scope.txt")" >>"$summary"
+      fi
+    fi
   fi
   printf '{"no_workflow_changes": "%s", "pr_template": "%s"}\n' "$no_wf" "$pr_template" >"$rec/gate.json"
 fi

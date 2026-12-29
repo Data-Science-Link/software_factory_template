@@ -3,6 +3,10 @@
 
 Lighter than scripts/factory-spec-check.py: front matter, core sections, verification
 safety (#148), path policy pre-check (#69), and complexity/risk sanity warnings.
+Draft-time hard fails (#364): required non-empty Files / Out of scope / Acceptance
+criteria (or Done bar) / Verification, concrete Files paths, parseable Verification
+shell, bare rg/grep absence checks, and Verification paths missing from the repo
+and the Files list.
 """
 from __future__ import annotations
 
@@ -11,6 +15,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
@@ -38,6 +43,9 @@ Mode = Literal["template", "product"]
 GOAL_HEADING = "Goal"
 CONTEXT_HEADING = "Context"
 FILES_HEADING = "Files"
+OUT_OF_SCOPE_HEADING = "Out of scope"
+ACCEPTANCE_HEADING = "Acceptance criteria"
+DONE_BAR_HEADING = "Done bar"
 BAD_INPUTS_HEADING = "Bad inputs and edge cases"
 VERIFICATION_HEADING = "Verification"
 
@@ -57,6 +65,26 @@ SECURITY_PATH_HINTS = re.compile(
     r"\.factory/(actions-security|models)\.yaml|factory/budget\.yml)",
     re.IGNORECASE,
 )
+
+# Concrete repo path: relative, no globs, no parent refs, no spaces.
+CONCRETE_PATH_RE = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
+PLACEHOLDER_PATH_RE = re.compile(
+    r"(^|/)(tbd|todo|xxx|placeholder|\.\.\.)(/|$)|[<>]|^\.\./|/\.\./",
+    re.IGNORECASE,
+)
+ABSENCE_HINT_RE = re.compile(
+    r"no matches?|absent|absence|must not|should not|does not contain|"
+    r"not present|finds nothing|no leftover|gone|removed",
+    re.IGNORECASE,
+)
+RG_GREP_CMD_RE = re.compile(
+    r"(?:^|[;&|]\s*|&&\s*|\|\|\s*)(!\s*)?(?:command\s+)?(rg|grep|egrep|fgrep)\b"
+)
+RESCUE_RE = re.compile(r"\|\|\s*(?:true|:|exit\s+0)\b")
+PATH_TOKEN_RE = re.compile(
+    r"(?<![\w./-])((?:[\w.-]+/)+[\w./-]+|[\w.-]+\.(?:md|py|sh|yml|yaml|json|txt|toml|cfg|ini))"
+)
+SKIP_PATH_PREFIXES = ("http://", "https://", "git@", "origin/", "HEAD")
 
 
 @dataclass
@@ -233,17 +261,187 @@ def check_front_matter(fm: dict[str, Any] | None, raw_fm: str | None, result: Li
         result.errors.append("front matter title must be non-empty")
 
 
+def heading_present(headings: list[str], *labels: str) -> str | None:
+    for label in labels:
+        if label in headings:
+            return label
+    return None
+
+
 def check_sections(body: str, result: LintResult) -> None:
     headings = extract_headings(body)
     if GOAL_HEADING not in headings and CONTEXT_HEADING not in headings:
         result.errors.append(f"missing required section: ## {GOAL_HEADING} or ## {CONTEXT_HEADING}")
 
-    for label in (FILES_HEADING, BAD_INPUTS_HEADING, VERIFICATION_HEADING):
-        if label not in headings:
-            result.errors.append(f"missing required section heading: {label}")
+    required = [
+        (FILES_HEADING,),
+        (OUT_OF_SCOPE_HEADING,),
+        (ACCEPTANCE_HEADING, DONE_BAR_HEADING),
+        (BAD_INPUTS_HEADING,),
+        (VERIFICATION_HEADING,),
+    ]
+    for labels in required:
+        found = heading_present(headings, *labels)
+        if found is None:
+            if len(labels) == 1:
+                result.errors.append(f"missing required section heading: {labels[0]}")
+            else:
+                result.errors.append(
+                    "missing required section heading: "
+                    + " or ".join(labels)
+                )
             continue
-        if not re.search(r"\S", section(body, label)):
-            result.errors.append(f"{label} section is empty")
+        if not re.search(r"\S", section(body, found)):
+            result.errors.append(f"{found} section is empty")
+
+
+def files_section_raw_paths(files_md: str) -> list[str]:
+    paths: list[str] = []
+    for line in files_md.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        found = PATH_IN_BACKTICKS.findall(line)
+        if found:
+            paths.extend(p.strip() for p in found if p.strip())
+            continue
+        if stripped.startswith(("-", "*")):
+            paths.append("")
+    return paths
+
+
+def is_concrete_repo_path(path: str) -> bool:
+    if not path or path.startswith("/") or path.startswith("~"):
+        return False
+    if "*" in path or "?" in path or "..." in path or " " in path:
+        return False
+    if PLACEHOLDER_PATH_RE.search(path):
+        return False
+    return bool(CONCRETE_PATH_RE.match(path))
+
+
+def check_files_concrete(body: str, result: LintResult) -> None:
+    files_md = section(body, FILES_HEADING)
+    if not files_md.strip():
+        return
+    raw = files_section_raw_paths(files_md)
+    bullets = [
+        ln for ln in files_md.splitlines() if ln.strip().startswith(("-", "*"))
+    ]
+    if bullets and not any(raw):
+        result.errors.append("## Files lists no concrete repository paths")
+        return
+    if not raw:
+        return
+    for path in raw:
+        if not path:
+            result.errors.append("## Files has a bullet with no concrete repository path")
+            continue
+        if not is_concrete_repo_path(path):
+            result.errors.append(
+                f"## Files path is not a concrete repository path: {path!r}"
+            )
+
+
+def verification_commands(block: str) -> list[tuple[int, str]]:
+    cmds: list[tuple[int, str]] = []
+    for n, line in enumerate(block.splitlines(), start=1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        cmds.append((n, stripped))
+    return cmds
+
+
+def check_verification_parseable(body: str, result: LintResult) -> None:
+    block = verification_bash_block(body)
+    if not block.strip():
+        return
+    with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False, encoding="utf-8") as fh:
+        fh.write(block)
+        if not block.endswith("\n"):
+            fh.write("\n")
+        path = fh.name
+    try:
+        r = subprocess.run(
+            ["bash", "-n", path],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    finally:
+        Path(path).unlink(missing_ok=True)
+    if r.returncode != 0:
+        detail = (r.stderr or r.stdout or "bash -n failed").strip().splitlines()
+        msg = detail[-1] if detail else "bash -n failed"
+        result.errors.append(f"## Verification commands are not parseable shell: {msg}")
+
+
+def command_handles_rg_exit(line: str) -> bool:
+    stripped = line.lstrip()
+    if stripped.startswith(("if ", "elif ", "while ", "until ")):
+        return True
+    if stripped.startswith("!"):
+        return True
+    if RESCUE_RE.search(line):
+        return True
+    return False
+
+
+def check_verification_absence_rg(body: str, result: LintResult) -> None:
+    sec = section(body, VERIFICATION_HEADING)
+    block = verification_bash_block(body)
+    if not block.strip():
+        return
+    absence = bool(ABSENCE_HINT_RE.search(sec))
+    for n, line in verification_commands(block):
+        line_absence = absence or bool(ABSENCE_HINT_RE.search(line))
+        if not line_absence:
+            continue
+        match = RG_GREP_CMD_RE.search(line)
+        if not match:
+            continue
+        if match.group(1) or command_handles_rg_exit(line):
+            continue
+        result.errors.append(
+            f"## Verification line {n} uses bare {match.group(2)} to assert absence "
+            f"({line!r}); rg/grep exit 1 on no match. Wrap with ! or || true"
+        )
+
+
+def listed_files_set(body: str) -> set[str]:
+    return {p for p in files_section_raw_paths(section(body, FILES_HEADING)) if p}
+
+
+def looks_like_repo_path(token: str) -> bool:
+    if not token or token.startswith(SKIP_PATH_PREFIXES):
+        return False
+    if token.startswith("-") or "$" in token or token in {".", ".."}:
+        return False
+    return "/" in token or bool(re.search(r"\.[A-Za-z0-9]+$", token))
+
+
+def check_verification_paths(body: str, result: LintResult, repo_root: Path) -> None:
+    block = verification_bash_block(body)
+    if not block.strip():
+        return
+    allowed = listed_files_set(body)
+    seen: set[str] = set()
+    for n, line in verification_commands(block):
+        for token in PATH_TOKEN_RE.findall(line):
+            path = token.rstrip(".,;:)")
+            if path in seen or not looks_like_repo_path(path):
+                continue
+            seen.add(path)
+            if path in allowed:
+                continue
+            candidate = repo_root / path
+            if candidate.exists():
+                continue
+            result.errors.append(
+                f"## Verification line {n} references {path!r}, which is not in the "
+                "repo or the ## Files list"
+            )
 
 
 def block_has_pipefail(block: str) -> bool:
@@ -356,6 +554,7 @@ def lint_text(
     mode: Mode,
     base_scripts: Path | None,
     protected: frozenset[str],
+    repo_root: Path | None = None,
 ) -> LintResult:
     result = LintResult(path=str(source or "<text>"))
     fm, body, raw_fm = split_front_matter(strip_marker(text))
@@ -366,10 +565,19 @@ def lint_text(
         else None
     )
     check_sections(body, result)
-    if not any(e.startswith("missing required section heading: Verification") for e in result.errors):
-        check_verification_safety(body, result)
-    if FILES_HEADING in extract_headings(body):
+    headings = extract_headings(body)
+    if FILES_HEADING in headings:
+        check_files_concrete(body, result)
         check_path_policy(body, mode, result, base_scripts)
+    if VERIFICATION_HEADING in headings and not any(
+        e.startswith("Verification section is empty")
+        or e.startswith("missing required section heading: Verification")
+        for e in result.errors
+    ):
+        check_verification_safety(body, result)
+        check_verification_parseable(body, result)
+        check_verification_absence_rg(body, result)
+        check_verification_paths(body, result, repo_root or ROOT)
     check_sanity(body, fm_ok, protected, result)
     return result
 
@@ -434,6 +642,12 @@ def main() -> int:
         type=Path,
         help="File listing scripts/ on the base branch (same as factory-spec-check)",
     )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=ROOT,
+        help="Repository root used to resolve Verification file paths (default: this repo)",
+    )
     args = parser.parse_args()
 
     if not args.paths:
@@ -465,6 +679,7 @@ def main() -> int:
                 mode=mode,
                 base_scripts=args.base_scripts,
                 protected=protected,
+                repo_root=args.repo_root.resolve(),
             )
         )
 

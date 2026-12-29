@@ -148,6 +148,41 @@ if [ -n "$verification_blob" ]; then
   fi
 fi
 
+# 6. File-scope vs the spec Files list (#364). Default warn; FACTORY_FILE_SCOPE_MODE=fail
+# (or .factory/file-scope.yml mode: fail) turns extras into a hard fail. Skipped when the
+# PR file list or the committed spec is missing (human PRs, fixture runs with no files).
+pr_check_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+file_scope_py=""
+for cand in "$pr_check_dir/factory-file-scope.py" "$pr_check_dir/scripts/factory-file-scope.py" \
+  "scripts/factory-file-scope.py"; do
+  if [ -f "$cand" ]; then file_scope_py="$cand"; break; fi
+done
+if [ -n "$file_scope_py" ] && [ -n "${files:-}" ]; then
+  spec_issue="$(printf '%s\n' "$plain" | sed -nE 's/.*(closes|refs) #([0-9]+).*/\2/ip' | head -n 1)"
+  spec_path=""
+  if [ -n "$spec_issue" ] && [ -f "factory/specs/issue-${spec_issue}.md" ]; then
+    spec_path="factory/specs/issue-${spec_issue}.md"
+  fi
+  if [ -n "$spec_path" ]; then
+    files_tmp="$(mktemp)"
+    printf '%s\n' "$files" >"$files_tmp"
+    set +e
+    scope_out="$(python3 "$file_scope_py" --spec "$spec_path" --files "$files_tmp" --issue "$spec_issue" 2>&1)"
+    scope_rc=$?
+    set -e
+    rm -f "$files_tmp"
+    if printf '%s\n' "$scope_out" | grep -q '^WARNING:'; then
+      warn "$(printf '%s\n' "$scope_out" | sed -n 's/^WARNING: //p' | head -n 1)"
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+        printf 'WARNING: %s\n' "$(printf '%s\n' "$scope_out" | sed -n 's/^WARNING: //p' | head -n 1)" >>"$GITHUB_STEP_SUMMARY"
+      fi
+    fi
+    if [ "$scope_rc" -ne 0 ]; then
+      fail "$(printf '%s\n' "$scope_out" | sed -n 's/^FAIL: //p' | head -n 1)"
+    fi
+  fi
+fi
+
 # Warnings: paths the human should look at closely
 while IFS= read -r f; do
   case "$f" in

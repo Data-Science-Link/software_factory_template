@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Deterministic spec and PR gates, staged warn-then-fail** ([#364](https://github.com/Data-Science-Link/software_factory_template/issues/364), part of [#38](https://github.com/Data-Science-Link/software_factory_template/issues/38)): `/oc spec` now hard-fails a draft that misses required non-empty sections, lists a non-concrete Files path, has unparseable Verification shell, uses bare `rg`/`grep` to assert absence, or names a Verification file that is not in the repo or the Files list (`scripts/factory-spec-lint.py`, reused by `scripts/opencode-spec-draft.py`). One automatic repair re-prompt runs with the exact lint errors; a second failure posts the usual no-draft note. `scripts/pr-check.sh` compares PR files to the spec Files list (always allowing `factory/specs/issue-N.md`) and warns by default; set `FACTORY_FILE_SCOPE_MODE=fail` or `.factory/file-scope.yml` `mode: fail` to fail later. The warning is also written to the run record `notes`.
+
 ### Fixed
 
 - **`factory-build` / `factory-fix` custom `prompt` replaced OpenCode `default.txt`** ([#363](https://github.com/Data-Science-Link/software_factory_template/issues/363); live `DeepSeek-V4-Flash-0731` loops on `perspectiverse` [#341](https://github.com/Data-Science-Link/perspectiverse/issues/341), runs 52370210044 and 52377406687): OpenCode v1.19.5 uses `input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(...)`, so a short role prompt wiped the built-in tool-use and concision instructions. `opencode.json` now omits `prompt` on `factory-build` and `factory-fix` (keeping `steps`, `temperature: 0.6`, `limit.output: 8192`, `compaction.prune`, and `--agent factory-<role>`). Role rules stay in the user-message prefix. `factory-spec` keeps its short read-only prompt.

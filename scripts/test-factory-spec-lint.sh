@@ -56,6 +56,21 @@ assert_rc "valid spec" 0 python3 scripts/factory-spec-lint.py "$fixtures/pass-va
 
 assert_rc "unicode title" 0 python3 scripts/factory-spec-lint.py "$fixtures/pass-unicode-title.md"
 
+assert_rc "handled rg absence check" 0 \
+  python3 scripts/factory-spec-lint.py "$fixtures/pass-rg-absence-handled.md"
+
+assert_rc_contains "bare rg absence check" 1 "bare rg" \
+  python3 scripts/factory-spec-lint.py "$fixtures/fail-bare-rg-absence.md"
+
+assert_rc_contains "missing Out of scope" 1 "Out of scope" \
+  python3 scripts/factory-spec-lint.py "$fixtures/fail-missing-out-of-scope.md"
+
+assert_rc_contains "glob Files path" 1 "not a concrete repository path" \
+  python3 scripts/factory-spec-lint.py "$fixtures/fail-glob-files-path.md"
+
+assert_rc_contains "Verification file not in repo or Files" 1 "not in the repo or the ## Files list" \
+  python3 scripts/factory-spec-lint.py "$fixtures/fail-verification-missing-file.md"
+
 assert_rc "missing Bad inputs section" 1 \
   python3 scripts/factory-spec-lint.py "$fixtures/fail-missing-bad-inputs.md"
 
