@@ -219,6 +219,72 @@ if [ -f "$colon_fixture" ]; then
   fi
 fi
 
+# Unquoted colon in title: every spec front-matter parser path agrees (#337).
+total=$((total + 1))
+set +e
+parser_paths_out="$(python3 - <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+root = Path(".").resolve()
+sys.path.insert(0, str(root / "scripts"))
+spec_path = root / "tests/specs/pass-title-unquoted-colon.md"
+text = spec_path.read_text(encoding="utf-8")
+rest = text.split("<!-- factory-spec v1 -->", 1)[-1].lstrip("\n")
+
+from factory_spec_front_matter import split_front_matter as shared_split
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, root / "scripts" / file)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+check = load("factory_spec_check", "factory-spec-check.py")
+predict = load("factory_predict_cost", "factory-predict-cost.py")
+run_start = load("factory_run_start", "factory-run-start.py")
+file_scope = load("factory_file_scope", "factory-file-scope.py")
+
+want_title = "Site data: collect run records from issue comments"
+paths = []
+
+def title_from(fm):
+    return fm.get("title") if isinstance(fm, dict) and "__yaml_error__" not in fm else None
+
+fm, _, _ = shared_split(rest)
+paths.append(("factory_spec_front_matter", title_from(fm)))
+fm, _ = check.split_front_matter(rest)
+paths.append(("factory-spec-check", title_from(fm)))
+fm, _, _ = shared_split(rest, incomplete_marker=True)
+paths.append(("factory-spec-lint", title_from(fm)))
+prefix, body = predict.split_marker(text)
+fm, _ = predict.split_front_matter(body)
+paths.append(("factory-predict-cost", title_from(fm)))
+fm, _ = run_start.split_front_matter(rest)
+paths.append(("factory-run-start", title_from(fm)))
+paths.append(("factory-file-scope", file_scope.spec_issue(text) or None))
+assert file_scope.spec_issue(text) == "189", file_scope.spec_issue(text)
+
+for name, got in paths:
+    if name == "factory-file-scope":
+        assert got == "189", (name, got)
+        continue
+    assert got == want_title, (name, got)
+print("ok")
+PY
+)"
+parser_paths_rc=$?
+set -e
+if [ "$parser_paths_rc" -eq 0 ] && [ "$parser_paths_out" = ok ]; then
+  echo "PASS  unquoted-colon title parses the same on all front-matter paths"
+  passed=$((passed + 1))
+else
+  echo "FAIL  unquoted-colon title parses the same on all front-matter paths (exit $parser_paths_rc)"
+  echo "$parser_paths_out" | head -8
+  failed=$((failed + 1))
+fi
+
 # Shared front-matter helpers (#189, #161): colon quoting and duplicate-key detection.
 total=$((total + 1))
 set +e

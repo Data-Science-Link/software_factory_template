@@ -23,7 +23,10 @@ import yaml
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-from factory_spec_front_matter import normalize_front_matter_raw  # noqa: E402
+from factory_spec_front_matter import (  # noqa: E402
+    normalize_front_matter_raw,
+    split_front_matter as _split_spec_front_matter,
+)
 
 ROOT = HERE.parent
 DEFAULT_MODELS = ROOT / ".factory" / "models.yaml"
@@ -53,19 +56,12 @@ def strip_test_directive(text: str) -> str:
 
 
 def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str]:
-    body_start = text.lstrip("\ufeff").lstrip()
-    if not body_start.startswith("---"):
-        return None, text
-    parts = body_start.split("---", 2)
-    if len(parts) < 3:
-        return None, text
-    try:
-        data = yaml.safe_load(normalize_front_matter_raw(parts[1]))
-    except yaml.YAMLError as exc:
-        raise SystemExit(f"invalid spec front matter YAML: {exc}") from exc
-    if not isinstance(data, dict):
-        raise SystemExit("spec front matter must be a YAML mapping")
-    return data, parts[2]
+    fm, body, _ = _split_spec_front_matter(text)
+    if fm is not None and "__yaml_error__" in fm:
+        raise SystemExit(f"invalid spec front matter YAML: {fm['__yaml_error__']}")
+    if fm is None:
+        return None, body
+    return fm, body
 
 
 def _match_when(when: dict, ctx: dict) -> bool:

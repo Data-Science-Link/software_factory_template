@@ -78,7 +78,7 @@ Template: `.factory/templates/spec.md`. Every selected issue, or group of issues
 ---
 spec_version: 1
 issue: 42                 # or issues: [42, 43] for a group
-title: Short title
+title: 'Short title'
 status: draft             # draft | approved | superseded
 complexity: simple        # simple | standard | complex
 complexity_reason: one line

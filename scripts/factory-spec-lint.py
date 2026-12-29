@@ -31,6 +31,7 @@ from factory_spec_front_matter import (  # noqa: E402
     duplicate_scalar_keys,
     normalize_front_matter_raw,
     parse_front_matter_raw,
+    split_front_matter as _split_spec_front_matter,
 )
 
 ARTIFACT_SCAN = HERE / "opencode-artifact-scan.sh"
@@ -109,20 +110,7 @@ def strip_marker(text: str) -> str:
 
 def split_front_matter(text: str) -> tuple[dict[str, Any] | None, str, str | None]:
     """Return (front_matter, body, raw_fm_between_dashes)."""
-    body_start = text.lstrip()
-    if not body_start.startswith("---"):
-        return None, text, None
-    parts = body_start.split("---", 2)
-    if len(parts) < 3:
-        return {"__fm_incomplete__": True}, text, parts[1] if len(parts) > 1 else ""
-    raw = parts[1]
-    body = parts[2]
-    data, err = parse_front_matter_raw(raw)
-    if err:
-        return {"__yaml_error__": err}, body, raw
-    if data is None:
-        return None, body, raw
-    return data, body, raw
+    return _split_spec_front_matter(text.lstrip(), incomplete_marker=True)
 
 
 def extract_headings(markdown: str) -> list[str]:
