@@ -18,6 +18,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
 factory_trusted_show scripts/opencode-artifact-scan.sh "$PRISTINE_DIR/opencode-artifact-scan.sh"
 factory_trusted_show scripts/opencode-git-push-scoped.sh "$PRISTINE_DIR/opencode-git-push-scoped.sh"
 factory_trusted_show scripts/pr-check.sh "$PRISTINE_DIR/pr-check.sh"
+factory_trusted_show scripts/factory-file-scope.py "$PRISTINE_DIR/factory-file-scope.py"
+factory_trusted_show scripts/factory_spec_front_matter.py "$PRISTINE_DIR/factory_spec_front_matter.py"
 factory_trusted_show scripts/opencode-run-facts.sh "$PRISTINE_DIR/opencode-run-facts.sh"
 for f in opencode-text-block.sh opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-stage-spec-files.sh; do
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"

@@ -116,7 +116,19 @@ cat >"$work/bin/opencode" <<'OC'
 # Fake OpenCode: prints $FAKE_OC_OUT as the session output; may touch the tree.
 [ "${1:-}" = run ] || exit 0
 printf 'some tool chatter\n'
-cat "$FAKE_OC_OUT"
+calls_file="${FAKE_OC_CALLS:-}"
+n=1
+if [ -n "$calls_file" ]; then
+  n=0
+  [ -f "$calls_file" ] && n="$(cat "$calls_file")"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$calls_file"
+fi
+if [ "$n" -ge 2 ] && [ -n "${FAKE_OC_OUT2:-}" ] && [ -f "$FAKE_OC_OUT2" ]; then
+  cat "$FAKE_OC_OUT2"
+else
+  cat "$FAKE_OC_OUT"
+fi
 if [ -n "${FAKE_OC_TOUCH:-}" ]; then echo x >"$FAKE_OC_TOUCH"; fi
 if [ -n "${FAKE_OC_CFG:-}" ]; then printf '%s' "${OPENCODE_CONFIG_CONTENT:-}" >"$FAKE_OC_CFG"; fi
 OC
@@ -136,6 +148,7 @@ specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name
   set +e
   (cd "$repo" && env PATH="$work/bin:$PATH" DEEPINFRA_API_KEY=fake-key-123 GH_TOKEN= GITHUB_TOKEN= \
     OC_INSTRUCTION="${4:-/oc spec keep it tiny}" OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" FAKE_OC_OUT="$2" \
+    FAKE_OC_CALLS="$art/opencode-calls.txt" FAKE_OC_OUT2="${FAKE_OC_OUT2:-}" \
     OPENCODE_STATS_FIXTURE="$work/stats-${3:-0.0712}.txt" GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=4242 \
     FAKE_OC_CFG="$art.cfg" bash scripts/opencode-spec-run.sh) >"$art.log" 2>&1
   rc=$?
@@ -534,6 +547,35 @@ set -e
 if grep -q 'invalid comments JSON trunc-comments.json' <<<"$trunc_out" && ! grep -q Traceback <<<"$trunc_out"; then
   ok "preflight: truncated comments-json warned (protected script, no traceback)"
 else bad "preflight: truncated comments-json"; echo "$trunc_out"; fi
+
+# #364: one automatic repair attempt after a lint failure, then stop.
+python3 - "$work/bad-rg-spec.md" <<'PY'
+from pathlib import Path
+src = Path("tests/oc-spec/good-spec.md").read_text(encoding="utf-8")
+src = src.replace("cat factory/x/hello.md", "rg 'OLD_FACTORY_STRING' factory/x/hello.md")
+src = src.replace("Expected: `hello`.", "Expected: no matches.")
+Path(__import__("sys").argv[1]).write_text(src, encoding="utf-8")
+PY
+wrap "$work/bad-rg-spec.md" "$work/out-bad-rg.txt"
+wrap tests/oc-spec/good-spec.md "$work/out-good-repair.txt"
+FAKE_OC_OUT2="$work/out-good-repair.txt" specrun repair_ok "$work/out-bad-rg.txt"
+if [ "$(cat "$work/repair_ok/opencode-calls.txt")" = 2 ] \
+  && [ "$(head -n 1 "$work/repair_ok/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
+  && grep -qx 'spec_repair_attempts=1' "$work/repair_ok/spec-meta.txt" \
+  && grep -q 'draft failed lint; one repair attempt' "$work/repair_ok.log"; then
+  ok "repair: lint failure re-prompts once and posts the corrected draft"
+else bad "repair: success path"; cat "$work/repair_ok.log"; cat "$work/repair_ok/spec-meta.txt"; head -8 "$work/repair_ok/spec-comment.md"; fi
+FAKE_OC_OUT2="$work/out-bad-rg.txt" specrun repair_fail "$work/out-bad-rg.txt"
+if [ "$(cat "$work/repair_fail/opencode-calls.txt")" = 2 ] \
+  && [ "$(head -n 1 "$work/repair_fail/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ] \
+  && grep -qx 'status=failed' "$work/repair_fail/spec-meta.txt" \
+  && grep -qx 'spec_repair_attempts=1' "$work/repair_fail/spec-meta.txt" \
+  && grep -q 'bare rg' "$work/repair_fail/spec-comment.md"; then
+  ok "repair: second lint failure stops after one retry and posts no draft"
+else bad "repair: stop after one retry"; cat "$work/repair_fail/opencode-calls.txt"; head -12 "$work/repair_fail/spec-comment.md"; fi
+if [ "$(cat "$work/good/opencode-calls.txt")" = 1 ] && grep -qx 'spec_repair_attempts=0' "$work/good/spec-meta.txt"; then
+  ok "repair: a passing draft does not invoke the repair path"
+else bad "repair: good draft should not retry"; cat "$work/good/opencode-calls.txt" "$work/good/spec-meta.txt"; fi
 
 echo "Results: ${passed} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

@@ -75,6 +75,7 @@ def die(msg: str, code: int = 1) -> None:
 def load(name: str, file: str):
     spec = importlib.util.spec_from_file_location(name, HERE / file)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
@@ -255,6 +256,20 @@ def checks(spec: str, issue: str) -> list[str]:
     """Problems that stop a draft from being posted. Empty list = all checks passed."""
     sc = load("spec_check", "factory-spec-check.py")
     errors = list(sc.validate_text(sc.strip_comment_wrapper(spec)))
+    lint = load("spec_lint", "factory-spec-lint.py")
+    lint_result = lint.lint_text(
+        spec,
+        source=None,
+        mode=lint.resolve_mode("auto"),
+        base_scripts=None,
+        protected=lint.load_protected_scripts(),
+        repo_root=ROOT,
+    )
+    # #189: factory-spec-check.py normalizes an unquoted colon in title; keep that draft path.
+    errors.extend(
+        e for e in lint_result.errors
+        if "title contains ': ' without quotes" not in e
+    )
     if len(spec.encode()) > MAX_SPEC_BYTES:
         errors.append(f"spec is {len(spec.encode())} bytes (limit {MAX_SPEC_BYTES})")
     # HTML comments are banned in prose (template notes leak otherwise). Exact marker strings may
@@ -454,7 +469,7 @@ def cmd_build(a: argparse.Namespace) -> int:
                 f"{a.issue} <this comment's URL> --approved-by <who>` (Grok Bot runs it as the owner)",
                 f"- Build run prediction (factory-predict-cost.py): {pred['model']}, ${pred['predicted_cost_usd']:.4f} "
                 f"(cap ${float(pred['budget_cap_usd']):.2f})",
-                "- Checks (scripts): factory-spec-check.py passed; Verification has a bash block and expected output; "
+                "- Checks (scripts): factory-spec-check.py and factory-spec-lint.py passed; Verification has a bash block and expected output; "
                 "Files and Worker prompt filled; no HTML comments in prose (code spans/fences OK)",
                 run_line, run_url]
         if risk == "high" and not high:
@@ -466,6 +481,11 @@ def cmd_build(a: argparse.Namespace) -> int:
         (out / "spec-draft.md").write_text(spec.rstrip("\n") + "\n", encoding="utf-8")
     (out / "spec-comment.md").write_text("\n".join(body) + "\n", encoding="utf-8")
     (out / "spec-meta.txt").write_text("".join(f"{k}={v}\n" for k, v in meta.items()), encoding="utf-8")
+    problems_path = out / "spec-problems.txt"
+    if problems:
+        problems_path.write_text("\n".join(problems) + "\n", encoding="utf-8")
+    elif problems_path.exists():
+        problems_path.unlink()
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
     return 0
 

@@ -8,10 +8,18 @@ complexity: simple
 
 Add a small `greet(name)` helper in the product app and cover it with a unit test.
 
+## Out of scope
+
+Do not change unrelated product files.
+
 ## Files
 
 - Modify: `src/app.py` (add `greet` and wire the CLI entry)
 - Modify: `tests/test_app.py` (assert greeting output for a sample name)
+
+## Acceptance criteria
+
+- [ ] `greet` returns the sample greeting.
 
 ## Bad inputs and edge cases
 

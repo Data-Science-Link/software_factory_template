@@ -556,6 +556,18 @@ def main():
     if not start_state_trusted and "run_id mismatch" not in usage_notes:
         # #31: a missing run-start.json used to leave no note at all.
         notes_parts.append("run start state missing")
+    repair_attempts = start_state.get("spec_repair_attempts")
+    if isinstance(repair_attempts, int) and repair_attempts > 0:
+        notes_parts.append(f"spec lint repair attempts: {repair_attempts}")
+    file_scope_note = ""
+    scope_path = artifact_dir / "file-scope.txt"
+    if scope_path.is_file():
+        file_scope_note = scope_path.read_text(encoding="utf-8", errors="replace").strip()
+    env_scope = os.environ.get("OC_FILE_SCOPE_NOTE", "").strip()
+    if env_scope:
+        file_scope_note = env_scope
+    if file_scope_note:
+        notes_parts.append(file_scope_note)
     if not notes_parts:
         notes_parts.append("ok")
 
