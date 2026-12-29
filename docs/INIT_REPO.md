@@ -80,7 +80,8 @@ The script prints these steps; they are not automated:
 
 1. Add the `DEEPINFRA_API_KEY` Actions secret (and `FACTORY_DEEPINFRA_KEY_NAME` repo variable). See [SETUP.md](SETUP.md).
 2. Run `bash scripts/harden-repo.sh` once with admin rights (branch protection and security baseline; [#37](https://github.com/Data-Science-Link/software_factory_template/issues/37)).
-3. Run `python3 scripts/factory-doctor.py --repo-dir /path/to/product-repo` and fix any failures. Add `LICENSE` and `SECURITY.md` before using `--strict`.
+3. Ensure **`.github/workflows/approve-oc-runs.yml`** is present (from `docs/reusable-workflows/callers/approve-oc-runs.yml`). Without it, GitHub leaves `pr-check` / `secret-scan` in `action_required` on PRs opened by `github-actions[bot]` after `/oc` builds. See [reusable-workflows/callers/README.md](reusable-workflows/callers/README.md).
+4. Run `python3 scripts/factory-doctor.py --repo-dir /path/to/product-repo` and fix any failures. Add `LICENSE` and `SECURITY.md` before using `--strict`.
 
 ## Tests
 

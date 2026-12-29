@@ -130,9 +130,6 @@ def validate_business_rules(record: dict, path: Path | None) -> list[str]:
     if record.get("tokens_cached", 0) > record.get("tokens_in", 0):
         errors.append("tokens_cached must be <= tokens_in")
 
-    if record.get("tokens_reasoning", 0) > record.get("tokens_out", 0):
-        errors.append("tokens_reasoning must be <= tokens_out")
-
     for field in ("started_at", "ended_at"):
         ts = record.get(field, "")
         if not utc_timestamp_ok(ts):
@@ -157,8 +154,6 @@ def validate_business_rules(record: dict, path: Path | None) -> list[str]:
     for idx, step in enumerate(record.get("steps") or []):
         if step.get("tokens_cached", 0) > step.get("tokens_in", 0):
             errors.append(f"steps[{idx}]: tokens_cached must be <= tokens_in")
-        if step.get("tokens_reasoning", 0) > step.get("tokens_out", 0):
-            errors.append(f"steps[{idx}]: tokens_reasoning must be <= tokens_out")
         if step.get("cost_method") == "usage_x_price_table":
             expected = cost_from_usage(
                 step["tokens_in"],

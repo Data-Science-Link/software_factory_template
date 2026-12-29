@@ -200,6 +200,51 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Multi-session exports: filename order is reverse-chronological; scorer must aggregate
+mkdir -p "$work/multi/usage"
+"$py" - "$fix/session-good-build.json" "$work/multi/usage/session-1.json" "$work/multi/usage/session-2.json" <<'PY'
+import copy, json, sys
+
+src = json.load(open(sys.argv[1], encoding="utf-8"))
+repair = copy.deepcopy(src)
+repair["info"]["id"] = "ses_repair"
+repair["info"]["tokens"]["output"] = 900
+repair["info"]["tokens"]["reasoning"] = 600
+repair.setdefault("info", {}).setdefault("time", {})["created"] = 2_000_000
+repair["info"]["time"]["updated"] = 2_001_000
+
+initial = copy.deepcopy(src)
+initial["info"]["id"] = "ses_initial"
+initial["info"]["tokens"]["output"] = 400
+initial["info"]["tokens"]["reasoning"] = 200
+initial.setdefault("info", {}).setdefault("time", {})["created"] = 1_000_000
+initial["info"]["time"]["updated"] = 1_000_500
+
+# Harness writes session-1.json = repair (newer), session-2.json = initial (older)
+json.dump(repair, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+json.dump(initial, open(sys.argv[3], "w", encoding="utf-8"), indent=2)
+PY
+
+run --session-dir "$work/multi/usage" --role build --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["sessions"] == 2, s
+assert s["assistant_turns"] == 2, s
+assert s["tool_calls"] == 4, s
+assert s["tokens_out"] == 2100, s  # (400+200) + (900+600) billed
+bd = s.get("session_breakdown") or []
+assert len(bd) == 2 and bd[0]["label"] == "initial" and bd[1]["label"] == "repair", bd
+assert bd[0]["tokens_out"] == 600 and bd[1]["tokens_out"] == 1500, bd
+print("ok")
+PY
+then
+  ok "multi-session score aggregates chronological exports"
+else
+  bad "multi-session score aggregates chronological exports"
+  cat "$work/out" "$work/err" || true
+fi
+
 # Default session dir is $OC_RECORD_DIR/usage
 mkdir -p "$work/record/usage"
 cp "$fix/session-good-build.json" "$work/record/usage/session-1.json"

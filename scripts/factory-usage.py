@@ -253,7 +253,8 @@ def main():
         # Accumulate to global totals
         totals['tokens_in'] += message_totals['input'] + message_totals['cache_read'] + message_totals['cache_write']
         totals['tokens_cached'] += message_totals['cache_read']
-        totals['tokens_out'] += message_totals['output']
+        # Billed output tokens: completion + reasoning (OpenCode ≥1.3.16 reports separately).
+        totals['tokens_out'] += message_totals['output'] + message_totals['reasoning']
         totals['tokens_reasoning'] += message_totals['reasoning']
         totals['requests'] += message_totals['count']
         totals['sessions'] += 1

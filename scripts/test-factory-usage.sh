@@ -53,6 +53,29 @@ run_case "both sessions (order 1-2)" 0 "$EXPECTED_BOTH" "$FIXTURE1" "$FIXTURE2"
 run_case "both sessions (order 2-1)" 0 "$EXPECTED_BOTH" "$FIXTURE2" "$FIXTURE1"
 run_case "session 1 alone" 0 "$EXPECTED_SESSION1" "$FIXTURE1"
 
+# OpenCode ≥1.3.16: reasoning billed separately from output; tokens_out sums both.
+reasoning_copy="$tmpdir/reasoning-session.json"
+cp "$FIXTURE1" "$reasoning_copy"
+python3 -c '
+import json, sys
+path = sys.argv[1]
+data = json.load(open(path, encoding="utf-8"))
+for msg in data["messages"]:
+    info = msg.get("info") or {}
+    if info.get("role") != "assistant":
+        continue
+    tokens = info.get("tokens") or {}
+    if tokens.get("output", 0) > 0:
+        tokens["reasoning"] = 300
+        info["tokens"] = tokens
+        break
+data["info"]["tokens"]["reasoning"] = 300
+json.dump(data, open(path, "w", encoding="utf-8"), indent=2)
+' "$reasoning_copy"
+run_case "reasoning tokens add to billed tokens_out" 0 \
+  '{"models": ["deepinfra/Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo"], "opencode_cost_usd": 0.00058, "requests": 2, "sessions": 1, "source": "opencode-export", "tokens_cached": 2800, "tokens_in": 3500, "tokens_out": 390, "tokens_reasoning": 300}' \
+  "$reasoning_copy"
+
 # Test env override - set OPENCODE_USAGE_FIXTURE in environment properly
 OPENCODE_USAGE_FIXTURE="$FIXTURE1:$FIXTURE2" run_case "OPENCODE_USAGE_FIXTURE matches positional args" 0 "$EXPECTED_BOTH"
 

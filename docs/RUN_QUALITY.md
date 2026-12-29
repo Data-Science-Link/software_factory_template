@@ -29,7 +29,9 @@ A `/oc fix` round means the issue missed pass@1.
 
 | Metric | Target |
 |---|---|
-| Output tokens | `tokens_out` ≤ 4,000 |
+| Output tokens (billed) | `tokens_out` ≤ 16,000 per build/fix run (sum across initial + verification-repair sessions) |
+
+`tokens_out` in run records and the scorecard is **billed completion**: OpenCode’s per-message `output` plus `reasoning` summed for the run (from OpenCode v1.3.16 onward those fields are separate; DeepInfra bills both at the output rate). `tokens_reasoning` is kept as an informational breakdown only. Multi-session runs aggregate tokens, turns, tool calls, and duration across every sanitized session export in `$OC_RECORD_DIR/usage`, ordered by session `info.time.created` (not by `session-N.json` filename).
 | Cache hit | `tokens_cached / tokens_in` ≥ 0.50 (`tokens_in` includes cached tokens) |
 | Loops | No repetition loop, narration-only session, or step-cap hit |
 | Agent job time | Spec ≤ 120s; build/fix ≤ 240s |

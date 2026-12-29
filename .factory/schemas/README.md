@@ -41,8 +41,9 @@ Every record must include all of the following (optional extension **`steps[]`**
 | `requests` | int | Model API calls for the run total (≥ 0) |
 | `tokens_in` | int | Prompt tokens, including cached (≥ 0) |
 | `tokens_cached` | int | Subset of `tokens_in` billed at cached price (≥ 0) |
-| `tokens_out` | int | Completion tokens, including reasoning (≥ 0) |
-| `tokens_reasoning` | int | Subset of `tokens_out` (≥ 0) |
+| `tokens_out` | int | Billed completion tokens (OpenCode `output` + `reasoning`; what providers bill at the output price) (≥ 0) |
+| `tokens_reasoning` | int | Reasoning-channel tokens (informational breakdown; included in `tokens_out`) (≥ 0) |
+| `verify_repair_attempts` | int | Optional. Harness verification repair rounds (0 = none). Omitted on older records. |
 | `predicted_cost_usd` | number | From the spec (≥ 0) |
 | `actual_cost_usd` | number | Primary run cost (≥ 0) |
 | `cost_method` | enum | See [Cost method](#cost-method) |
@@ -106,7 +107,7 @@ Each gate key is required; values are `pass` \| `fail` \| `skip`:
 
 Beyond JSON Schema, `scripts/factory-validate-run.py` enforces:
 
-- `tokens_cached` ≤ `tokens_in`; `tokens_reasoning` ≤ `tokens_out`
+- `tokens_cached` ≤ `tokens_in`
 - `started_at` and `ended_at` are UTC `...Z`; `ended_at` ≥ `started_at`
 - When `cost_method` is `usage_x_price_table`, `actual_cost_usd` matches token math at run-level prices
 - File name `factory/runs/<run_id>.json` must match the `run_id` field when validating on-disk records

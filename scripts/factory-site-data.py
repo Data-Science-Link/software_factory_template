@@ -298,11 +298,8 @@ def compute_mart_model_efficiency(agent_rows):
         bucket["costs"].append(cost)
         if row.get("gate_passed"):
             bucket["passed"] += 1
-        bucket["tokens"] += (
-            safe_int(row.get("tokens_in"))
-            + safe_int(row.get("tokens_out"))
-            + safe_int(row.get("tokens_reasoning"))
-        )
+        # tokens_out is billed completion (includes reasoning); tokens_reasoning is detail only.
+        bucket["tokens"] += safe_int(row.get("tokens_in")) + safe_int(row.get("tokens_out"))
         bucket["duration"] += safe_float(row.get("duration_s"))
     out = []
     for (model, harness, provider), bucket in groups.items():
