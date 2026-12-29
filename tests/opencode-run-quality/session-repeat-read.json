@@ -14,9 +14,21 @@
     {
       "info": { "role": "assistant" },
       "parts": [
-        { "type": "tool", "tool": "read", "arguments": { "filePath": "scripts/same.py" } },
-        { "type": "tool", "tool": "read", "arguments": { "filePath": "scripts/same.py" } },
-        { "type": "tool", "tool": "read", "arguments": { "filePath": "scripts/same.py" } }
+        {
+          "type": "tool",
+          "tool": "read",
+          "state": { "status": "completed", "input": { "filePath": "scripts/same.py" } }
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "state": { "status": "completed", "input": { "filePath": "scripts/same.py" } }
+        },
+        {
+          "type": "tool",
+          "tool": "read",
+          "state": { "status": "completed", "input": { "filePath": "scripts/same.py" } }
+        }
       ]
     }
   ]

@@ -48,6 +48,11 @@ NARRATION_TEXT_CHARS = 2000
 STREAK_TARGET = 10
 EDIT_TOOLS = frozenset({"edit", "write", "apply_patch"})
 HIGH_OUTPUT_TOKENS = 8000
+REPAIR_USER_MARKERS = (
+    "The previous spec draft failed harness lint",
+    "Stop reading. Output the complete spec now",
+    "Harness verification failed after your session",
+)
 
 SUCCESS_OUTCOMES = {
     "spec": frozenset({"no_changes"}),
@@ -294,6 +299,9 @@ def repeated_identical_tool_calls(export: dict[str, Any]) -> bool:
         args = part.get("arguments")
         if args is None:
             args = part.get("input")
+        if args is None:
+            state = part.get("state") if isinstance(part.get("state"), dict) else {}
+            args = state.get("input")
         if not isinstance(args, (dict, list, str, int, float, bool)) and args is not None:
             args = str(args)
         try:
@@ -484,6 +492,91 @@ def score_session(
     }
 
 
+def message_row_stats(messages: list[Any]) -> dict[str, int]:
+    assistant_turns = 0
+    tool_calls = 0
+    visible_text_chars = 0
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        minfo = message.get("info") if isinstance(message.get("info"), dict) else {}
+        role_name = minfo.get("role")
+        parts = message.get("parts") if isinstance(message.get("parts"), list) else []
+        if role_name == "assistant":
+            assistant_turns += 1
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            ptype = part.get("type")
+            if ptype == "tool":
+                tool_calls += 1
+            elif ptype == "text" and role_name == "assistant":
+                text = part.get("text")
+                if isinstance(text, str):
+                    visible_text_chars += len(text)
+    return {
+        "assistant_turns": assistant_turns,
+        "tool_calls": tool_calls,
+        "visible_text_chars": visible_text_chars,
+    }
+
+
+def repair_split_index(messages: list[Any]) -> int | None:
+    for idx, message in enumerate(messages):
+        if not isinstance(message, dict):
+            continue
+        minfo = message.get("info") if isinstance(message.get("info"), dict) else {}
+        if minfo.get("role") != "user":
+            continue
+        parts = message.get("parts") if isinstance(message.get("parts"), list) else []
+        text = "\n".join(
+            part.get("text") for part in parts
+            if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str)
+        )
+        if any(marker in text for marker in REPAIR_USER_MARKERS):
+            return idx
+    return None
+
+
+def sole_session_breakdown(
+    export: dict[str, Any],
+    score: dict[str, Any],
+    repair_attempts: int,
+) -> list[dict[str, Any]]:
+    def row(label: str, stats: dict[str, int]) -> dict[str, Any]:
+        return {
+            "label": label,
+            "agent": score.get("agent"),
+            "assistant_turns": stats["assistant_turns"],
+            "tool_calls": stats["tool_calls"],
+            "tokens_out": 0,
+            "tokens_reasoning": 0,
+            "duration_s": score.get("duration_s"),
+            "session_good": score.get("session_good"),
+        }
+
+    if repair_attempts <= 0:
+        return [
+            {
+                "label": "initial",
+                "agent": score.get("agent"),
+                "assistant_turns": score.get("assistant_turns"),
+                "tool_calls": score.get("tool_calls"),
+                "tokens_out": score.get("tokens_out"),
+                "tokens_reasoning": score.get("tokens_reasoning"),
+                "duration_s": score.get("duration_s"),
+                "session_good": score.get("session_good"),
+            }
+        ]
+    messages = export.get("messages") if isinstance(export.get("messages"), list) else []
+    split = repair_split_index(messages)
+    if split is None:
+        return []
+    before = message_row_stats(messages[:split])
+    after = message_row_stats(messages[split:])
+    return [row("initial", before), row("repair", after)]
+
+
 def session_labels(count: int) -> list[str]:
     if count == 1:
         return ["initial"]
@@ -648,23 +741,13 @@ def score_sessions(
         }
 
     if len(parts) == 1:
+        sole_export = scored_parts[0][2]
         sole = parts[0][1]
         sole["checks"] = dict(sole.get("checks") or {})
         sole["checks"]["zero_retries"] = run_attempt() <= 1 and repair_attempts == 0
         sole["session_good"] = all(sole["checks"].values())
         sole["sessions"] = 1
-        sole["session_breakdown"] = [
-            {
-                "label": "initial",
-                "agent": sole.get("agent"),
-                "assistant_turns": sole.get("assistant_turns"),
-                "tool_calls": sole.get("tool_calls"),
-                "tokens_out": sole.get("tokens_out"),
-                "tokens_reasoning": sole.get("tokens_reasoning"),
-                "duration_s": sole.get("duration_s"),
-                "session_good": sole.get("session_good"),
-            }
-        ]
+        sole["session_breakdown"] = sole_session_breakdown(sole_export, sole, repair_attempts)
         return sole
 
     return aggregate_session_scores(parts, role, duration_s=duration_s, repair_attempts=repair_attempts)

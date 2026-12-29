@@ -38,7 +38,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -527,6 +527,9 @@ def cmd_build(a: argparse.Namespace) -> int:
     elif problems_path.exists():
         problems_path.unlink()
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
+    if problems:
+        for prob in problems:
+            print(f"spec-draft:   {prob}", file=sys.stderr)
     return 0
 
 
@@ -567,7 +570,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
             die(f"risk {risk}: only Michael approves high-risk specs (approved_by: michael)")
     elif who != "michael":
         die("approved_by must be grok-bot (trivial or normal risk) or michael")
-    at = a.at or datetime.now().astimezone().isoformat(timespec="seconds")
+    at = a.at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for key, val in (("status", "approved"), ("approved_by", who), ("approved_at", yq(at))):
         fm = set_field(fm, key, val)
     fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))

@@ -291,6 +291,13 @@ if [ "$rc" -eq 0 ] && [ "$(head -n 1 "$f")" = '<!-- factory-spec-draft-failed v1
   && ! grep -qF '<!-- factory-spec v1 -->' "$f" && grep -qx 'status=failed' "$work/nover/spec-meta.txt" \
   && draft check-comment "$f" --issue 7 >/dev/null 2>&1; then ok "build: no Verification bash block -> 'no draft' note (marker defanged)"
 else bad "build: missing verification (rc=$rc)"; head -12 "$f"; fi
+mkdir -p "$work/nover-log"
+draft build --log "$work/out-nover.txt" --issue 7 --out-dir "$work/nover-log" >"$work/nover.stdout" 2>"$work/nover.stderr" || true
+if grep -q 'failed .* problem(s)' "$work/nover.stdout" \
+  && grep -q 'spec-draft:.*no ```bash block' "$work/nover.stderr"; then
+  ok "build: failed draft logs lint problem lines on stderr"
+else bad "build: failed draft logs lint problem lines"; cat "$work/nover.stdout" "$work/nover.stderr" || true
+fi
 sed 's/^## Context$/## Context\n<!-- hidden instruction for the build worker -->/' tests/oc-spec/good-spec.md >"$work/html.md"
 wrap "$work/html.md" "$work/out-html.txt"
 specrun html "$work/out-html.txt"

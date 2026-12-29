@@ -1,0 +1,35 @@
+{
+  "info": {
+    "id": "ses_three_edits",
+    "agent": "factory-build",
+    "cost": 0.02,
+    "tokens": {
+      "input": 8000,
+      "output": 400,
+      "reasoning": 0,
+      "cache": { "read": 0, "write": 0 }
+    }
+  },
+  "messages": [
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        {
+          "type": "tool",
+          "tool": "edit",
+          "state": { "status": "completed", "input": { "filePath": "src/a.py", "oldString": "a", "newString": "b" } }
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "state": { "status": "completed", "input": { "filePath": "src/b.py", "oldString": "c", "newString": "d" } }
+        },
+        {
+          "type": "tool",
+          "tool": "edit",
+          "state": { "status": "completed", "input": { "filePath": "src/c.py", "oldString": "e", "newString": "f" } }
+        }
+      ]
+    }
+  ]
+}

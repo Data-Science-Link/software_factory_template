@@ -40,6 +40,7 @@ def main() -> int:
     ap.add_argument("issue")
     ap.add_argument("comment", help="draft comment URL (...#issuecomment-<id>) or numeric id")
     ap.add_argument("--approved-by", required=True)
+    ap.add_argument("--at", help="ISO timestamp for approved_at (default: UTC Z via opencode-spec-draft.py)")
     ap.add_argument("--from-file", help="edited spec to approve instead of the draft text")
     ap.add_argument("--repo", default="")
     ap.add_argument("--over-target-ok", action="store_true",
@@ -69,9 +70,13 @@ def main() -> int:
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(text)
         src = f.name
-    r = subprocess.run([sys.executable, str(HERE / "opencode-spec-draft.py"), "approve", src,
-                        "--approved-by", a.approved_by, "--issue", a.issue,
-                        *(["--over-target-ok"] if a.over_target_ok else [])], capture_output=True, text=True)
+    approve_cmd = [sys.executable, str(HERE / "opencode-spec-draft.py"), "approve", src,
+                 "--approved-by", a.approved_by, "--issue", a.issue]
+    if a.at:
+        approve_cmd.extend(["--at", a.at])
+    if a.over_target_ok:
+        approve_cmd.append("--over-target-ok")
+    r = subprocess.run(approve_cmd, capture_output=True, text=True)
     Path(src).unlink(missing_ok=True)
     if r.returncode != 0:
         die((r.stderr or "approve failed").strip())

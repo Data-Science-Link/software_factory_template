@@ -95,6 +95,21 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Distinct tool args in OpenCode export shape (state.input) are not a loop
+run --session "$fix/session-three-distinct-edits.json" --role build --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["no_loops"] is True, s
+print("ok")
+PY
+then
+  ok "three distinct edits (state.input) pass no_loops"
+else
+  bad "three distinct edits (state.input) pass no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
 # Repeated identical tool calls fail no_loops
 run --session "$fix/session-repeat-read.json" --role spec --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
@@ -126,6 +141,45 @@ then
 else
   bad "zero_retries fails when spec_repair_attempts=1"
   cat "$work/specrepair.json" || true
+fi
+
+# Single continued session: breakdown labels initial vs repair after lint repair prompt
+mkdir -p "$work/specsplit/usage"
+"$py" - "$fix/session-good-spec.json" "$work/specsplit/usage/session-1.json" <<'PY'
+import copy, json, sys
+
+src = json.load(open(sys.argv[1], encoding="utf-8"))
+repair_user = {
+    "info": {"role": "user"},
+    "parts": [{"type": "text", "text": (
+        "The previous spec draft failed harness lint/checks. Output one corrected spec only."
+    )}],
+}
+repair_asst = {
+    "info": {"role": "assistant"},
+    "parts": [
+        {"type": "tool", "tool": "read", "state": {"status": "completed", "input": {"filePath": "x"}}},
+        {"type": "text", "text": "corrected spec"},
+    ],
+}
+src["messages"] = list(src.get("messages") or []) + [repair_user, repair_asst]
+json.dump(src, open(sys.argv[2], "w", encoding="utf-8"), indent=2)
+PY
+echo '{"spec_repair_attempts": 1}' >"$work/specsplit/run-start.json"
+OC_RECORD_DIR="$work/specsplit" "$py" "$score" --session-dir "$work/specsplit/usage" --role spec --json >"$work/specsplit.json"
+if "$py" - "$work/specsplit.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+bd = s.get("session_breakdown") or []
+assert len(bd) == 2 and bd[0]["label"] == "initial" and bd[1]["label"] == "repair", bd
+assert bd[1]["tool_calls"] >= 1, bd
+print("ok")
+PY
+then
+  ok "single-session spec repair splits breakdown initial/repair"
+else
+  bad "single-session spec repair splits breakdown initial/repair"
+  cat "$work/specsplit.json" || true
 fi
 
 # Multi-session cost_usd is summed
