@@ -11,7 +11,7 @@ Paste files from this directory into **`.github/workflows/`** with the same file
 | **`approve-oc-runs.yml`** | **yes when using `/oc`** | After `opencode-run` / `opencode-fix` complete, approves held `pr-check` / `secret-scan` runs on same-repo `oc/*` branches — including PRs opened by `github-actions[bot]` |
 | `factory-site.yml` | optional | Factory dashboard / analytics site |
 
-`approve-oc-runs.yml` is easy to skip during adoption because it does not run on issue comments. Product repos that run `/oc` **must** ship it on the default branch or bot-opened PRs stay in **Approve workflows to run** until a human clicks through. The template ships [`reusable-approve-oc-runs.yml`](../reusable-approve-oc-runs.yml) in `.github/workflows/` on tagged releases; callers pin it with `uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-approve-oc-runs.yml@vX.Y.Z`.
+`approve-oc-runs.yml` is easy to skip during adoption because it does not run on issue comments. Product repos that run `/oc` **must** ship it on the default branch or bot-opened PRs stay in **Approve workflows to run** until a human clicks through. The template ships [`reusable-approve-oc-runs.yml`](../reusable-approve-oc-runs.yml) in `.github/workflows/` on tagged releases; callers pin the same semver on the `uses:` line and `factory_ref` as the other reusable workflows (see `approve-oc-runs.yml` in this directory).
 
 `factory-init-repo.py --with-callers` copies every file here (substituting org, tag, and owner). To add only the approval workflow later, paste `approve-oc-runs.yml` and set your template org plus tag on the `uses:` line.
 
