@@ -95,7 +95,8 @@ agent_run() {
   cp "$work/ctx/"* "$art/"
   cp "$spec_copy" "$art/spec.md"
   sha="$(sha256sum <"$art/spec.md" | cut -d' ' -f1)"
-  sed -i "s/^spec_sha256=.*/spec_sha256=${sha}/" "$art/context-meta.txt"
+  sed "s/^spec_sha256=.*/spec_sha256=${sha}/" "$art/context-meta.txt" >"$art/context-meta.txt.tmp" \
+    && mv "$art/context-meta.txt.tmp" "$art/context-meta.txt"
   echo '{"prior_spend_usd": 0, "cap_usd": 1.0, "predicted_cost_usd": 0.05}' >"$art/run-start.json"
   (cd "$repo" && git reset -q --hard && git clean -qfd)
   local rc=0
