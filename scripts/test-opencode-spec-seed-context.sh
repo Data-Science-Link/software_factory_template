@@ -13,9 +13,11 @@ ok() { echo "PASS  $1"; passed=$((passed + 1)); }
 bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
 
 repo="$work/repo"
-mkdir -p "$repo/scripts" "$repo/factory/x"
+mkdir -p "$repo/scripts" "$repo/factory/x" "$repo/factory/specs" "$repo/docs"
 printf 'hello world\n' >"$repo/factory/x/hello.md"
 printf '# worker\n' >"$repo/scripts/logging-helper.sh"
+printf '# unrelated spec\n' >"$repo/factory/specs/issue-343.md"
+printf '# docs noise\n' >"$repo/docs/README.md"
 git -C "$repo" init -q
 git -C "$repo" add -A
 git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
@@ -30,16 +32,46 @@ if [ -f "$work/out/spec-seed.md" ] \
   && grep -q 'logging-helper.sh' "$work/out/spec-seed.md" \
   && grep -q 'factory/x/hello.md' "$work/out/spec-seed.md" \
   && grep -q 'git ls-files' "$work/out/spec-seed.md"; then
-  ok "spec-seed includes tree and issue-linked paths"
+  ok "spec-seed includes tree and issue-linked paths (git grep)"
 else
-  bad "spec-seed includes tree and issue-linked paths"
+  bad "spec-seed includes tree and issue-linked paths (git grep)"
   cat "$work/out/spec-seed.md" 2>/dev/null || true
 fi
 
-if [ -f "$work/out/spec-seed-files.txt" ] && grep -q 'scripts/logging-helper.sh' "$work/out/spec-seed-files.txt"; then
-  ok "spec-seed-files.txt lists excerpt paths"
+if [ -f "$work/out/spec-seed.md" ] \
+  && ! grep -q 'issue-343.md' "$work/out/spec-seed.md" \
+  && ! grep -q 'docs/README.md' "$work/out/spec-seed.md"; then
+  ok "spec-seed excludes factory/specs/, docs/, and unrelated excerpts"
 else
-  bad "spec-seed-files.txt lists excerpt paths"
+  bad "spec-seed excludes factory/specs/, docs/, and unrelated excerpts"
+fi
+
+if [ ! -f "$work/out/spec-seed-files.txt" ]; then
+  ok "spec-seed-files.txt removed (seed inlined in prompt only)"
+else
+  bad "spec-seed-files.txt should not be generated"
+fi
+
+if ! grep -q -- '--file' scripts/opencode-spec-run.sh \
+  && grep -q -- ' -- ' scripts/opencode-spec-run.sh; then
+  ok "spec-run: no --file attachments; prompt after -- end-of-options"
+else
+  bad "spec-run opencode argv wiring (--file removed, -- before prompt)"
+fi
+
+if command -v opencode >/dev/null 2>&1; then
+  help="$(opencode run --help 2>&1 || true)"
+  if grep -Eq '(^|[[:space:]])--file' <<<"$help"; then
+    if grep -q ' -- ' scripts/opencode-spec-run.sh; then
+      ok "opencode run --help documents --file; harness uses -- before prompt"
+    else
+      bad "opencode --file is array-like; harness must use -- before prompt"
+    fi
+  else
+    ok "opencode run --help (no --file flag)"
+  fi
+else
+  ok "opencode binary not on PATH; static harness argv checks only"
 fi
 
 printf '{"type":"session","id":"ses_test_spec_continue"}\n{"type":"text","text":"<!-- factory-spec v1 -->\\n---\\nissue: 7\\n<!-- end factory-spec -->"}\n' \
@@ -75,6 +107,19 @@ if grep -q 'opencode-spec-seed-context.py' scripts/opencode-spec-run.sh \
   ok "spec-run wires seed, step budget, session continue, and repair budget"
 else
   bad "spec-run wiring"
+fi
+
+out="$work/draft-out"
+mkdir -p "$out"
+printf 'Error: File not found: You are the factory SPEC worker\n' >"$work/bad.log"
+if "$py" scripts/opencode-spec-draft.py build --log "$work/bad.log" --issue 7 --out-dir "$out" \
+  --opencode-exit 1 2>/dev/null \
+  && grep -q 'OpenCode exited 1 before the model ran' "$out/spec-comment.md" \
+  && grep -q 'File not found' "$out/spec-comment.md"; then
+  ok "spec draft build reports opencode non-zero before model output"
+else
+  bad "spec draft build reports opencode non-zero before model output"
+  cat "$out/spec-comment.md" 2>/dev/null || true
 fi
 
 echo "Results: ${passed} passed, ${failed} failed"

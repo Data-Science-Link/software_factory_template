@@ -17,7 +17,7 @@ build cost, spec-run cost, reviewer, checks) is filled here, never by the model.
                                  [--comments-json FILE ...]
                                  print model, predicted spec-run cost, prior spend and cap;
                                  exit 1 when prior plus predicted is above budget.issue_cap_usd
-  build --log L --issue N --out-dir D [--usage U] [--run-url URL]
+  build --log L --issue N --out-dir D [--usage U] [--run-url URL] [--opencode-exit RC]
                                  extract the worker's spec from L, normalize the harness-owned
                                  front matter fields, predict the build cost, run the checks and
                                  write D/spec-comment.md (a DRAFT comment, or a "no draft"
@@ -450,8 +450,20 @@ def cmd_build(a: argparse.Namespace) -> int:
     log_text = Path(a.log).read_text(encoding="utf-8", errors="replace") if Path(a.log).is_file() else ""
     problems: list[str] = []
     spec = extract(log_text)
+    oe: int | None = None
+    if a.opencode_exit is not None and str(a.opencode_exit).strip() != "":
+        try:
+            oe = int(a.opencode_exit)
+        except ValueError:
+            oe = None
     if spec is None:
-        problems.append("the worker's output has no spec between the factory-spec marker line and the end marker line")
+        if oe not in (None, 0, 124):
+            first = next((ln.strip() for ln in log_text.splitlines() if ln.strip()), "(empty log)")
+            problems.append(f"OpenCode exited {oe} before the model ran: {first[:500]}")
+        else:
+            problems.append(
+                "the worker's output has no spec between the factory-spec marker line and the end marker line"
+            )
     pred: dict | None = None
     if spec is not None:
         try:
@@ -603,6 +615,7 @@ def main() -> int:
     b.add_argument("--out-dir", required=True)
     b.add_argument("--usage")
     b.add_argument("--run-url", default="")
+    b.add_argument("--opencode-exit", default="", help="opencode run exit code (non-124 failures)")
     c = sub.add_parser("check-comment")
     c.add_argument("file")
     c.add_argument("--issue", required=True)

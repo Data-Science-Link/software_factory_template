@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""Pre-seed /oc spec worker context (#378 follow-up): repo tree, ripgrep hits, file excerpts.
+"""Pre-seed /oc spec worker context (#378): repo tree, git-grep hits, file excerpts.
 
-Stdlib + git + rg only. Writes $OC_ARTIFACT_DIR/spec-seed.md (and lists paths in
-spec-seed-files.txt for optional --file attachments). Called from opencode-spec-run.sh
-before the OpenCode session so the read-only worker need not explore blindly.
+Stdlib + git only. Writes $OC_ARTIFACT_DIR/spec-seed.md (inlined into the spec prompt).
+Called from opencode-spec-run.sh before the OpenCode session.
 """
 from __future__ import annotations
 
@@ -14,14 +13,24 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
 DEFAULT_MAX_BYTES = 72_000
-TREE_MAX_LINES = 220
-TREE_MAX_BYTES = 14_000
+TREE_MAX_LINES = 60
+TREE_MAX_BYTES = 8_000
 MAX_FILES = 6
 PER_FILE_BYTES = 10_000
 PATH_RE = re.compile(r"`([^`]+)`|(?:^|[\s(])([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)")
 IDENT_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]{2,}\b")
+EXCLUDE_PREFIXES = ("factory/specs/", "factory/runs/", "docs/")
+LOCKFILE_NAMES = frozenset(
+    {
+        "package-lock.json",
+        "pnpm-lock.yaml",
+        "yarn.lock",
+        "Cargo.lock",
+        "poetry.lock",
+        "Gemfile.lock",
+    }
+)
 SKIP_TOP = frozenset(
     {
         "the",
@@ -69,7 +78,16 @@ def clip_bytes(text: str, limit: int) -> str:
     return raw[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(raw) - keep} bytes]"
 
 
-def repo_tree(repo: Path) -> str:
+def excluded_path(path: str) -> bool:
+    path = path.lstrip("./")
+    if not path:
+        return True
+    if path.split("/")[-1] in LOCKFILE_NAMES:
+        return True
+    return any(path.startswith(p) for p in EXCLUDE_PREFIXES)
+
+
+def list_tracked(repo: Path) -> list[str]:
     try:
         out = subprocess.run(
             ["git", "-C", str(repo), "ls-files"],
@@ -78,17 +96,33 @@ def repo_tree(repo: Path) -> str:
             text=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError):
+        return []
+    return [ln for ln in out.splitlines() if ln.strip() and not excluded_path(ln.strip())]
+
+
+def repo_tree(repo: Path, focus_dirs: list[str]) -> str:
+    lines = list_tracked(repo)
+    if not lines:
         return "(git ls-files unavailable)\n"
-    lines = [ln for ln in out.splitlines() if ln.strip()]
-    lines.sort()
+    if focus_dirs:
+        ordered: list[str] = []
+        seen: set[str] = set()
+        for d in focus_dirs:
+            d = d.rstrip("/") + "/"
+            for ln in lines:
+                if ln.startswith(d) and ln not in seen:
+                    seen.add(ln)
+                    ordered.append(ln)
+        for ln in sorted(lines):
+            if ln not in seen:
+                ordered.append(ln)
+        lines = ordered
+    else:
+        lines.sort()
     body = "\n".join(lines[:TREE_MAX_LINES])
     if len(lines) > TREE_MAX_LINES:
         body += f"\n... ({len(lines) - TREE_MAX_LINES} more paths omitted)\n"
     return clip_bytes(body + "\n", TREE_MAX_BYTES)
-
-
-def issue_text_from_context(context: str) -> str:
-    return context
 
 
 def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
@@ -96,7 +130,7 @@ def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
     seen_p: set[str] = set()
     for m in PATH_RE.finditer(text):
         p = (m.group(1) or m.group(2) or "").strip().lstrip("./")
-        if not p or ".." in p or p.startswith("http"):
+        if not p or ".." in p or p.startswith("http") or excluded_path(p):
             continue
         if len(p) > 200:
             continue
@@ -119,22 +153,29 @@ def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
     return paths[:24], terms[:18]
 
 
-def rg_hits(repo: Path, pattern: str) -> list[str]:
+def git_grep_hits(repo: Path, pattern: str) -> list[str]:
     if not pattern or len(pattern) > 80:
         return []
     try:
         proc = subprocess.run(
-            ["rg", "-l", "--fixed-strings", "--max-count", "1", pattern, "."],
-            cwd=str(repo),
+            ["git", "-C", str(repo), "grep", "-l", "-F", "-i", "--", pattern],
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=30,
         )
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"spec-seed: git grep failed for {pattern!r}: {exc}", file=sys.stderr)
         return []
     if proc.returncode not in (0, 1):
+        err = (proc.stderr or proc.stdout or "").strip()
+        if err:
+            print(f"spec-seed: git grep exit {proc.returncode} for {pattern!r}: {err[:400]}", file=sys.stderr)
         return []
-    lines = [ln.strip().lstrip("./") for ln in proc.stdout.splitlines() if ln.strip()]
+    lines = []
+    for ln in proc.stdout.splitlines():
+        ln = ln.strip().lstrip("./")
+        if ln and not excluded_path(ln):
+            lines.append(ln)
     return lines[:12]
 
 
@@ -144,7 +185,7 @@ def score_candidates(repo: Path, paths: list[str], terms: list[str]) -> list[str
 
     def add(path: str, weight: int) -> None:
         path = path.lstrip("./")
-        if not path or path in seen or ".." in path:
+        if not path or path in seen or ".." in path or excluded_path(path):
             return
         full = repo / path
         if not full.is_file():
@@ -155,7 +196,7 @@ def score_candidates(repo: Path, paths: list[str], terms: list[str]) -> list[str
     for p in paths:
         add(p, 100)
     for term in terms:
-        for hit in rg_hits(repo, term):
+        for hit in git_grep_hits(repo, term):
             add(hit, 40 + min(len(term), 20))
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [p for _, p in ranked[:MAX_FILES]]
@@ -175,30 +216,33 @@ def excerpt_file(path: Path) -> str:
     return clip_bytes(text, PER_FILE_BYTES)
 
 
-def example_spec_path(repo: Path) -> str | None:
-    specs = sorted(repo.glob("factory/specs/issue-*.md"))
-    if not specs:
-        return None
-    return str(specs[-1].relative_to(repo)).replace("\\", "/")
+def focus_dirs_from(paths: list[str]) -> list[str]:
+    dirs: list[str] = []
+    seen: set[str] = set()
+    for p in paths:
+        if "/" not in p:
+            continue
+        d = p.rsplit("/", 1)[0] + "/"
+        if d not in seen:
+            seen.add(d)
+            dirs.append(d)
+    return dirs
 
 
 def build_seed(repo: Path, context: str, max_bytes: int) -> tuple[str, list[str]]:
     paths, terms = collect_paths_and_terms(context)
     chosen = score_candidates(repo, paths, terms)
-    ex = example_spec_path(repo)
-    if ex and ex not in chosen:
-        chosen = [ex] + chosen
-        chosen = chosen[:MAX_FILES]
+    focus = focus_dirs_from(paths + chosen)
 
     parts = [
         "## Pre-seeded repository context (harness-generated; do not re-explore blindly)\n",
         "Use the excerpts below instead of broad glob/grep. You may still read paths named in the issue.\n",
         "\n### Repository file list (git ls-files, capped)\n",
         "```text\n",
-        repo_tree(repo),
+        repo_tree(repo, focus),
         "```\n",
     ]
-    attach: list[str] = []
+    excerpt_paths: list[str] = []
     if chosen:
         parts.append("\n### File excerpts (read these first)\n")
         for rel in chosen:
@@ -208,14 +252,14 @@ def build_seed(repo: Path, context: str, max_bytes: int) -> tuple[str, list[str]
             if not parts[-1].endswith("\n"):
                 parts.append("\n")
             parts.append("```\n")
-            attach.append(rel)
+            excerpt_paths.append(rel)
     else:
         parts.append("\n(no matching repository files pre-loaded; keep reads minimal)\n")
 
     body = "".join(parts)
     if len(body.encode()) > max_bytes:
         body = clip_bytes(body, max_bytes)
-    return body, attach
+    return body, excerpt_paths
 
 
 def main() -> int:
@@ -229,12 +273,11 @@ def main() -> int:
     if not ctx_path.is_file():
         die(f"missing context file {ctx_path}")
     repo = args.repo_root.resolve()
-    context = ctx_path.read_text(encoding="utf-8", errors="replace")
     args.out_dir.mkdir(parents=True, exist_ok=True)
-    seed, attach = build_seed(repo, context, args.max_bytes)
+    context = ctx_path.read_text(encoding="utf-8", errors="replace")
+    seed, paths = build_seed(repo, context, args.max_bytes)
     (args.out_dir / "spec-seed.md").write_text(seed, encoding="utf-8")
-    (args.out_dir / "spec-seed-files.txt").write_text("\n".join(attach) + ("\n" if attach else ""), encoding="utf-8")
-    meta = {"bytes": len(seed.encode()), "files": len(attach), "paths": attach}
+    meta = {"bytes": len(seed.encode()), "files": len(paths), "paths": paths}
     (args.out_dir / "spec-seed-meta.json").write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
     print(f"spec-seed: {meta['bytes']} bytes, {meta['files']} excerpt(s)")
     return 0
