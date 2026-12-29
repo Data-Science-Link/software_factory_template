@@ -559,6 +559,9 @@ def main():
     repair_attempts = start_state.get("spec_repair_attempts")
     if isinstance(repair_attempts, int) and repair_attempts > 0:
         notes_parts.append(f"spec lint repair attempts: {repair_attempts}")
+    verify_repairs = start_state.get("verify_repair_attempts")
+    if isinstance(verify_repairs, int) and verify_repairs > 0:
+        notes_parts.append(f"verification repair attempts: {verify_repairs}")
     file_scope_note = ""
     scope_path = artifact_dir / "file-scope.txt"
     if scope_path.is_file():
@@ -627,6 +630,9 @@ def main():
         "gate": gate,
         "gate_passed": False,
         "notes": notes,
+        "verify_repair_attempts": int(verify_repairs)
+        if isinstance(verify_repairs, int) and verify_repairs >= 0
+        else 0,
     }
 
     # #162: checks the record job can decide from the record itself.

@@ -158,7 +158,7 @@ for cand in "$pr_check_dir/factory-file-scope.py" "$pr_check_dir/scripts/factory
   if [ -f "$cand" ]; then file_scope_py="$cand"; break; fi
 done
 if [ -n "$file_scope_py" ] && [ -n "${files:-}" ]; then
-  spec_issue="$(printf '%s\n' "$plain" | sed -nE 's/.*(closes|refs) #([0-9]+).*/\2/ip' | head -n 1)"
+  spec_issue="$(printf '%s\n' "$plain" | sed -nE 's/.*(closes|refs) #([0-9]+).*/\2/ip' | sed -n '1p')"
   spec_path=""
   if [ -n "$spec_issue" ] && [ -f "factory/specs/issue-${spec_issue}.md" ]; then
     spec_path="factory/specs/issue-${spec_issue}.md"

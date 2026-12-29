@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -418,7 +419,43 @@ def looks_like_repo_path(token: str) -> bool:
         return False
     if token.startswith("-") or "$" in token or token in {".", ".."}:
         return False
+    if token.startswith("/"):
+        return True
     return "/" in token or bool(re.search(r"\.[A-Za-z0-9]+$", token))
+
+
+def _runner_abs_roots() -> tuple[str, ...]:
+    roots: list[str] = ["/home/runner"]
+    gw = os.environ.get("GITHUB_WORKSPACE", "").strip()
+    if gw.startswith("/"):
+        roots.append(gw.rstrip("/"))
+    return tuple(dict.fromkeys(roots))
+
+
+def check_verification_absolute_paths(body: str, result: LintResult) -> None:
+    block = verification_bash_block(body)
+    if not block.strip():
+        return
+    roots = _runner_abs_roots()
+    for n, line in verification_commands(block):
+        stripped = line.strip()
+        cd_match = re.match(r"^\s*cd\s+(/[^\s;&|]+)", stripped)
+        if cd_match:
+            result.errors.append(
+                f"## Verification line {n} uses absolute cd {cd_match.group(1)!r}; "
+                "commands run from the repo root — use relative paths only"
+            )
+        for token in PATH_TOKEN_RE.findall(line):
+            path = token.rstrip(".,;:)")
+            if not path.startswith("/"):
+                continue
+            for root in roots:
+                if path == root or path.startswith(root + "/"):
+                    result.errors.append(
+                        f"## Verification line {n} uses CI-only absolute path {path!r}; "
+                        "use repo-relative paths (the harness runs in a scratch copy as user ocverify)"
+                    )
+                    break
 
 
 def check_verification_paths(body: str, result: LintResult, repo_root: Path) -> None:
@@ -577,6 +614,7 @@ def lint_text(
         check_verification_safety(body, result)
         check_verification_parseable(body, result)
         check_verification_absence_rg(body, result)
+        check_verification_absolute_paths(body, result)
         check_verification_paths(body, result, repo_root or ROOT)
     check_sanity(body, fm_ok, protected, result)
     return result

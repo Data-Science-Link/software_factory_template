@@ -1,0 +1,16 @@
+diff --git a/scripts/example.py b/scripts/example.py
+index 1111111..2222222 100644
+--- a/scripts/example.py
++++ b/scripts/example.py
+@@ -1 +1 @@
+-old
++new
+diff --git a/factory/specs/issue-194.md b/factory/specs/issue-194.md
+new file mode 100644
+index 0000000..1234567
+--- /dev/null
++++ b/factory/specs/issue-194.md
+@@ -0,0 +1,3 @@
++<!-- factory-spec v1 -->
++---
++issue: 194

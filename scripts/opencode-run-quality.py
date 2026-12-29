@@ -147,11 +147,30 @@ def duration_from_clock(record_dir: Path | None) -> int | None:
         return None
     if not isinstance(data, dict):
         return None
+    wall = data.get("agent_wall_s")
+    if isinstance(wall, int) and wall >= 0:
+        return wall
+    if isinstance(wall, str) and wall.isdigit():
+        return int(wall)
     started = parse_iso(data.get("started_at"))
     ended = parse_iso(data.get("ended_at"))
     if started is None or ended is None:
         return None
     return max(0, int((ended - started).total_seconds()))
+
+
+def verify_repair_attempts(record_dir: Path | None) -> int:
+    if record_dir is None:
+        return 0
+    start = record_dir / "run-start.json"
+    if not start.is_file():
+        return 0
+    try:
+        data = load_json(start)
+    except (OSError, json.JSONDecodeError):
+        return 0
+    attempts = data.get("verify_repair_attempts")
+    return int(attempts) if isinstance(attempts, int) and attempts > 0 else 0
 
 
 def run_attempt(record: dict[str, Any] | None = None) -> int:
@@ -243,21 +262,29 @@ def patch_changed_paths(patch_text: str) -> set[str]:
     return paths
 
 
-def surgical_diff(spec_path: Path | None, patch_path: Path | None) -> tuple[bool | None, list[str]]:
+def surgical_diff(
+    spec_path: Path | None,
+    patch_path: Path | None,
+    issue: str = "",
+) -> tuple[bool | None, list[str]]:
     if spec_path is None or patch_path is None:
         return None, []
     if not spec_path.is_file() or not patch_path.is_file():
         return None, []
     try:
-        allowed = spec_file_paths(spec_path.read_text(encoding="utf-8"))
-        changed = patch_changed_paths(patch_path.read_text(encoding="utf-8", errors="replace"))
+        scope_path = HERE / "factory-file-scope.py"
+        spec = importlib.util.spec_from_file_location("factory_file_scope", scope_path)
+        if spec is None or spec.loader is None:
+            return None, []
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        extra_patch_paths = mod.extra_patch_paths
+
+        spec_text = spec_path.read_text(encoding="utf-8")
+        patch_text = patch_path.read_text(encoding="utf-8", errors="replace")
+        extra = extra_patch_paths(spec_text, patch_text, issue)
     except OSError:
         return None, []
-    spec_rel = spec_path.as_posix()
-    allowed.add(spec_rel)
-    if spec_path.name:
-        allowed.add(spec_path.name)
-    extra = sorted(p for p in changed if p not in allowed and not p.endswith("/" + spec_path.name))
     return (not extra), extra
 
 
@@ -317,6 +344,7 @@ def score_session(
     looped = session_is_loop(session_dir, export) or narration or hit_step_cap
     budget_s = job_budget_s(role)
 
+    repair_attempts = verify_repair_attempts(session_dir.parent if session_dir else None)
     checks = {
         "session_present": True,
         "used_tools": tool_calls > 0 or role == "spec",
@@ -325,7 +353,7 @@ def score_session(
         "output_within_budget": tokens_out <= OUTPUT_TOKEN_BUDGET or tokens_out == 0,
         "cache_hit": cache_hit_ok(hit, tokens_in),
         "within_job_time": duration_s is None or duration_s <= budget_s,
-        "zero_retries": run_attempt() <= 1,
+        "zero_retries": run_attempt() <= 1 and repair_attempts == 0,
     }
     if role == "spec":
         checks["used_tools"] = True
@@ -428,9 +456,13 @@ def score_record(
     notes = str(record.get("notes") or "")
     looped = "repetition_loop" in notes or "repetition loop" in notes.lower()
 
+    repair_attempts = _int(record.get("verify_repair_attempts"))
     first_push = outcome in success_set and role != "fix"
     checks = {
-        "pass_at_1": first_push and attempt <= 1 and not record.get("escalated_from"),
+        "pass_at_1": first_push
+        and attempt <= 1
+        and not record.get("escalated_from")
+        and repair_attempts == 0,
         "zero_fix_rounds": outcome != "pr_updated" and role != "fix",
         "first_pass_success": first_push,
         "cost_recorded": cost_method not in {None, "", "not_measured"},
@@ -606,7 +638,8 @@ def main(argv: list[str] | None = None) -> int:
     payload: dict[str, Any] = {}
     markdown = ""
     duration_s = duration_from_clock(args.record_dir)
-    surgical, extra = surgical_diff(args.spec, args.patch)
+    issue_hint = os.environ.get("OC_ISSUE_NUMBER", "")
+    surgical, extra = surgical_diff(args.spec, args.patch, issue_hint)
     session_dir = args.session_dir
     if session_dir is None and not args.session and not args.record and not args.runs_dir:
         session_dir = default_session_dir(None)
