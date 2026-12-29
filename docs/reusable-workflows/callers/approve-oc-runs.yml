@@ -1,0 +1,22 @@
+# Thin product-repo workflow: paste into .github/workflows/approve-oc-runs.yml (owner paste).
+# Fires after owner-started /oc build or fix jobs complete; workflow_dispatch for manual sweep.
+name: approve-oc-runs
+
+on:
+  workflow_run:
+    workflows: [opencode-run, opencode-fix]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  call-approve-oc-runs:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion != 'skipped' &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch)
+    permissions:
+      actions: write
+    uses: YOUR_ORG/software_factory_template/.github/workflows/reusable-approve-oc-runs.yml@v0.1.8
+    secrets: inherit

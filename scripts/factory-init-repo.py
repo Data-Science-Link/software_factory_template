@@ -74,8 +74,10 @@ CALLER_SPECS: list[dict[str, str]] = [
         "reusable": "reusable-approve-oc-runs.yml",
         "on_yaml": (
             "on:\n"
-            "  pull_request_target:\n"
-            "    types: [opened, synchronize, reopened]\n"
+            "  workflow_run:\n"
+            "    workflows: [opencode-run, opencode-fix]\n"
+            "    types: [completed]\n"
+            "  workflow_dispatch:\n"
         ),
         "job_id": "call-approve-oc-runs",
     },

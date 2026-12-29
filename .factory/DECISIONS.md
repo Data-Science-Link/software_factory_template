@@ -609,12 +609,20 @@ Append-only. Newest at the bottom.
 - **Revisit when:** Weekly pool limits bite often enough that tier 2 starves managers, or cloud run records need a dedicated aggregate mart beyond `fct_agent_runs`.
 
 ### 2026-12-07 — Bot-PR checks need an owner "Approve workflows to run" click (#74, #214)
-- **Status:** Proposed, pending Michael (documents what the v0.1.0 end-to-end test on #318/#321 showed; no workflow change).
+- **Status:** Superseded by 2026-12-29 — `approve-oc-runs` rework (workflow_run after owner `/oc` jobs).
 - **Decision:** Checks on bot-opened `/oc` PRs are released by the owner: Michael clicks **Approve workflows to run** on the PR. `bash scripts/factory-kick-checks.sh <PR>` (close + reopen from the owner's gh login) is the fallback. `approve-oc-runs` is not relied on for auto-approval, and no new secret or token is added.
 - **Decided by:** Proposed by Grok Bot (Software Factory Builder) after the live `/oc run` on #318 (spike run 47957587060, bot PR #321).
 - **Why:** Since June 2026, GitHub holds `pull_request` runs on PRs created by `github-actions[bot]` for approval by a user with write access. Since December 2, 2026, `pull_request_target` is blocked by default in public repos (approve-oc-runs runs 47951737012 and 47956249115 ended in startup_failure). Events caused by `GITHUB_TOKEN` do not start `pull_request_target` or `workflow_run` runs, so neither approve-oc-runs trigger ran for #321. The `workflow_run` job also reads `.status` where a held run reports `completed` with `.conclusion` `action_required`.
 - **Alternatives:** A PAT or GitHub App token that opens the PR (rejected: new long-lived secret); a scheduled sweep with `GITHUB_TOKEN` (unlikely to work: community reports say the job token cannot approve or re-run held runs); allowing `pull_request_target` by an Actions event policy (does not help bot PRs and reopens the `pull_request_target` risk).
 - **Revisit when:** GitHub lets workflow-created PRs run checks without approval, or the owner accepts a dedicated GitHub App for publishing PRs.
+
+### 2026-12-29 — `approve-oc-runs` uses `workflow_run` after owner `/oc` jobs, not `pull_request_target` (#74, #214)
+- **Status:** Proposed (takes effect when the PR merges to the default branch).
+- **Decision:** Replace `pull_request_target` and the pr-check/secret-scan `workflow_run` listener with `workflow_run` **completed** on owner-started build/fix workflows (`opencode-spike` + `opencode-fix` in the template repo; `opencode-run` + `opencode-fix` in product callers), plus `workflow_dispatch`. The job runs from the default branch with top-level `permissions: {}` and `actions: write` on the approve job only, never checks out PR code, and approves held runs only for same-repo `oc/` heads on `pr-check.yml` and `secret-scan.yml`.
+- **Decided by:** Proposed for the approve-oc-runs repair after Dec 2 GitHub `pull_request_target` policy and the #321 live test.
+- **Why:** `pull_request_target` fails startup on public repos without an Actions policy; GITHUB_TOKEN-started workflows do not emit `workflow_run` to downstream workflows, so the old pr-check listener never fired for bot PRs.
+- **Alternatives:** Re-enable `pull_request_target` via org/repo Actions policy (rejected: security regression and still does not chain off GITHUB_TOKEN PR events); PAT/GitHub App to open PRs (rejected: new long-lived credential).
+- **Revisit when:** Post-merge live test shows `gh api .../approve` succeeds on the next bot `/oc` PR, or GitHub documents a supported token-free path for approving bot-held runs.
 
 ### 2026-12-11 — Factory DeepInfra keys stay in Actions; cloud agents do not measure cost (#329)
 - **Status:** Proposed (issue #329; takes effect when the PR merges). Supersedes the 2026-10-31 instruction to keep `DEEPINFRA_API_KEY` in `~/.zshrc`.

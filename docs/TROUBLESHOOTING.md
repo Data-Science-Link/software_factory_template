@@ -68,12 +68,12 @@ Offline repro: `bash scripts/test-factory-owner-scripts.sh`.
 
 **Symptom:** GitHub Actions shows `action_required` / “Waiting for approval” on a new `oc/issue-*` PR; `pr-check` and other jobs never start.
 
-**Cause:** On a **public** repo, first-time contributor workflows need a maintainer to approve each workflow run for a new head commit.
+**Cause:** On a **public** repo, workflows on PRs opened by `github-actions[bot]` (factory `/oc` PRs) are held until a user with write access approves them. `pull_request_target` auto-approve no longer works on public repos (blocked by default since 2026-12-02).
 
 **Fix:**
 
-1. Paste [`.github/workflows/approve-oc-runs.yml`](../.github/workflows/approve-oc-runs.yml) on the default branch (owner-only). It auto-approves held runs for same-repo branches whose names start with `oc/`.
-2. Until that workflow exists, approve the held run manually in the Actions tab for the PR head SHA.
+1. Paste [`.github/workflows/approve-oc-runs.yml`](../.github/workflows/approve-oc-runs.yml) on the **default branch** (owner-only; takes effect only after merge). It runs after owner-started `/oc` jobs complete and sweeps held `pr-check` / `secret-scan` runs for same-repo `oc/` branches. Product repos use [`docs/reusable-workflows/callers/approve-oc-runs.yml`](reusable-workflows/callers/approve-oc-runs.yml) pinned to the template tag.
+2. Until that workflow is on `main`, approve the held run manually on the PR or run `bash scripts/factory-kick-checks.sh <PR>` (close + reopen as the owner).
 3. Fork PRs are never auto-approved; use branches on the main repository.
 
 ---

@@ -136,6 +136,11 @@ def workflow_call_block(data: dict[str, Any]) -> dict[str, Any]:
     return wc if isinstance(wc, dict) else {}
 
 
+def has_workflow_call(data: dict[str, Any]) -> bool:
+    on = data.get("on")
+    return isinstance(on, dict) and "workflow_call" in on
+
+
 def input_required_without_default(defn: dict[str, Any]) -> bool:
     if not defn.get("required"):
         return False
@@ -337,7 +342,7 @@ def check_reusable_file(path: Path, base: Path) -> list[Finding]:
             )
         ]
 
-    if not workflow_call_block(data):
+    if not has_workflow_call(data):
         findings.append(
             Finding(
                 check="workflow_call",

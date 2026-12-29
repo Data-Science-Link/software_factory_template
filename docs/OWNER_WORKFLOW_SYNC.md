@@ -105,36 +105,21 @@ python3 scripts/factory-audit-workflows.py --json | grep factory_selected
 
 ## 4. `approve-oc-runs.yml` — bot `/oc` PR safety (#214, #74)
 
-`pull_request_target` alone does not unblock PRs opened by `github-actions[bot]`. Extend `on:` (keep existing `pull_request_target`):
+Since **2026-12-02**, GitHub blocks `pull_request_target` by default on public repos. Events caused by `GITHUB_TOKEN` do not start downstream workflows, so listening for `pr-check` / `secret-scan` `workflow_run` never fires on bot-opened PRs.
 
-```yaml
-on:
-  pull_request_target:
-    types: [opened, synchronize, reopened]
-  workflow_run:
-    workflows: [pr-check, secret-scan]
-    types: [requested]
-```
+**Template repo:** paste [`.github/workflows/approve-oc-runs.yml`](../.github/workflows/approve-oc-runs.yml) on the default branch. It triggers on `workflow_run` **completed** for `opencode-spike` and `opencode-fix` (owner-started `/oc` jobs), plus `workflow_dispatch` for a manual sweep.
 
-Add a **`workflow_run`** job (or generalize `approve`) that inspects `github.event.workflow_run`, approves only when:
+**Product repos:** paste [`docs/reusable-workflows/callers/approve-oc-runs.yml`](reusable-workflows/callers/approve-oc-runs.yml) and ensure [`reusable-approve-oc-runs.yml`](reusable-workflows/reusable-approve-oc-runs.yml) exists on the pinned template tag. The caller listens to `opencode-run` and `opencode-fix`.
 
-- run status is `action_required`,
-- head branch starts with `oc/`,
-- `head_repository.full_name` equals **this** repo (never fork workflows).
-
-Keep the existing `approve` job guards:
-
-```yaml
-    if: >-
-      startsWith(github.event.pull_request.head.ref, 'oc/') &&
-      github.event.pull_request.head.repo.full_name == github.repository
-```
+The job never checks out PR code. Top-level `permissions: {}`; the approve job has `actions: write` only. It sweeps held `pull_request` runs (`status=action_required`) whose head branch starts with `oc/`, whose `head_repository` is this repo (never forks), and whose path is `.github/workflows/pr-check.yml` or `.github/workflows/secret-scan.yml`. Retries three times, 10 seconds apart.
 
 **Verify:**
 
 ```bash
 python3 scripts/factory-audit-workflows.py --strict
-# approve_oc_workflow_run, approve_oc_branch_guard, approve_oc_fork_guard PASS
+# approve_oc_* checks PASS on template workflows
+python3 scripts/factory-reusable-check.py --strict
+# caller approve-oc-runs.yml pairs with reusable-approve-oc-runs.yml
 ```
 
 ---
@@ -221,7 +206,7 @@ See `docs/CRITIC_REVIEW.md` for operator detail.
 
 1. **`pr-check.yml`** quality gates (#57, #161, #178) — unblocks PR CI parity with owner-pack.
 2. **`opencode-*.yml`** Python pin (#148) — dbt / Verification on hosted runners.
-3. **`approve-oc-runs.yml`** `workflow_run` (#214) — bot PRs without manual approve.
+3. **`approve-oc-runs.yml`** on default branch (#214) — auto-approve held CI after owner `/oc` jobs (merge required; `workflow_run` runs from default branch only).
 4. **`secret-scan.yml`** harden-runner (#44).
 5. **`factory-site.yml`** review (usually already present; confirm budget paths + Pages).
 6. **`factory-selected.yml`** when ready for label kickoff (#111).

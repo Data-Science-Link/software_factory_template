@@ -2,7 +2,7 @@
 """Offline audit of .github/workflows/*.yml for factory owner-paste backlog.
 
 Covers: action SHA pins (#57), pr-check quality gates (#57/#161/#178), Python pin on
-/oc agent jobs (#148), approve-oc-runs workflow_run (#214/#74), harden-runner /
+/oc agent jobs (#148), approve-oc-runs safety (#214/#74), harden-runner /
 permissions (#44), and optional Critic review job presence (#41).
 
 Default mode prints a report and exits 0 so CI can adopt the script before workflows
@@ -44,6 +44,9 @@ CHECK_CATEGORIES: dict[str, str] = {
     "pr_check_prepublic": "pr_check_quality_gates",
     "oc_agent_python_pin": "python_pin",
     "approve_oc_workflow_run": "approve_oc_safety",
+    "approve_oc_no_pull_request_target": "approve_oc_safety",
+    "approve_oc_workflow_dispatch": "approve_oc_safety",
+    "approve_oc_workflow_paths": "approve_oc_safety",
     "approve_oc_branch_guard": "approve_oc_safety",
     "approve_oc_fork_guard": "approve_oc_safety",
     "factory_site_build": "factory_site",
@@ -222,45 +225,122 @@ def check_opencode_python_pin(path: Path, text: str, relpath: str) -> list[Findi
 def check_approve_oc_workflow_run(
     data: dict[str, Any], text: str, relpath: str
 ) -> list[Finding]:
-    if not relpath.endswith("approve-oc-runs.yml"):
+    basename = Path(relpath).name
+    if basename not in {"approve-oc-runs.yml", "reusable-approve-oc-runs.yml"}:
         return []
     findings: list[Finding] = []
+    is_reusable = basename == "reusable-approve-oc-runs.yml"
     on = data.get("on") or data.get(True) or {}
-    has_wr = False
-    if isinstance(on, dict):
-        wr = on.get("workflow_run")
-        if wr:
-            has_wr = True
-    if has_wr:
+    if "pull_request_target" in text:
         findings.append(
             Finding(
-                check="approve_oc_workflow_run",
-                status="pass",
-                file=relpath,
-                detail="workflow_run trigger present for bot-opened oc/ PR held runs",
-                refs=["#214", "#74"],
-            )
-        )
-    else:
-        findings.append(
-            Finding(
-                check="approve_oc_workflow_run",
+                check="approve_oc_no_pull_request_target",
                 status="fail",
                 file=relpath,
                 detail=(
-                    "only pull_request_target is configured; missing workflow_run for "
-                    "pr-check and secret-scan runs stuck in action_required on bot PRs"
+                    "pull_request_target is blocked by default on public repos since "
+                    "2026-12-02; use workflow_run after owner /oc jobs instead"
                 ),
                 refs=["#214", "#74"],
             )
         )
-    if "startsWith(github.event.pull_request.head.ref, 'oc/')" in text:
+    else:
+        findings.append(
+            Finding(
+                check="approve_oc_no_pull_request_target",
+                status="pass",
+                file=relpath,
+                detail="no pull_request_target trigger",
+                refs=["#214", "#74"],
+            )
+        )
+    has_wr = False
+    wr_ok = False
+    if isinstance(on, dict) and on.get("workflow_run"):
+        has_wr = True
+        wr = on["workflow_run"]
+        workflows = wr.get("workflows") or wr.get("workflow") or []
+        if isinstance(workflows, str):
+            workflows = [workflows]
+        types = wr.get("types") or []
+        owner_oc = {"opencode-spike", "opencode-run", "opencode-fix"}
+        wr_ok = (
+            owner_oc.intersection(set(workflows))
+            and "completed" in types
+            and not {"pr-check", "secret-scan"}.intersection(set(workflows))
+        )
+    if is_reusable:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_run",
+                status="pass",
+                file=relpath,
+                detail="reusable sweep job; caller owns workflow_run on opencode-run/spike and opencode-fix",
+                refs=["#214", "#74"],
+            )
+        )
+    elif has_wr and wr_ok:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_run",
+                status="pass",
+                file=relpath,
+                detail="workflow_run fires on completed owner-started /oc workflows",
+                refs=["#214", "#74"],
+            )
+        )
+    else:
+        detail = (
+            "missing workflow_run on completed opencode-spike/opencode-run and "
+            "opencode-fix (do not listen to pr-check/secret-scan — GITHUB_TOKEN runs "
+            "do not start workflow_run)"
+        )
+        if has_wr and not wr_ok:
+            detail = (
+                "workflow_run must list opencode-spike or opencode-run plus "
+                "opencode-fix with types: [completed]"
+            )
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_run",
+                status="fail",
+                file=relpath,
+                detail=detail,
+                refs=["#214", "#74"],
+            )
+        )
+    if not is_reusable and isinstance(on, dict) and "workflow_dispatch" in on:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_dispatch",
+                status="pass",
+                file=relpath,
+                detail="workflow_dispatch present for manual held-run sweep",
+                refs=["#214"],
+            )
+        )
+    elif not is_reusable:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_dispatch",
+                status="fail",
+                file=relpath,
+                detail="missing workflow_dispatch for manual held-run sweep",
+                refs=["#214"],
+            )
+        )
+    branch_guard = (
+        'startswith("oc/")' in text
+        or "startswith('oc/')" in text
+        or "startsWith(github.event.pull_request.head.ref, 'oc/')" in text
+    )
+    if branch_guard:
         findings.append(
             Finding(
                 check="approve_oc_branch_guard",
                 status="pass",
                 file=relpath,
-                detail="job guards on oc/ branch prefix",
+                detail="approves only head branches under oc/",
                 refs=["#214"],
             )
         )
@@ -270,11 +350,15 @@ def check_approve_oc_workflow_run(
                 check="approve_oc_branch_guard",
                 status="fail",
                 file=relpath,
-                detail="missing startsWith oc/ guard on pull_request head ref",
+                detail="missing oc/ head-branch guard in approve sweep",
                 refs=["#214"],
             )
         )
-    if "head.repo.full_name == github.repository" in text:
+    fork_guard = (
+        "head_repository.full_name == env.REPO" in text
+        or "head.repo.full_name == github.repository" in text
+    )
+    if fork_guard:
         findings.append(
             Finding(
                 check="approve_oc_fork_guard",
@@ -292,6 +376,30 @@ def check_approve_oc_workflow_run(
                 file=relpath,
                 detail="missing same-repo guard (fork workflows must never be approved)",
                 refs=["#214", "#74"],
+            )
+        )
+    path_guard = (
+        ".github/workflows/pr-check.yml" in text
+        and ".github/workflows/secret-scan.yml" in text
+    )
+    if path_guard:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_paths",
+                status="pass",
+                file=relpath,
+                detail="approves only pr-check and secret-scan held runs",
+                refs=["#214"],
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="approve_oc_workflow_paths",
+                status="fail",
+                file=relpath,
+                detail="missing path filter for pr-check.yml and secret-scan.yml",
+                refs=["#214"],
             )
         )
     return findings
