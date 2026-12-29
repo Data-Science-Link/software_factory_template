@@ -48,8 +48,12 @@ model="$(sed -n 's/^model=//p' <<<"$preflight")"
 
 if [ -f "$context_file" ]; then context="$(cat "$context_file")"
 else context="(issue context step did not run; only the /oc spec guidance is available)"; fi
-python3 "$here/opencode-spec-seed-context.py" --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" 2>/dev/null \
-  || echo "spec-run: spec-seed step skipped (non-fatal)" >&2
+seed_log="$OC_ARTIFACT_DIR/spec-seed.stderr"
+: >"$seed_log"
+if [ -f "$context_file" ]; then
+  python3 "$here/opencode-spec-seed-context.py" --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" \
+    2>>"$seed_log" || echo "spec-run: spec-seed step failed (non-fatal); see spec-seed.stderr" >&2
+fi
 seed_block=""
 if [ -f "$OC_ARTIFACT_DIR/spec-seed.md" ]; then
   seed_block="$(cat "$OC_ARTIFACT_DIR/spec-seed.md")"
@@ -116,6 +120,10 @@ export OPENCODE_CONFIG_CONTENT
 before="$(git status --porcelain=v1 --untracked-files=all | sha256sum)"
 log="$OC_ARTIFACT_DIR/opencode.log"
 : >"$log"
+if [ -s "${seed_log:-}" ]; then
+  printf '\n----- spec-seed stderr -----\n' >>"$log"
+  cat "$seed_log" >>"$log"
+fi
 timeout_s="${OC_SPEC_TIMEOUT:-720}"
 case "$timeout_s" in '' | *[!0-9]*) timeout_s=720 ;; esac
 # #31: the spec run's own start state for factory-run-record.py (model, spec-run prediction, cap).
@@ -147,25 +155,16 @@ meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/openc
 meter start .
 jsonl="$OC_ARTIFACT_DIR/opencode-run.jsonl"
 : >"$jsonl"
-seed_files=()
-if [ -f "$OC_ARTIFACT_DIR/spec-seed-files.txt" ]; then
-  while IFS= read -r p; do
-    [ -n "$p" ] && [ -f "$p" ] && seed_files+=(--file "$p")
-  done <"$OC_ARTIFACT_DIR/spec-seed-files.txt"
-fi
 run_opencode() {
   local session_for_run="${1:-}"
   local msg="$2"
-  local attach_seed="${3:-no}"
   local extra_session=()
-  local file_args=()
   if [ -n "$session_for_run" ]; then extra_session=(--session "$session_for_run"); fi
-  if [ "$attach_seed" = yes ]; then file_args=("${seed_files[@]}"); fi
   timeout -k 10 "$timeout_s" opencode run --pure --format json "${extra_session[@]}" \
-    --agent factory-spec --model "deepinfra/${model}" "${file_args[@]}" "$msg" >>"$jsonl" 2>>"$log"
+    --agent factory-spec --model "deepinfra/${model}" -- "$msg" >>"$jsonl" 2>>"$log"
 }
 rc=0
-run_opencode "" "$prompt" yes || rc=$?
+run_opencode "" "$prompt" || rc=$?
 python3 "$here/opencode-run-jsonl.py" append-log "$jsonl" "$log" 2>/dev/null || true
 session_id="$(python3 "$here/opencode-run-jsonl.py" session-id "$jsonl" 2>/dev/null || true)"
 [ "$rc" -eq 0 ] || echo "spec-run: opencode exited $rc (124 = stopped at the ${timeout_s}s limit); see opencode.log" >&2
@@ -174,9 +173,11 @@ run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions
 repair_attempts=0
 build_draft() {
   bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
-  python3 "$here/opencode-spec-draft.py" build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR" \
-    --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url" \
-    --context "$context_file" --guidance="$guidance"
+  build_args=(build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR"
+    --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url"
+    --context "$context_file" --guidance="$guidance")
+  if [ "${rc:-0}" -ne 0 ]; then build_args+=(--opencode-exit "$rc"); fi
+  python3 "$here/opencode-spec-draft.py" "${build_args[@]}"
 }
 build_draft
 draft_status="$(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
@@ -205,7 +206,7 @@ ${lint_errors}"
     printf 'spec-run: draft failed lint; one repair attempt (continuing session %s)\n' "$session_id" | tee -a "$log" >&2
     printf '\n----- spec lint repair attempt (session %s) -----\n' "$session_id" >>"$log"
     repair_rc=0
-    spec_repair_with_step_config run_opencode "$session_id" "$repair_msg" no || repair_rc=$?
+    spec_repair_with_step_config run_opencode "$session_id" "$repair_msg" || repair_rc=$?
     python3 "$here/opencode-run-jsonl.py" append-log "$jsonl" "$log" 2>/dev/null || true
     [ "$repair_rc" -eq 0 ] || echo "spec-run: repair opencode exited $repair_rc; see opencode.log" >&2
     rc=$repair_rc
