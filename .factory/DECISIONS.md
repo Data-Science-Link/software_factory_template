@@ -647,10 +647,26 @@ Append-only. Newest at the bottom.
 - **Alternatives:** Prompt-only tightening without custom agents (rejected: custom `prompt` replaces the interactive default); leaving `${{ runner.temp }}` in job-level `env:` (rejected: GitHub Actions refuses workflow startup).
 - **Revisit when:** Pilot `/oc` runs show the step caps or role prompts blocking valid work, or OpenCode is upgraded off 1.19.5.
 
-### 2026-12-28 — Good `/oc` run quality scorecard (#363)
+### 2026-12-28 — Zero-touch adopter overlay and DeepSeek temperature 0.6 (#363)
+- **Status:** Proposed (issue #363; takes effect when the PR merges).
+- **Decision:** Adopter `/oc` runs never copy or delete tracked product files. Factory scripts run from `$FACTORY_TEMPLATE_DIR`. OpenCode loads the template config through `OPENCODE_CONFIG` (and `OPENCODE_CONFIG_CONTENT` so project config cannot override it). Role-agent temperature is 0.6; each DeepInfra model sets `limit.output` 8192. A length-capped turn with zero edits is `error_class=repetition_loop`.
+- **Decided by:** Proposed after the live `v0.1.14` `/oc implement the approved spec` test on `perspectiverse#341` (run 52370210044).
+- **Why:** Overlay copies overwrote adopter `.factory/DOCS.md` and replaced `scripts/`, so artifact-scan failed and product scripts were at risk. Temperature 0.1 sent `DeepSeek-V4-Flash-0731` into a 32k-token repetition loop with zero edits.
+- **Alternatives:** Keep overlaying and try to restore tracked files after the run (rejected: restore bugs still dirty the patch); keep temperature 0.1 (rejected: live loop).
+- **Revisit when:** A later OpenCode pin changes config loading or `limit.output` handling.
+
+### 2026-12-28 — Keep OpenCode `default.txt` on build/fix; classify loops from session JSON (#363)
+- **Status:** Proposed (issue #363; takes effect when the PR merges). Revises the 2026-12-28 role-agent decision that put a short system prompt on every role.
+- **Decision:** `factory-build` and `factory-fix` omit `prompt` in `opencode.json` so OpenCode v1.19.5 keeps its built-in `default.txt` system prompt. They still use `--agent factory-<role>`, `steps`, `temperature: 0.6`, `limit.output: 8192`, and `compaction.prune`. Role rules stay in `scripts/opencode-prompt.sh`. `factory-spec` keeps its short prompt: the run is read-only, edit/bash are denied, and the spec-block output contract is not in `default.txt`. `scripts/factory-classify-failure.py` reads `usage/session-*.json` for `repetition_loop`. The spec template Worker prompt opener is `Read issue #N and the approved spec first`.
+- **Decided by:** Proposed after A/B of `DeepSeek-V4-Flash-0731` on `perspectiverse#341` (pass 52361704483 v0.1.12 vs loops 52370210044 v0.1.14 and 52377406687 v0.1.16).
+- **Why:** In OpenCode v1.19.5 a custom agent `prompt` replaces `SystemPrompt.provider` instead of appending. The 6-line build prompt dropped `default.txt` tool-use and concision instructions, and Flash wrote prose plans and hit `finish=length` with zero edits. `--format default` logs never record that finish reason; session exports do.
+- **Alternatives:** Keep the short build/fix prompts and copy `default.txt` by hand (rejected: drifts from the pin); remove the `factory-spec` prompt too (rejected: spec drafting needs the marker/output contract on a read-only agent).
+- **Revisit when:** OpenCode is upgraded off 1.19.5, or a later pin appends custom prompts to the provider system prompt.
+
+### 2026-12-29 — Good `/oc` run quality scorecard (#363)
 - **Status:** Proposed (issue #363 Phase 2; takes effect when the PR merges).
-- **Decision:** Define a good `/oc` run as first-pass success, recorded cost, spend within the $1 cap and $0.15 target, gate pass on build/fix, bounded output tokens, cache hit, and no narration-only session. Track a 10-run consecutive streak. `scripts/opencode-run-quality.py` scores sanitized session exports and run records; spec/build/fix harness scripts write `run-quality.md` after metering. Detail: `docs/RUN_QUALITY.md`.
-- **Decided by:** Proposed after Phase 1 merged in PR #367, from the owner's request to define a good run with industry-standard metrics and march toward 10 error-free runs.
-- **Why:** Phase 1 changed the agents; without a committed scorecard the next pilots cannot show whether those changes moved cost, tokens, turns, or first-pass success.
-- **Alternatives:** Rely only on monthly review pass rate (rejected: too coarse for agent-loop efficiency); switch `--format json` as the worker log (rejected: spec extraction and the worker note still need the default text log).
+- **Decision:** A good `/oc` run is pass@1 (spec with 0 retries, PR green on the first push, 0 fix rounds), cost ≤ $0.15 per issue and ≤ 2× predicted, `tokens_out` ≤ 4,000, cache hit ≥ 50%, no loops, agent job ≤ 120s spec / ≤ 240s build, and a surgical diff within the spec `## Files`. `scripts/opencode-run-quality.py` scores sanitized session exports from `$OC_RECORD_DIR/usage` (same path as the failure classifier) and run records. Spec/build/fix harness scripts write `run-quality.md` after metering and never fail the worker on a score. Track a 10-run consecutive streak. Detail: `docs/RUN_QUALITY.md`.
+- **Decided by:** Proposed after Phase 1 merged in PR #367, then aligned with Michael's Good Run Scorecard while rebasing onto v0.1.14–v0.1.17.
+- **Why:** Phase 1 changed the agents; without a committed scorecard the next pilots cannot show whether those changes moved first-pass success, cost, tokens, cache, loops, latency, or diff scope.
+- **Alternatives:** Keep the earlier 20,000 build output-token budget (rejected: Michael's bar is 4,000); fail the worker when a score misses (rejected: scoring is measurement, not a gate).
 - **Revisit when:** Ten consecutive live `/oc` runs have been scored, or the metric targets prove too tight or too loose on real pilots.

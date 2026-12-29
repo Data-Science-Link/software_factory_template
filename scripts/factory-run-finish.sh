@@ -15,6 +15,7 @@
 # Exit: 0 recorded (or nothing to record), 1 a step failed (the workflow run shows red).
 set -euo pipefail
 
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 say() { echo "run-finish: $*" >&2; }
 : "${OC_KIND:?OC_KIND is required}"
 : "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
@@ -133,12 +134,12 @@ if [ -n "$pr" ] && { [ "$outcome" = pr_opened ] || [ "$outcome" = pr_updated ]; 
 fi
 
 runs_dir="${FACTORY_RUNS_DIR:-$rec/runs}"
-opencode_version="$(sed -n 's/^OPENCODE_VERSION="\${OPENCODE_VERSION:-\([0-9.]*\)}"$/\1/p' scripts/opencode-install.sh | head -n 1)"
+opencode_version="$(sed -n 's/^OPENCODE_VERSION="\${OPENCODE_VERSION:-\([0-9.]*\)}"$/\1/p' "$here/opencode-install.sh" | head -n 1)"
 record_path="$(OC_ARTIFACT_DIR="$rec" FACTORY_RUNS_DIR="$runs_dir" OC_STARTED_AT="$started" OC_ENDED_AT="$ended" \
   OC_BASE_SHA="$base" OC_HEAD_SHA="$head" OC_OUTCOME="$outcome" OC_PR_NUMBER="$pr" \
   OC_TRIGGER_URL="${OC_TRIGGER_URL:-}" OPENCODE_VERSION="${opencode_version:-unknown}" \
-  bash scripts/factory-run-end.sh)" || { say "factory-run-end.sh failed; no record"; exit 1; }
-bash scripts/opencode-artifact-scan.sh "$record_path" >/dev/null || { say "record failed the artifact scan; not posted"; exit 1; }
+  bash "$here/factory-run-end.sh")" || { say "factory-run-end.sh failed; no record"; exit 1; }
+bash "$here/opencode-artifact-scan.sh" "$record_path" >/dev/null || { say "record failed the artifact scan; not posted"; exit 1; }
 [ -z "${OC_RECORD_OUT:-}" ] || { mkdir -p "$(dirname "$OC_RECORD_OUT")" && cp "$record_path" "$OC_RECORD_OUT"; }
 
 fact() { json_get "$record_path" "$1"; }
@@ -172,7 +173,7 @@ if [ -n "$pr" ] && [ "$OC_KIND" != spec ] && [ "$outcome" != failed ] && [ "$out
   [ -f "$art/evidence.md" ] && ver_evidence="$art/evidence.md"
   OC_RUN_RECORD_URL="${comment_url:-${repo_url}/issues/${issue}}" FACTORY_RUNS_DIR="$runs_dir" \
     OC_VERIFICATION_EVIDENCE="$ver_evidence" \
-    bash scripts/factory-run-body.sh "$pr" "$run_id" || { say "could not update PR #${pr} body"; exit 1; }
+    bash "$here/factory-run-body.sh" "$pr" "$run_id" || { say "could not update PR #${pr} body"; exit 1; }
 fi
 
 {

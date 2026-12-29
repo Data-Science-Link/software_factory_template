@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
-# Adopter-repo overlay helper (#361).
+# Adopter-repo overlay helper (#361, zero-touch tracked files).
 #
-# Reusable /oc workflows check out software_factory_template and copy tooling into the
-# product workspace. Those copies (and a factory-template/ checkout inside the work tree)
-# must not land in changes.patch or the publish commit.
+# Reusable /oc workflows check out software_factory_template next to the product
+# workspace, then relocate that checkout to $RUNNER_TEMP/factory-template.
+# Factory scripts, opencode.json, models.yaml, schemas, and skills are read from
+# FACTORY_TEMPLATE_DIR. This helper never copies, overwrites, or deletes any
+# path in the adopter working tree.
 #
 #   relocate  — move $GITHUB_WORKSPACE/factory-template to $RUNNER_TEMP/factory-template
-#   install   — copy template tooling into the workspace and record untracked overlay paths
-#   unstage   — drop overlay paths that were not in HEAD, plus any leftover factory-template
+#   install   — record FACTORY_TEMPLATE_DIR / OPENCODE_CONFIG; do not touch the work tree
+#   unstage   — drop a leftover factory-template checkout from the index; never restore
+#               or rewrite tracked adopter files
 #
 # Manifest lives outside the git work tree (FACTORY_OVERLAY_MANIFEST, else RUNNER_TEMP/tmp).
 set -euo pipefail
@@ -54,27 +57,6 @@ template_dir() {
   return 1
 }
 
-record_untracked() {
-  local manifest="$1"
-  shift
-  local root item
-  : >"$manifest"
-  for root in "$@"; do
-    [ -e "$root" ] || [ -L "$root" ] || continue
-    if [ -d "$root" ] && [ ! -L "$root" ]; then
-      while IFS= read -r -d '' item; do
-        if ! git ls-files --error-unmatch -- "$item" >/dev/null 2>&1; then
-          printf '%s\n' "$item" >>"$manifest"
-        fi
-      done < <(find "$root" \( -type f -o -type l \) -print0)
-    else
-      if ! git ls-files --error-unmatch -- "$root" >/dev/null 2>&1; then
-        printf '%s\n' "$root" >>"$manifest"
-      fi
-    fi
-  done
-}
-
 cmd_relocate() {
   local ws src dest
   ws="$(workspace_root)"
@@ -105,85 +87,36 @@ cmd_relocate() {
 }
 
 cmd_install() {
-  local tpl manifest
+  local tpl manifest top
   tpl="$(template_dir)"
   [ -d "$tpl/scripts" ] || { echo "factory install: missing template scripts" >&2; exit 1; }
+  [ -f "$tpl/opencode.json" ] || { echo "factory install: missing template opencode.json" >&2; exit 1; }
 
-  rm -rf scripts
-  cp -a "$tpl/scripts" scripts
-  cp "$tpl/requirements-factory.txt" requirements-factory.txt
-  cp "$tpl/opencode.json" opencode.json
-  mkdir -p .factory
-  local f
-  for f in FACTORY.md DOCS.md actions-security.md; do
-    [ -f "$tpl/.factory/$f" ] && cp "$tpl/.factory/$f" ".factory/$f"
-  done
-  rm -rf .factory/skills
-  cp -a "$tpl/.factory/skills" .factory/skills
-  # Canonical routing lives in the pinned template tag (#156). A product
-  # repo's starter .factory/models.yaml has no routing_rules/token_priors,
-  # so use the template copy unless the repo committed a full override (v0.1.3).
-  if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
-    cp "$tpl/.factory/models.yaml" .factory/models.yaml
+  # Zero-touch: do not copy, overwrite, or delete any adopter path (tracked or not).
+  # OPENCODE_CONFIG is the v1.19.5 env var that loads a custom config file.
+  if [ -n "${GITHUB_ENV:-}" ]; then
+    printf 'FACTORY_TEMPLATE_DIR=%s\n' "$tpl" >>"$GITHUB_ENV"
+    printf 'OPENCODE_CONFIG=%s\n' "$tpl/opencode.json" >>"$GITHUB_ENV"
   fi
-  # Run records are validated against this schema in the record job.
-  if [ ! -d .factory/schemas ]; then
-    cp -a "$tpl/.factory/schemas" .factory/schemas
-  fi
+  export FACTORY_TEMPLATE_DIR="$tpl"
+  export OPENCODE_CONFIG="$tpl/opencode.json"
 
   manifest="$(overlay_manifest_path)"
   mkdir -p "$(dirname "$manifest")"
-  record_untracked "$manifest" \
-    scripts \
-    .factory/skills \
-    .factory/schemas \
-    .factory/FACTORY.md \
-    .factory/DOCS.md \
-    .factory/actions-security.md \
-    .factory/models.yaml \
-    requirements-factory.txt \
-    opencode.json
-  # Bind the manifest to this work tree so a nested PR checkout (/oc fix) does not
-  # unstage a worker file that happens to share a template path.
-  local top tmp
-  top="$(git rev-parse --show-toplevel)"
-  tmp="$(mktemp)"
-  {
-    printf '# worktree %s\n' "$top"
-    cat "$manifest"
-  } >"$tmp"
-  mv "$tmp" "$manifest"
+  top="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+  printf '# worktree %s\n' "$top" >"$manifest"
 }
 
 cmd_unstage() {
   git rev-parse --is-inside-work-tree >/dev/null
 
+  # Only drop a nested factory-template checkout from the index. Never git-checkout
+  # or rewrite tracked adopter files: install no longer mutates the work tree.
   if [ -e factory-template ] || git ls-files --error-unmatch -- factory-template >/dev/null 2>&1 \
     || [ -n "$(git ls-files -- factory-template 2>/dev/null || true)" ]; then
     git rm -r --cached --ignore-unmatch -- factory-template >/dev/null 2>&1 || true
     git reset -q -- factory-template >/dev/null 2>&1 || true
   fi
-
-  local manifest path top recorded
-  manifest="$(overlay_manifest_path)"
-  [ -f "$manifest" ] || return 0
-  top="$(git rev-parse --show-toplevel)"
-  recorded="$(sed -n 's/^# worktree //p' "$manifest" | head -n 1)"
-  if [ -n "$recorded" ] && [ "$recorded" != "$top" ]; then
-    return 0
-  fi
-  while IFS= read -r path || [ -n "$path" ]; do
-    [ -n "$path" ] || continue
-    case "$path" in
-      \#* | '') continue ;;
-      /* | *..*) continue ;;
-    esac
-    if git cat-file -e "HEAD:$path" 2>/dev/null; then
-      continue
-    fi
-    git rm --cached --ignore-unmatch -- "$path" >/dev/null 2>&1 || true
-    git reset -q -- "$path" >/dev/null 2>&1 || true
-  done <"$manifest"
 }
 
 case "$cmd" in

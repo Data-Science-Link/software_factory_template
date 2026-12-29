@@ -14,6 +14,8 @@ failed=0
 ok() { echo "PASS  $1"; passed=$((passed + 1)); }
 bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
 
+unset GITHUB_RUN_ATTEMPT || true
+
 run() {
   set +e
   "$py" "$score" "$@" >"$work/out" 2>"$work/err"
@@ -32,6 +34,9 @@ assert s["session_good"] is True, s
 assert s["tool_calls"] == 2
 assert s["steps"] == 1
 assert s["visible_text_chars"] > 0
+assert s["checks"]["output_within_budget"] is True
+assert s["checks"]["cache_hit"] is True
+assert s["checks"]["no_loops"] is True
 print("ok")
 PY
 then
@@ -48,14 +53,14 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 s = d["session"]
 assert s["session_good"] is False, s
-assert s["checks"]["no_monologue"] is False
+assert s["checks"]["no_loops"] is False
 assert s["tool_calls"] == 0
 print("ok")
 PY
 then
-  ok "narration-only spec session fails no_monologue (#358 shape)"
+  ok "narration-only spec session fails no_loops (#358 shape)"
 else
-  bad "narration-only spec session fails no_monologue"
+  bad "narration-only spec session fails no_loops"
   cat "$work/out" "$work/err" || true
 fi
 
@@ -74,20 +79,57 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
-# Passing run record is a good run
-run --record tests/run-records/pass-pr-opened.json --json
+# Repetition-loop session fails no_loops
+run --session "$fix/session-loop-build.json" --role build --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["session_good"] is False, s
+assert s["checks"]["no_loops"] is False
+print("ok")
+PY
+then
+  ok "repetition-loop build session fails no_loops"
+else
+  bad "repetition-loop build session fails no_loops"
+  cat "$work/out" "$work/err" || true
+fi
+
+# Passing scorecard record is a good run
+run --record "$fix/record-good-build.json" --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))["record"]
 assert r["good"] is True, r
-assert r["checks"]["first_pass_success"] is True
+assert r["checks"]["pass_at_1"] is True
 assert r["checks"]["gate_passed"] is True
+assert r["checks"]["within_issue_target"] is True
+assert r["checks"]["within_predicted_cost"] is True
+assert r["checks"]["output_within_budget"] is True
+assert r["checks"]["within_job_time"] is True
 print("ok")
 PY
 then
-  ok "pass-pr-opened record is a good run"
+  ok "record-good-build is a good run"
 else
-  bad "pass-pr-opened record is a good run"
+  bad "record-good-build is a good run"
+  cat "$work/out" "$work/err" || true
+fi
+
+# Schema fixture with high tokens/duration is not a good run under the new bar
+run --record tests/run-records/pass-pr-opened.json --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))["record"]
+assert r["good"] is False, r
+assert r["checks"]["output_within_budget"] is False
+assert r["checks"]["within_job_time"] is False
+print("ok")
+PY
+then
+  ok "pass-pr-opened misses tokens_out and job-time bars"
+else
+  bad "pass-pr-opened misses tokens_out and job-time bars"
   cat "$work/out" "$work/err" || true
 fi
 
@@ -108,9 +150,63 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Surgical diff within spec Files
+run --session "$fix/session-good-build.json" --role build \
+  --spec "$fix/spec-files.md" --patch "$fix/patch-surgical.diff" --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["surgical_diff"] is True, s
+assert s["session_good"] is True, s
+print("ok")
+PY
+then
+  ok "surgical patch stays inside spec Files"
+else
+  bad "surgical patch stays inside spec Files"
+  cat "$work/out" "$work/err" || true
+fi
+
+# Extra path outside spec Files fails surgical_diff
+run --session "$fix/session-good-build.json" --role build \
+  --spec "$fix/spec-files.md" --patch "$fix/patch-extra.diff" --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["surgical_diff"] is False, s
+assert s["session_good"] is False, s
+print("ok")
+PY
+then
+  ok "patch outside spec Files fails surgical_diff"
+else
+  bad "patch outside spec Files fails surgical_diff"
+  cat "$work/out" "$work/err" || true
+fi
+
+# Default session dir is $OC_RECORD_DIR/usage
+mkdir -p "$work/record/usage"
+cp "$fix/session-good-build.json" "$work/record/usage/session-1.json"
+set +e
+OC_RECORD_DIR="$work/record" "$py" "$score" --role build --json >"$work/out" 2>"$work/err"
+rc=$?
+set -e
+if [ "$rc" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["session_good"] is True, s
+print("ok")
+PY
+then
+  ok "scores sessions from \$OC_RECORD_DIR/usage"
+else
+  bad "scores sessions from \$OC_RECORD_DIR/usage"
+  cat "$work/out" "$work/err" || true
+fi
+
 # Streak over a mixed directory
 mkdir -p "$work/runs"
-cp tests/run-records/pass-pr-opened.json "$work/runs/gha-90000000001-1.json"
+cp "$fix/record-good-build.json" "$work/runs/gha-90000000011-1.json"
 cp tests/run-records/pass-failed-no-pr.json "$work/runs/gha-90000000002-1.json"
 run --runs-dir "$work/runs" --streak 10 --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
@@ -140,13 +236,20 @@ else
   cat "$work/q.md" "$work/err" || true
 fi
 
-# Harness scripts invoke the scorer after meter end
+# Harness scripts invoke the scorer after meter end, from the template script dir
 if grep -q 'opencode-run-quality.py' scripts/opencode-agent-run.sh \
   && grep -q 'opencode-run-quality.py' scripts/opencode-agent-fix.sh \
-  && grep -q 'opencode-run-quality.py' scripts/opencode-spec-run.sh; then
-  ok "spec/build/fix harness scripts write run quality after the worker"
+  && grep -q 'opencode-run-quality.py' scripts/opencode-spec-run.sh \
+  && grep -q 'OC_RECORD_DIR' scripts/opencode-agent-run.sh \
+  && grep -q 'quality_dir="$record_dir/usage"' scripts/opencode-agent-run.sh \
+  && grep -q 'quality_dir="$record_dir/usage"' scripts/opencode-spec-run.sh \
+  && grep -q 'quality_dir="$record_dir/usage"' scripts/opencode-agent-fix.sh \
+  && grep -q '"$here/opencode-run-quality.py"' scripts/opencode-agent-run.sh \
+  && grep -q '"$here/opencode-run-quality.py"' scripts/opencode-spec-run.sh \
+  && grep -q '"$trusted/scripts/opencode-run-quality.py"' scripts/opencode-agent-fix.sh; then
+  ok "spec/build/fix harness scripts write run quality from \$OC_RECORD_DIR/usage"
 else
-  bad "harness scripts missing opencode-run-quality.py"
+  bad "harness scripts missing opencode-run-quality.py session-dir wiring"
 fi
 
 echo "Results: ${passed} passed, ${failed} failed"

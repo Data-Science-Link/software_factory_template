@@ -15,6 +15,24 @@ import yaml
 # Set precision for decimal operations
 decimal.getcontext().prec = 10
 
+HERE = Path(__file__).resolve().parent
+
+
+def resolve_validate_script():
+    """Sibling validator next to this file, else $FACTORY_TEMPLATE_DIR/scripts."""
+    sibling = HERE / "factory-validate-run.py"
+    if sibling.is_file():
+        return sibling
+    env_tpl = os.environ.get("FACTORY_TEMPLATE_DIR", "").strip()
+    if env_tpl:
+        candidate = Path(env_tpl) / "scripts" / "factory-validate-run.py"
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(
+        "factory-validate-run.py not found next to factory-run-record.py "
+        "or under FACTORY_TEMPLATE_DIR/scripts"
+    )
+
 
 def parse_utc_z(value):
     """Parse a UTC timestamp ending in Z."""
@@ -36,9 +54,10 @@ def utc_timestamp_ok(value):
 
 
 def load_validate_module():
-    """Load scripts/factory-validate-run.py as a module."""
+    """Load factory-validate-run.py from this script's directory, not the adopter CWD."""
+    validate_path = resolve_validate_script()
     spec = importlib.util.spec_from_file_location(
-        "factory_validate_run", "scripts/factory-validate-run.py"
+        "factory_validate_run", validate_path
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -65,9 +84,31 @@ GATE_IN_JOB = (
 )
 
 
+def resolve_models_path(models_path=".factory/models.yaml"):
+    """Prefer an adopter override with routing_rules; else FACTORY_TEMPLATE_DIR; else cwd."""
+    cwd = Path(models_path)
+    if cwd.is_file():
+        try:
+            text = cwd.read_text(encoding="utf-8")
+        except OSError:
+            text = ""
+        if "routing_rules:" in text:
+            return str(cwd)
+    for base in (
+        os.environ.get("FACTORY_TEMPLATE_DIR", "").strip(),
+        str(Path(__file__).resolve().parents[1]),
+    ):
+        if not base:
+            continue
+        candidate = Path(base) / ".factory" / "models.yaml"
+        if candidate.is_file():
+            return str(candidate)
+    return str(cwd)
+
+
 def load_models_config(models_path):
     """Load the models configuration from YAML."""
-    with open(models_path, "r", encoding="utf-8") as f:
+    with open(resolve_models_path(models_path), "r", encoding="utf-8") as f:
         return yaml.safe_load(f)
 
 

@@ -97,12 +97,12 @@ jobs:
         run: bash "${FACTORY_TEMPLATE_DIR}/scripts/factory-template-overlay.sh" install
 
       - name: Install factory Python requirements (PyYAML, jsonschema)
-        run: python -m pip install -r requirements-factory.txt
+        run: python -m pip install -r "${FACTORY_TEMPLATE_DIR}/requirements-factory.txt"
 
       - name: Fetch issue context (read-only token, this step only)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/opencode-build-context.py
+        run: python3 "${FACTORY_TEMPLATE_DIR}/scripts/opencode-build-context.py"
 
       # #91/#92: the model (models.yaml routing, retry/fallback from trusted failure markers) and
       # the per-issue cap are decided here by script, before OpenCode is installed or the key is
@@ -112,13 +112,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           OC_KIND: build
-        run: bash scripts/factory-run-start.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/factory-run-start.sh"
 
       - name: Install gitleaks
-        run: bash scripts/install-gitleaks-ci.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/install-gitleaks-ci.sh"
 
       - name: Install OpenCode (pinned)
-        run: bash scripts/opencode-install.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-install.sh"
 
       - name: Run OpenCode agent
         id: agent
@@ -128,18 +128,18 @@ jobs:
           # #31: the Actions key's name (repo variable, not a secret) for the key-spend snapshot.
           FACTORY_DEEPINFRA_KEY_NAME: ${{ vars.FACTORY_DEEPINFRA_KEY_NAME }}
           OC_MODEL: ${{ steps.start.outputs.model_id }}
-        run: bash scripts/opencode-agent-run.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-agent-run.sh"
 
       # #92: only when the worker step itself failed: tool-call / reasoning-format failure or not
       # (models.yaml rule 5). No class = not a worker failure, so the next run start won't retry on it.
       - name: Classify a failed worker run
         id: classify
         if: always() && steps.agent.outcome == 'failure'
-        run: python3 scripts/factory-classify-failure.py --log "$OC_ARTIFACT_DIR/opencode.log"
+        run: python3 "${FACTORY_TEMPLATE_DIR}/scripts/factory-classify-failure.py" --log "$OC_ARTIFACT_DIR/opencode.log"
 
       - name: Usage report (always)
         if: always()
-        run: bash scripts/opencode-usage-report.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-usage-report.sh"
 
       # #31: the run's metering (run clock, sanitized session exports, key spend) plus run-start.json,
       # spec.md and fix-meta.txt, scanned, for the record job. Pristine copies of the scripts from the triggering commit
@@ -149,8 +149,8 @@ jobs:
         if: always()
         run: |
           d="$(mktemp -d)"
-          cp scripts/factory-run-pack.sh "$d/pack.sh"
-          cp scripts/opencode-artifact-scan.sh "$d/scan.sh"
+          cp "${FACTORY_TEMPLATE_DIR}/scripts/factory-run-pack.sh" "$d/pack.sh"
+          cp "${FACTORY_TEMPLATE_DIR}/scripts/opencode-artifact-scan.sh" "$d/scan.sh"
           OC_SCAN_SH="$d/scan.sh" bash "$d/pack.sh"
 
       - name: Upload run record inputs
@@ -173,7 +173,7 @@ jobs:
             [ -f "$OC_ARTIFACT_DIR/$f" ] && files+=("$OC_ARTIFACT_DIR/$f")
           done
           [ "${#files[@]}" -gt 0 ] || exit 0
-          bash scripts/opencode-artifact-scan.sh "${files[@]}"
+          bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-artifact-scan.sh" "${files[@]}"
           echo "ok=yes" >>"$GITHUB_OUTPUT"
 
       - name: Upload failure diagnostics artifact
@@ -231,7 +231,7 @@ jobs:
         run: bash "${FACTORY_TEMPLATE_DIR}/scripts/factory-template-overlay.sh" install
 
       - name: Install gitleaks
-        run: bash scripts/install-gitleaks-ci.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/install-gitleaks-ci.sh"
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -244,7 +244,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          bash scripts/opencode-publish-pr.sh
+          bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-publish-pr.sh"
 
       - name: Job summary (no secrets)
         run: |
@@ -306,7 +306,7 @@ jobs:
           OC_PRIOR_USD: ${{ needs.agent.outputs.prior_spend_usd }}
           OC_PREDICTED_USD: ${{ needs.agent.outputs.predicted_cost_usd }}
           OC_CAP_USD: ${{ needs.agent.outputs.cap_usd }}
-        run: bash scripts/opencode-notify-failure.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/opencode-notify-failure.sh"
 
   # #31: after every run that reached the worker (success, failure, timeout or cancel): build the
   # run record (factory-run-end.sh: tokens x price table, checked against the key-spend delta), post
@@ -363,7 +363,7 @@ jobs:
           OC_REFUSED: ${{ needs.agent.outputs.refused }}
           OC_TRIGGER_URL: ${{ github.event.comment.html_url }}
           OC_RECORD_OUT: /tmp/oc-record-out/run-record.json
-        run: bash scripts/factory-run-finish.sh
+        run: bash "${FACTORY_TEMPLATE_DIR}/scripts/factory-run-finish.sh"
 
       - name: Upload run record
         if: always()

@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Score an /oc run against the factory good-run bar (#363).
+"""Score an /oc run against Michael's Good Run Scorecard (#363).
 
 Reads sanitized OpenCode session exports and/or factory run records. Never prints
-session text, tool arguments, or secrets. Stdlib only. No network.
+session text, tool arguments, or secrets. Stdlib only. No network. Scoring is
+measurement only: a missed target never fails the worker.
 
 Live harness (after meter end):
-  python3 scripts/opencode-run-quality.py --session-dir DIR --role spec|build|fix \\
+  python3 scripts/opencode-run-quality.py --session-dir "$OC_RECORD_DIR/usage" \\
+      --record-dir "$OC_RECORD_DIR" --role spec|build|fix \\
       --out-md run-quality.md --out-json run-quality.json
 
 Offline review:
@@ -15,12 +17,17 @@ Offline review:
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
+import os
+import re
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
+HERE = Path(__file__).resolve().parent
 DEFAULT_OPENCODE_JSON = ROOT / "opencode.json"
 
 ROLE_AGENTS = {
@@ -31,21 +38,29 @@ ROLE_AGENTS = {
 DEFAULT_STEP_CAPS = {"spec": 14, "build": 28, "fix": 18}
 ISSUE_TARGET_USD = 0.15
 ISSUE_CAP_USD = 1.00
+PREDICTED_COST_MULTIPLIER = 2.0
 CACHE_HIT_TARGET = 0.50
-SPEC_OUTPUT_TOKEN_BUDGET = 4000
-BUILD_OUTPUT_TOKEN_BUDGET = 20000
+OUTPUT_TOKEN_BUDGET = 4000
+SPEC_JOB_SECONDS = 120
+BUILD_JOB_SECONDS = 240
 NARRATION_TEXT_CHARS = 2000
 STREAK_TARGET = 10
+EDIT_TOOLS = frozenset({"edit", "write", "apply_patch"})
+HIGH_OUTPUT_TOKENS = 8000
 
 SUCCESS_OUTCOMES = {
     "spec": frozenset({"no_changes"}),
     "build": frozenset({"pr_opened"}),
     "fix": frozenset({"pr_updated"}),
-    "code": frozenset({"pr_opened", "pr_updated"}),
-    "docs": frozenset({"pr_opened", "pr_updated"}),
-    "review": frozenset({"pr_opened", "pr_updated", "no_changes"}),
-    "data": frozenset({"pr_opened", "pr_updated"}),
+    "code": frozenset({"pr_opened"}),
+    "docs": frozenset({"pr_opened"}),
+    "review": frozenset({"pr_opened", "no_changes"}),
+    "data": frozenset({"pr_opened"}),
 }
+
+PATCH_PATH_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
+BACKTICK_PATH_RE = re.compile(r"`([^`]+)`")
+RUN_ATTEMPT_RE = re.compile(r"^gha-[0-9]+-([0-9]+)$")
 
 
 def load_json(path: Path) -> Any:
@@ -85,7 +100,176 @@ def _float(value: Any, default: float = 0.0) -> float:
         return default
 
 
-def score_session(export: dict[str, Any], role: str, caps: dict[str, int]) -> dict[str, Any]:
+def job_budget_s(role: str) -> int:
+    return SPEC_JOB_SECONDS if role == "spec" else BUILD_JOB_SECONDS
+
+
+def cache_hit_rate(tokens_in: int, tokens_cached: int) -> float | None:
+    if tokens_in <= 0:
+        return None
+    return tokens_cached / tokens_in
+
+
+def cache_hit_ok(rate: float | None, tokens_in: int) -> bool:
+    if tokens_in <= 0 or rate is None:
+        return True
+    return rate >= CACHE_HIT_TARGET
+
+
+def cost_within_predicted(actual: float, predicted: float) -> bool:
+    if predicted <= 0:
+        return True
+    return actual <= predicted * PREDICTED_COST_MULTIPLIER
+
+
+def parse_iso(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    text = value[:-1] + "+00:00" if value.endswith("Z") else value
+    try:
+        parsed = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed
+
+
+def duration_from_clock(record_dir: Path | None) -> int | None:
+    if record_dir is None:
+        return None
+    clock = record_dir / "run-clock.json"
+    if not clock.is_file():
+        return None
+    try:
+        data = load_json(clock)
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    started = parse_iso(data.get("started_at"))
+    ended = parse_iso(data.get("ended_at"))
+    if started is None or ended is None:
+        return None
+    return max(0, int((ended - started).total_seconds()))
+
+
+def run_attempt(record: dict[str, Any] | None = None) -> int:
+    env_attempt = os.environ.get("GITHUB_RUN_ATTEMPT")
+    if env_attempt and env_attempt.isdigit():
+        return int(env_attempt)
+    if record:
+        match = RUN_ATTEMPT_RE.match(str(record.get("run_id") or ""))
+        if match:
+            return int(match.group(1))
+    return 1
+
+
+def _classifier():
+    path = HERE / "factory-classify-failure.py"
+    spec = importlib.util.spec_from_file_location("factory_classify_failure", path)
+    if spec is None or spec.loader is None:
+        return None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def session_is_loop(session_dir: Path | None, export: dict[str, Any] | None = None) -> bool:
+    if session_dir is not None:
+        mod = _classifier()
+        if mod is not None and hasattr(mod, "inspect_sessions"):
+            state = mod.inspect_sessions(session_dir)
+            if state is True:
+                return True
+    if not isinstance(export, dict):
+        return False
+    info = export.get("info") if isinstance(export.get("info"), dict) else {}
+    tokens = info.get("tokens") if isinstance(info.get("tokens"), dict) else {}
+    high = _int(tokens.get("output")) >= HIGH_OUTPUT_TOKENS
+    saw_edit = False
+    messages = export.get("messages") if isinstance(export.get("messages"), list) else []
+    for message in messages:
+        if not isinstance(message, dict):
+            continue
+        minfo = message.get("info") if isinstance(message.get("info"), dict) else {}
+        if str(minfo.get("role") or "") == "assistant" and str(minfo.get("finish") or "") == "length":
+            high = True
+        parts = message.get("parts") if isinstance(message.get("parts"), list) else []
+        for part in parts:
+            if not isinstance(part, dict):
+                continue
+            if part.get("type") == "tool" and str(part.get("tool") or "") in EDIT_TOOLS:
+                saw_edit = True
+            if part.get("type") == "step-finish" and str(part.get("reason") or "") == "length":
+                high = True
+    return bool(high and not saw_edit)
+
+
+def spec_file_paths(spec_text: str) -> set[str]:
+    paths: set[str] = set()
+    in_files = False
+    for line in spec_text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## Files"):
+            in_files = True
+            continue
+        if in_files and stripped.startswith("## "):
+            break
+        if not in_files:
+            continue
+        for raw in BACKTICK_PATH_RE.findall(stripped):
+            path = raw.strip().lstrip("./")
+            if path and "*" not in path and "?" not in path:
+                paths.add(path)
+        low = stripped.lower()
+        if low.startswith("- create:") or low.startswith("- read first:") or low.startswith("- edit:"):
+            path = stripped.split(":", 1)[1].strip().strip("`").strip().lstrip("./")
+            if path:
+                paths.add(path)
+    return paths
+
+
+def patch_changed_paths(patch_text: str) -> set[str]:
+    paths: set[str] = set()
+    for line in patch_text.splitlines():
+        match = PATCH_PATH_RE.match(line)
+        if match:
+            paths.add(match.group(2).lstrip("./"))
+            continue
+        if line.startswith("+++ b/"):
+            paths.add(line[6:].strip().lstrip("./"))
+    paths.discard("/dev/null")
+    return paths
+
+
+def surgical_diff(spec_path: Path | None, patch_path: Path | None) -> tuple[bool | None, list[str]]:
+    if spec_path is None or patch_path is None:
+        return None, []
+    if not spec_path.is_file() or not patch_path.is_file():
+        return None, []
+    try:
+        allowed = spec_file_paths(spec_path.read_text(encoding="utf-8"))
+        changed = patch_changed_paths(patch_path.read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None, []
+    spec_rel = spec_path.as_posix()
+    allowed.add(spec_rel)
+    if spec_path.name:
+        allowed.add(spec_path.name)
+    extra = sorted(p for p in changed if p not in allowed and not p.endswith("/" + spec_path.name))
+    return (not extra), extra
+
+
+def score_session(
+    export: dict[str, Any],
+    role: str,
+    caps: dict[str, int],
+    *,
+    session_dir: Path | None = None,
+    duration_s: int | None = None,
+    surgical: bool | None = None,
+) -> dict[str, Any]:
     info = export.get("info") if isinstance(export.get("info"), dict) else {}
     messages = export.get("messages") if isinstance(export.get("messages"), list) else []
     tokens = info.get("tokens") if isinstance(info.get("tokens"), dict) else {}
@@ -120,28 +304,36 @@ def score_session(export: dict[str, Any], role: str, caps: dict[str, int]) -> di
                 if isinstance(text, str):
                     visible_text_chars += len(text)
 
-    tokens_in = _int(tokens.get("input"))
+    raw_in = _int(tokens.get("input"))
     tokens_cached = _int(cache.get("read"))
+    tokens_write = _int(cache.get("write"))
+    tokens_in = raw_in + tokens_cached + tokens_write
     tokens_out = _int(tokens.get("output"))
     tokens_reasoning = _int(tokens.get("reasoning"))
-    denom = tokens_in + tokens_cached
-    cache_hit_rate = (tokens_cached / denom) if denom else None
+    hit = cache_hit_rate(tokens_in, tokens_cached)
     cap = caps.get(role, DEFAULT_STEP_CAPS.get(role, 28))
     narration = visible_text_chars >= NARRATION_TEXT_CHARS and tool_calls == 0
     hit_step_cap = steps >= cap > 0
-    output_budget = SPEC_OUTPUT_TOKEN_BUDGET if role == "spec" else BUILD_OUTPUT_TOKEN_BUDGET
+    looped = session_is_loop(session_dir, export) or narration or hit_step_cap
+    budget_s = job_budget_s(role)
 
     checks = {
         "session_present": True,
         "used_tools": tool_calls > 0 or role == "spec",
-        "no_monologue": not narration,
+        "no_loops": not looped,
         "within_step_cap": not hit_step_cap,
-        "output_within_budget": tokens_out <= output_budget or tokens_out == 0,
+        "output_within_budget": tokens_out <= OUTPUT_TOKEN_BUDGET or tokens_out == 0,
+        "cache_hit": cache_hit_ok(hit, tokens_in),
+        "within_job_time": duration_s is None or duration_s <= budget_s,
+        "zero_retries": run_attempt() <= 1,
     }
-    # Spec workers are read-only; tool use is optional. A spec run with zero tools
-    # and a short final message can still be good.
     if role == "spec":
         checks["used_tools"] = True
+        checks["surgical_diff"] = True
+    elif surgical is None:
+        checks["surgical_diff"] = True
+    else:
+        checks["surgical_diff"] = surgical
 
     return {
         "role": role,
@@ -156,14 +348,22 @@ def score_session(export: dict[str, Any], role: str, caps: dict[str, int]) -> di
         "tokens_cached": tokens_cached,
         "tokens_out": tokens_out,
         "tokens_reasoning": tokens_reasoning,
-        "cache_hit_rate": cache_hit_rate,
+        "cache_hit_rate": hit,
         "cost_usd": info.get("cost"),
+        "duration_s": duration_s,
         "checks": checks,
         "session_good": all(checks.values()),
     }
 
 
-def score_sessions(session_dir: Path, role: str, caps: dict[str, int]) -> dict[str, Any]:
+def score_sessions(
+    session_dir: Path,
+    role: str,
+    caps: dict[str, int],
+    *,
+    duration_s: int | None = None,
+    surgical: bool | None = None,
+) -> dict[str, Any]:
     files = sorted(session_dir.glob("session-*.json")) if session_dir.is_dir() else []
     scored = []
     for path in files:
@@ -172,7 +372,16 @@ def score_sessions(session_dir: Path, role: str, caps: dict[str, int]) -> dict[s
         except (OSError, json.JSONDecodeError):
             continue
         if isinstance(data, dict):
-            scored.append(score_session(data, role, caps))
+            scored.append(
+                score_session(
+                    data,
+                    role,
+                    caps,
+                    session_dir=session_dir,
+                    duration_s=duration_s,
+                    surgical=surgical,
+                )
+            )
     if not scored:
         return {
             "role": role,
@@ -181,7 +390,6 @@ def score_sessions(session_dir: Path, role: str, caps: dict[str, int]) -> dict[s
             "checks": {"session_present": False},
             "notes": "no sanitized session export found",
         }
-    # One /oc run is one worker session; if several exported, score the last.
     primary = scored[-1]
     primary["sessions"] = len(scored)
     return primary
@@ -197,7 +405,12 @@ def infer_role(record: dict[str, Any]) -> str:
     return "build"
 
 
-def score_record(record: dict[str, Any], role: str | None = None) -> dict[str, Any]:
+def score_record(
+    record: dict[str, Any],
+    role: str | None = None,
+    *,
+    surgical: bool | None = None,
+) -> dict[str, Any]:
     role = role or infer_role(record)
     outcome = record.get("outcome")
     work_type = str(record.get("work_type") or "code")
@@ -205,25 +418,37 @@ def score_record(record: dict[str, Any], role: str | None = None) -> dict[str, A
     tokens_in = _int(record.get("tokens_in"))
     tokens_cached = _int(record.get("tokens_cached"))
     tokens_out = _int(record.get("tokens_out"))
-    cache_hit_rate = (tokens_cached / tokens_in) if tokens_in else None
+    hit = cache_hit_rate(tokens_in, tokens_cached)
     cost_method = record.get("cost_method")
     actual = _float(record.get("actual_cost_usd"))
     spend = _float(record.get("issue_spend_to_date_usd"), actual)
     predicted = _float(record.get("predicted_cost_usd"))
-    output_budget = SPEC_OUTPUT_TOKEN_BUDGET if role == "spec" else BUILD_OUTPUT_TOKEN_BUDGET
+    duration_s = _int(record.get("duration_s"))
+    attempt = run_attempt(record)
+    notes = str(record.get("notes") or "")
+    looped = "repetition_loop" in notes or "repetition loop" in notes.lower()
 
+    first_push = outcome in success_set and role != "fix"
     checks = {
-        "first_pass_success": outcome in success_set,
+        "pass_at_1": first_push and attempt <= 1 and not record.get("escalated_from"),
+        "zero_fix_rounds": outcome != "pr_updated" and role != "fix",
+        "first_pass_success": first_push,
         "cost_recorded": cost_method not in {None, "", "not_measured"},
         "within_issue_cap": spend <= ISSUE_CAP_USD,
-        "within_issue_target": actual <= ISSUE_TARGET_USD,
-        "output_within_budget": tokens_out <= output_budget,
-        "cache_hit": cache_hit_rate is None or cache_hit_rate >= CACHE_HIT_TARGET or tokens_in < 10000,
+        "within_issue_target": spend <= ISSUE_TARGET_USD and actual <= ISSUE_TARGET_USD,
+        "within_predicted_cost": cost_within_predicted(actual, predicted),
+        "output_within_budget": tokens_out <= OUTPUT_TOKEN_BUDGET,
+        "cache_hit": cache_hit_ok(hit, tokens_in),
+        "no_loops": not looped,
+        "within_job_time": duration_s <= job_budget_s(role),
+        "surgical_diff": True if surgical is None else surgical,
     }
     if role != "spec":
         checks["gate_passed"] = bool(record.get("gate_passed"))
+        checks["pr_green_first_push"] = bool(record.get("gate_passed")) and outcome == "pr_opened"
     else:
-        checks["gate_passed"] = True  # spec records skip the PR gate
+        checks["gate_passed"] = True
+        checks["pr_green_first_push"] = True
 
     good = all(checks.values())
     return {
@@ -236,11 +461,11 @@ def score_record(record: dict[str, Any], role: str | None = None) -> dict[str, A
         "tokens_cached": tokens_cached,
         "tokens_out": tokens_out,
         "tokens_reasoning": _int(record.get("tokens_reasoning")),
-        "cache_hit_rate": cache_hit_rate,
+        "cache_hit_rate": hit,
         "actual_cost_usd": actual,
         "predicted_cost_usd": predicted,
         "issue_spend_to_date_usd": spend,
-        "duration_s": _int(record.get("duration_s")),
+        "duration_s": duration_s,
         "gate_passed": bool(record.get("gate_passed")),
         "checks": checks,
         "good": good,
@@ -295,6 +520,7 @@ def markdown_session(score: dict[str, Any]) -> str:
         f"- Visible assistant text chars: {score.get('visible_text_chars', 'n/a')}",
         f"- Tokens in / cached / out: {score.get('tokens_in', 'n/a')} / {score.get('tokens_cached', 'n/a')} / {score.get('tokens_out', 'n/a')}",
         f"- Cache hit rate: {score.get('cache_hit_rate') if score.get('cache_hit_rate') is not None else 'n/a'}",
+        f"- Duration s: {score.get('duration_s') if score.get('duration_s') is not None else 'n/a'}",
         f"- Session good: {'yes' if score.get('session_good') else 'no'}",
         "",
         "### Checks",
@@ -350,12 +576,24 @@ def write_outputs(payload: dict[str, Any], markdown: str, out_md: Path | None, o
     sys.stdout.write(markdown)
 
 
+def default_session_dir(explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    record = os.environ.get("OC_RECORD_DIR")
+    if record:
+        return Path(record) / "usage"
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--session-dir", type=Path)
     parser.add_argument("--session", type=Path)
     parser.add_argument("--record", type=Path)
+    parser.add_argument("--record-dir", type=Path)
     parser.add_argument("--runs-dir", type=Path)
+    parser.add_argument("--spec", type=Path)
+    parser.add_argument("--patch", type=Path)
     parser.add_argument("--role", choices=sorted(ROLE_AGENTS))
     parser.add_argument("--opencode-json", type=Path, default=DEFAULT_OPENCODE_JSON)
     parser.add_argument("--streak", type=int, default=STREAK_TARGET)
@@ -367,8 +605,13 @@ def main(argv: list[str] | None = None) -> int:
     caps = step_caps(args.opencode_json)
     payload: dict[str, Any] = {}
     markdown = ""
+    duration_s = duration_from_clock(args.record_dir)
+    surgical, extra = surgical_diff(args.spec, args.patch)
+    session_dir = args.session_dir
+    if session_dir is None and not args.session and not args.record and not args.runs_dir:
+        session_dir = default_session_dir(None)
 
-    if args.session or args.session_dir:
+    if args.session or session_dir is not None:
         role = args.role or "build"
         if args.session:
             try:
@@ -379,10 +622,24 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(data, dict):
                 print("opencode-run-quality: session export must be a JSON object", file=sys.stderr)
                 return 2
-            session_score = score_session(data, role, caps)
+            session_score = score_session(
+                data,
+                role,
+                caps,
+                duration_s=duration_s,
+                surgical=surgical,
+            )
             session_score["sessions"] = 1
         else:
-            session_score = score_sessions(args.session_dir, role, caps)
+            session_score = score_sessions(
+                session_dir,
+                role,
+                caps,
+                duration_s=duration_s,
+                surgical=surgical,
+            )
+        if extra:
+            session_score["extra_paths"] = extra
         payload["session"] = session_score
         markdown += markdown_session(session_score)
 
@@ -395,7 +652,7 @@ def main(argv: list[str] | None = None) -> int:
         if not isinstance(record, dict):
             print("opencode-run-quality: record must be a JSON object", file=sys.stderr)
             return 2
-        record_score = score_record(record, args.role)
+        record_score = score_record(record, args.role, surgical=surgical)
         payload["record"] = record_score
         markdown += markdown_record(record_score)
 

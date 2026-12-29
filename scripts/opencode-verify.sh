@@ -73,39 +73,121 @@ if [ -n "$patch" ] && [ -s "$patch" ]; then
   g apply --index "$patch" 2>/dev/null || not_run "the patch does not apply to ${base_sha:0:12}"
   g commit -q -m "this run's patch"
 fi
-# #148: prefer Python 3.12/3.13 in the sandbox (dbt 1.11 crashes on 3.14); report what ran.
-default_path="/usr/local/bin:/usr/bin:/bin"
+# Keep the job PATH so actions/setup-python stays visible. Do not reset to
+# /usr/bin:/bin: that drops the 3.12 interpreter and falls back to system 3.14.
+host_path="${PATH:-/usr/local/bin:/usr/bin:/bin}"
 mkdir -p "$w/pybin"
 python_line=""
 verify_python=""
-for ver in 3.12 3.13; do
-  if p="$(PATH="$default_path" command -v "python${ver}" 2>/dev/null)"; then
-    ln -sf "$p" "$w/pybin/python3"
-    verify_python="$p"
-    python_line="Python: python${ver} (${p}) first on verification PATH."
-    break
+py_mm=""
+
+python_mm() {
+  "$1" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo unknown
+}
+
+pick_verify_python() {
+  local cand p
+  if [ -n "${pythonLocation:-}" ]; then
+    for cand in "$pythonLocation/bin/python" "$pythonLocation/bin/python3" "$pythonLocation/python"; do
+      if [ -x "$cand" ]; then
+        printf '%s\n' "$cand"
+        return 0
+      fi
+    done
   fi
-done
-if [ -z "$verify_python" ]; then
-  if p="$(PATH="$default_path" command -v python3 2>/dev/null)"; then
-    ln -sf "$p" "$w/pybin/python3"
-    verify_python="$p"
-    py_mm="$(PATH="$default_path" "$p" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || echo unknown)"
-    python_line="Python: system python3 (${p}, ${py_mm}); no python3.12/3.13 on PATH."
+  if p="$(PATH="$host_path" command -v python 2>/dev/null)"; then
+    printf '%s\n' "$p"
+    return 0
+  fi
+  for cand in python3.12 python3.13 python3; do
+    if p="$(PATH="$host_path" command -v "$cand" 2>/dev/null)"; then
+      printf '%s\n' "$p"
+      return 0
+    fi
+  done
+  return 1
+}
+
+if verify_python="$(pick_verify_python)"; then
+  py_mm="$(python_mm "$verify_python")"
+  if [ "$py_mm" = 3.12 ] || [ "$py_mm" = 3.13 ]; then
+    python_line="Python: python${py_mm} (${verify_python}) from setup-python/PATH."
+  else
+    python_line="Python: system python3 (${verify_python}, ${py_mm}); no python3.12/3.13 on PATH."
     if [ "$py_mm" = 3.14 ]; then
       python_line="${python_line} WARN: Python 3.14 breaks dbt-core 1.11 (#148); pin setup-python 3.12 in opencode workflows."
     fi
-  else
-    python_line="Python: python3 not found on PATH."
   fi
+else
+  python_line="Python: python not found on PATH."
 fi
 if grep -qE '(^|[[:space:]/\"'"'"'])(dbt)([[:space:]]|$)' <<<"$block" && [ -n "$verify_python" ]; then
-  py_mm="$(PATH="$default_path" "$verify_python" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")' 2>/dev/null || true)"
   if [ "$py_mm" = 3.14 ]; then
     python_line="${python_line} GUARD: Verification runs dbt on Python 3.14 — expect startup crash until workflows pin 3.12."
   fi
 fi
-verify_path="$w/pybin:$default_path"
+
+# Isolated venv lives in the scratch dir (under /tmp, reachable by the sandbox user).
+# Never create .venv inside the adopter working tree. RUNNER_TEMP is often under
+# /home/runner (mode 750) and is not traversable by ocverify.
+venv="$w/venv"
+venv_line=""
+if [ -n "$verify_python" ]; then
+  if "$verify_python" -m venv "$venv" >/dev/null 2>"$w/venv.err"; then
+    pip_cache="${PIP_CACHE_DIR:-${OC_VERIFY_TMPDIR:-/tmp}/oc-verify-pip-cache}"
+    mkdir -p "$pip_cache"
+    pip_install() {
+      PIP_CACHE_DIR="$pip_cache" PIP_DISABLE_PIP_VERSION_CHECK=1 \
+        "$venv/bin/python" -m pip install -q --disable-pip-version-check "$@"
+    }
+    repo="$w/repo"
+    if [ -f "$repo/requirements.txt" ]; then pip_install -r "$repo/requirements.txt" || true; fi
+    if [ -f "$repo/requirements-dev.txt" ]; then pip_install -r "$repo/requirements-dev.txt" || true; fi
+    if [ -f "$repo/requirements-test.txt" ]; then pip_install -r "$repo/requirements-test.txt" || true; fi
+    if [ -f "$repo/pyproject.toml" ]; then
+      extras="$("$venv/bin/python" - "$repo/pyproject.toml" <<'PY'
+import sys
+from pathlib import Path
+try:
+    import tomllib
+except ImportError:
+    tomllib = None
+path = Path(sys.argv[1])
+extras = []
+if tomllib is not None:
+    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    opt = (data.get("project") or {}).get("optional-dependencies") or {}
+    for name in ("dev", "test", "tests"):
+        if name in opt:
+            extras.append(name)
+print(",".join(extras))
+PY
+)"
+      if [ -n "$extras" ]; then
+        pip_install -e "$repo/.[${extras}]" || pip_install -e "$repo" || true
+      else
+        pip_install -e "$repo" || true
+      fi
+    fi
+    if grep -qE '(^|[[:space:]/])pytest([[:space:]]|$)|python([0-9.]*)?[[:space:]]+-m[[:space:]]+pytest' <<<"$block"; then
+      if ! "$venv/bin/python" -c "import pytest" >/dev/null 2>&1; then
+        pip_install pytest || true
+      fi
+    fi
+    # Put the venv bin dir first. A pybin symlink to the venv interpreter can
+    # skip pyvenv.cfg and fall back to system site-packages (no pytest).
+    verify_python="$venv/bin/python"
+    venv_line="Venv: ${venv} (adopter deps installed when present; working tree untouched)."
+    verify_path="$venv/bin:$host_path"
+  else
+    ln -sf "$verify_python" "$w/pybin/python3"
+    ln -sf "$verify_python" "$w/pybin/python"
+    venv_line="Venv: not created ($(tr '\n' ' ' <"$w/venv.err" | head -c 200))."
+    verify_path="$w/pybin:$host_path"
+  fi
+else
+  verify_path="$w/pybin:$host_path"
+fi
 # #100: judge EVERY command, not just the last one. The wrapper keeps the block in one shell (cd and
 # variables carry over) and runs all of it, but an ERR trap records each command that exits
 # non-zero (line, status, command) in status.txt; pipefail makes a failing stage of a pipeline
@@ -169,6 +251,7 @@ esac
   echo "Tree: ${base_sha:0:12} plus this run's patch, committed in a scratch copy (HEAD~1 is the base; no origin remote)."
   echo "Sandbox: ${sandbox}; network not blocked; ${timeout_s}s limit."
   if [ -n "$python_line" ]; then echo "$python_line"; fi
+  if [ -n "$venv_line" ]; then echo "$venv_line"; fi
   echo "Result: ${status}; ${dur}s. Each \"+ \" line is a command as run; read the outputs below it."
   echo "Per-command status: every command ran; any that exited non-zero is listed here (line in the block, exit code, command)."
   if [ "$nfail" -gt 0 ]; then printf '%s\n' "$failed_cmds" | sed 's/^/  FAILED /'; else echo "  (none failed)"; fi
