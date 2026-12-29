@@ -136,6 +136,34 @@ else bad "verify: healthy | head -1"; cat "$work/v148ok.md"; fi
 if grep -q 'Python: python3.12' "$work/v1.md" || grep -q 'Python: system python3' "$work/v1.md"; then
   ok "verify: evidence records which Python the harness put on PATH (#148)"
 else bad "verify: python line in evidence"; grep '^Python:' "$work/v1.md" || true; fi
+if grep -q '^Venv:' "$work/v1.md" && grep -qE '^Deps: [0-9]+s via (uv|pip); cache /tmp/' "$work/v1.md"; then
+  ok "verify: evidence keeps the Venv line and times adopter deps under /tmp (#372)"
+else bad "verify: deps timing line"; grep -E '^(Venv|Deps):' "$work/v1.md" || true; fi
+# Cache must never land in the adopter checkout, even if the caller points at it.
+mkdir -p "$work/vb/.cache-in-tree"
+vrun vcache "$work/ctx/spec.md" UV_CACHE_DIR="$work/vb/.cache-in-tree" PIP_CACHE_DIR="$work/vb/.cache-in-tree"
+if grep -q 'PASS: every command exited 0' "$work/vcache.md" \
+  && [ ! -e "$work/vb/.venv" ] && [ ! -e "$work/vb/venv" ] \
+  && [ -z "$(ls -A "$work/vb/.cache-in-tree" 2>/dev/null || true)" ]; then
+  ok "verify: cache stays out of the adopter working tree (#372)"
+else bad "verify: cache leaked into adopter tree"; ls -la "$work/vb" "$work/vb/.cache-in-tree" 2>/dev/null || true; cat "$work/vcache.md"; fi
+# uv unavailable -> pip fallback still PASSes and reports the venv line.
+mkdir -p "$work/nouv"
+printf '#!/bin/sh\nexit 127\n' >"$work/nouv/uv"
+chmod +x "$work/nouv/uv"
+vrun vpip "$work/ctx/spec.md" PATH="$work/nouv:$PATH"
+if grep -q 'PASS: every command exited 0' "$work/vpip.md" && grep -q '^Venv:' "$work/vpip.md" \
+  && grep -q 'via pip;' "$work/vpip.md"; then
+  ok "verify: missing uv falls back to pip and still PASSes (#372)"
+else bad "verify: pip fallback"; cat "$work/vpip.md"; fi
+if command -v uv >/dev/null 2>&1; then
+  vrun vuv "$work/ctx/spec.md"
+  if grep -q 'PASS: every command exited 0' "$work/vuv.md" && grep -q 'via uv;' "$work/vuv.md"; then
+    ok "verify: uv installs adopter deps when uv is on PATH (#372)"
+  else bad "verify: uv path"; cat "$work/vuv.md"; fi
+else
+  echo "SKIP  verify: uv not installed"
+fi
 mkspec $'if false; then echo no; fi\ntest -f nope || echo fallback\ncd factory/x\nls base.md' cond.md; vrun v100d "$work/cond.md"
 if grep -q 'PASS: every command exited 0' "$work/v100d.md" && grep -qx base.md "$work/v100d.md"; then
   ok "verify: tested conditions are not failures; cd carries over between commands"

@@ -484,6 +484,154 @@ def check_reusable_file(path: Path, base: Path) -> list[Finding]:
         )
 
     findings.extend(check_factory_site_reusable(path, data, text, rel))
+    findings.extend(check_opencode_verify_cache(path, data, text, rel))
+    return findings
+
+
+OC_VERIFY_CACHE_FILES = frozenset(
+    {"reusable-opencode-run.yml", "reusable-opencode-fix.yml"}
+)
+RUNNER_TEMP_ENV_RE = re.compile(r"\$\{\{\s*runner\.")
+
+
+def _job_env_has_runner_context(job: dict[str, Any]) -> bool:
+    env = job.get("env")
+    if not isinstance(env, dict):
+        return False
+    for val in env.values():
+        if isinstance(val, str) and RUNNER_TEMP_ENV_RE.search(val):
+            return True
+    return False
+
+
+def check_opencode_verify_cache(
+    path: Path, data: dict[str, Any], text: str, rel: str
+) -> list[Finding]:
+    """#372: /oc run and fix jobs persist adopter deps under /tmp, never runner.temp."""
+    if path.name not in OC_VERIFY_CACHE_FILES:
+        return []
+    findings: list[Finding] = []
+    jobs = data.get("jobs") or {}
+    agent = jobs.get("agent") if isinstance(jobs, dict) else None
+    if not isinstance(agent, dict):
+        return [
+            Finding(
+                check="oc_verify_cache",
+                status="fail",
+                file=rel,
+                detail="missing agent job for harness verification cache",
+                refs=["#372"],
+            )
+        ]
+
+    if _job_env_has_runner_context(agent) or (
+        isinstance(data.get("env"), dict)
+        and any(
+            isinstance(v, str) and RUNNER_TEMP_ENV_RE.search(v)
+            for v in data.get("env", {}).values()
+        )
+    ):
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="fail",
+                file=rel,
+                job="agent",
+                detail="job-level or workflow-level env must not use ${{ runner.* }}",
+                refs=["#372"],
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="pass",
+                file=rel,
+                job="agent",
+                detail="no ${{ runner.* }} in workflow-level or agent job-level env",
+                refs=["#372"],
+            )
+        )
+
+    env = agent.get("env") if isinstance(agent.get("env"), dict) else {}
+    uv_dir = str(env.get("UV_CACHE_DIR") or "")
+    pip_dir = str(env.get("PIP_CACHE_DIR") or "")
+    if uv_dir.startswith("/tmp/") and pip_dir.startswith("/tmp/"):
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="pass",
+                file=rel,
+                job="agent",
+                detail="UV_CACHE_DIR and PIP_CACHE_DIR are under /tmp",
+                refs=["#372"],
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="fail",
+                file=rel,
+                job="agent",
+                detail="agent job env must set UV_CACHE_DIR and PIP_CACHE_DIR under /tmp",
+                refs=["#372"],
+            )
+        )
+
+    if agent.get("cache-mode") == "write":
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="pass",
+                file=rel,
+                job="agent",
+                detail="agent job cache-mode is write so issue_comment runs can save the cache",
+                refs=["#372"],
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="fail",
+                file=rel,
+                job="agent",
+                detail="agent job must set cache-mode: write (issue_comment default is read-only)",
+                refs=["#372"],
+            )
+        )
+
+    has_uv = "astral-sh/setup-uv@" in text and "enable-cache: true" in text
+    has_pip_cache = "actions/cache@" in text and "/tmp/oc-verify-pip-cache" in text
+    hash_ok = "hashFiles(" in text and "pyproject.toml" in text
+    tmp_ok = "/tmp/oc-verify-uv-cache" in text
+    if has_uv and has_pip_cache and hash_ok and tmp_ok:
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="pass",
+                file=rel,
+                job="agent",
+                detail="setup-uv cache and pip fallback cache keyed on adopter dependency files",
+                refs=["#372"],
+            )
+        )
+    else:
+        findings.append(
+            Finding(
+                check="oc_verify_cache",
+                status="fail",
+                file=rel,
+                job="agent",
+                detail=(
+                    "agent job must install setup-uv with enable-cache, restore "
+                    "actions/cache at /tmp/oc-verify-pip-cache, and hash adopter "
+                    "requirements/pyproject/lockfiles"
+                ),
+                refs=["#372"],
+            )
+        )
     return findings
 
 
