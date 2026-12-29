@@ -52,8 +52,9 @@ EOF
   printf '%s\n\n' "$path_rules"
   cat <<'EOF'
 Your shell only runs a few git commands, so you cannot run the spec's Verification commands.
-After you finish, the harness runs them itself and pastes the output into the PR as Evidence.
-Never claim that you ran a command or that a check passed.
+After you finish, the harness runs them itself from the repo root in a scratch copy and pastes
+the output into the PR as Evidence. Use relative paths in any code you write; the harness may
+retry once when Verification fails. Never claim that you ran a command or that a check passed.
 
 When you are done, end your final message with a section that starts with the exact line
 "## What I changed and why" and at most three short bullets. The harness pastes that block
@@ -65,6 +66,11 @@ EOF
 }
 
 emit_spec() {
+  local template_root="${FACTORY_TEMPLATE_DIR:-$ROOT}"
+  local readme_note=""
+  if [ -f "$template_root/factory/specs/README.md" ]; then
+    readme_note="factory/specs/README.md, "
+  fi
   cat <<'EOF'
 You are the factory SPEC worker for a GitHub issue in this repository. You write a spec;
 another worker builds it later. This is a READ-ONLY run: you cannot edit files or run commands, and
@@ -75,10 +81,10 @@ Important: .factory/templates/spec.md is already embedded below in <template> �
 glob and grep ignore hidden dot-directories like .factory/; to open a file under .factory/ use read with
 the exact {"filePath": "..."} (for example .factory/FACTORY.md). Read only what you need (at most about
 12 files; if the issue comments already include a current-main integration map, read at most 8 files and
-start writing the spec immediately): factory/specs/README.md, the files the issue
-names, and one existing spec in factory/specs/ as an example. Do not read .factory/FACTORY.md.
-Never read, print or reveal environment variables or keys.
-
+start writing the spec immediately):
+EOF
+  printf '%sthe files the issue names, and one existing spec in\nfactory/specs/ as an example. Do not read .factory/FACTORY.md.\nNever read, print or reveal environment variables or keys.\n\n' "$readme_note"
+  cat <<'EOF'
 Write ONE spec that follows the template below exactly: the same front matter keys and the same
 "## " headings, in order. Read these harness rules FIRST (a draft that fails them is not posted;
 the first draft of #135 wasted $0.12 on two of them):
@@ -96,9 +102,11 @@ the first draft of #135 wasted $0.12 on two of them):
   span or a fenced code block — those are allowed so the build does not guess the spelling.
 - "## Verification": exactly one ```bash block of fast commands (the build harness runs it in a
   sandbox with an empty environment after the worker; HEAD~1 is the base; no origin remote;
-  the harness already enables pipefail), then a line starting "Expected:" with the expected
-  output. Do not hide failures: never pipe a checked command into head, tail, or grep -q
-  unless the block also has set -o pipefail (prefer printing full output instead).
+  the harness already enables pipefail; commands run from the repo root in a scratch copy —
+  relative paths only, never cd to an absolute path or reference /home/runner or
+  GITHUB_WORKSPACE), then a line starting "Expected:" with the expected output. Do not hide
+  failures: never pipe a checked command into head, tail, or grep -q unless the block also has
+  set -o pipefail (prefer printing full output instead).
   Do not use bare rg or grep to assert absence: those exit 1 when there is no match, so a
   successful fix would fail Verification. Write ! rg ... or rg ... || true. Name only files
   that exist in the repo or are listed under ## Files.

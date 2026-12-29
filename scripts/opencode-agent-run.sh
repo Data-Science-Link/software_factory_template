@@ -127,6 +127,12 @@ if [ "$print_only" = yes ]; then
   exit 0
 fi
 
+export OC_AGENT_JOB_START_SECONDS="${SECONDS}"
+git_state() { { cat .git/config; cat .git/info/attributes 2>/dev/null || true; } | sha256sum; }
+git_before="$(git_state)"
+# shellcheck source=opencode-verify-repair.sh
+source "$here/opencode-verify-repair.sh"
+
 write_spec
 log="$OC_ARTIFACT_DIR/opencode.log"
 : >"$log"
@@ -146,14 +152,6 @@ oc_rc=0
 timeout -k 15 "$worker_timeout" opencode run --pure --format default \
   --agent factory-build --model "deepinfra/${oc_model}" \
   "$prompt" >>"$log" 2>&1 || oc_rc=$?
-meter end .
-record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
-quality_dir="$record_dir/usage"
-python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role build \
-  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
-  >/dev/null || true
-[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
-[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
 if [ "$oc_rc" -eq 124 ] || [ "$oc_rc" -eq 137 ]; then
   echo "agent-run: worker stopped at the ${worker_timeout}s limit (#89); keeping what it produced" >&2
   printf '\n[harness] worker stopped at the %ss limit\n' "$worker_timeout" >>"$log"
@@ -170,42 +168,7 @@ if [ -n "$spec_copy" ]; then
   else spec_note="${spec_path}: exact copy of the approved spec (unchanged by the worker)"; fi
 fi
 
-# Include new (untracked) files in the patch, but never CI install litter or archives.
-rm -f gitleaks_*.tar.gz opencode-linux-*.tar.gz 2>/dev/null || true
-git add -A -- . \
-  ":(exclude)*.tar.gz" \
-  ":(exclude)*.tgz" \
-  ":(exclude)*.zip" \
-  ":(exclude)gitleaks_*" \
-  ":(exclude)factory-template" \
-  ":(exclude)factory-template/**"
-# #197: force-stage spec-listed files that git add -A dropped because they are gitignored.
-if [ -n "$spec_copy" ]; then
-  bash "$here/opencode-stage-spec-files.sh" --spec "$spec_copy"
-fi
-# #101: new scripts/*.sh|*.py that start with "#!" are staged executable (100755), because the
-# worker's git-only shell cannot chmod. Reads the index only (never runs or trusts worker files);
-# only files ADDED relative to $1, directly under scripts/, that are plain 100644 blobs.
-mark_new_scripts_executable() { # $1 = base commit
-  local p
-  git diff --cached --name-only --diff-filter=A -z "$1" -- 'scripts/' | while IFS= read -r -d '' p; do
-    case "$p" in scripts/*/*) continue ;; scripts/*.sh | scripts/*.py) ;; *) continue ;; esac
-    [ "$(git ls-files -s -- "$p" | cut -d' ' -f1)" = 100644 ] || continue
-    [ "$(git cat-file blob ":$p" 2>/dev/null | head -c 2)" = '#!' ] || continue
-    git update-index --chmod=+x -- "$p"
-    echo "harness: staged new script $p as executable (#101)"
-  done
-}
-mark_new_scripts_executable HEAD
-# #361: drop untracked template overlay files and any leftover factory-template checkout.
-if [ -f "$here/factory-template-overlay.sh" ]; then
-  bash "$here/factory-template-overlay.sh" unstage
-fi
-git diff --cached --binary >"$OC_ARTIFACT_DIR/changes.patch" || true
-python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role build \
-  ${spec_copy:+--spec "$spec_copy"} --patch "$OC_ARTIFACT_DIR/changes.patch" \
-  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
-  >/dev/null || true
+bash "$here/opencode-agent-stage-patch.sh" "${spec_copy:-}" "$spec_path" HEAD
 
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
 bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
@@ -260,14 +223,115 @@ if [ ! -s "$OC_ARTIFACT_DIR/changes.patch" ] || [ -z "$(git diff --cached --name
 fi
 
 # Verification: the spec's commands, run by script in a sandbox after the model is done (#76).
-# Budget: stop starting work ~3 minutes before the 15-minute job limit (scan + upload follow).
-budget=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - SECONDS ))
-verify_timeout="${OC_VERIFY_TIMEOUT:-300}"
-if [ "$budget" -lt "$verify_timeout" ]; then verify_timeout="$budget"; fi
-bash "$here/opencode-verify.sh" --spec "${spec_copy:-}" --base . --patch "$OC_ARTIFACT_DIR/changes.patch" \
-  --out "$OC_ARTIFACT_DIR/evidence.md" --timeout "$verify_timeout" \
-  || echo "Verification run by the harness: not run (the verification helper failed)." >"$OC_ARTIFACT_DIR/evidence.md"
+verify_repair_attempts=0
+run_harness_verification() {
+  local budget=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - SECONDS ))
+  local verify_timeout="${OC_VERIFY_TIMEOUT:-300}"
+  if [ "$budget" -lt "$verify_timeout" ]; then verify_timeout="$budget"; fi
+  bash "$here/opencode-verify.sh" --spec "${spec_copy:-}" --base . --patch "$OC_ARTIFACT_DIR/changes.patch" \
+    --out "$OC_ARTIFACT_DIR/evidence.md" --timeout "$verify_timeout" \
+    || echo "Verification run by the harness: not run (the verification helper failed)." >"$OC_ARTIFACT_DIR/evidence.md"
+}
+
+run_harness_verification
+
+first_session_patch="$OC_ARTIFACT_DIR/first-session.patch"
+cp "$OC_ARTIFACT_DIR/changes.patch" "$first_session_patch" 2>/dev/null || : >"$first_session_patch"
+verify_repair_skipped_reason=""
+if evidence_failed "$OC_ARTIFACT_DIR/evidence.md"; then
+  if ! verify_repair_budget_ok; then
+    verify_repair_skipped_reason="not enough agent job time left"
+  elif ! verify_repair_cost_ok "$usage_metrics"; then
+    verify_repair_skipped_reason="would exceed issue or run cost cap"
+  else
+    verify_repair_attempts=1
+    excerpt="$(verification_failure_excerpt "$OC_ARTIFACT_DIR/evidence.md")"
+    repair_prompt="${prompt}
+
+$(verify_repair_prompt_suffix "$excerpt")"
+    echo "agent-run: verification failed; one repair attempt" >&2
+    printf '\n----- verify repair attempt -----\n' >>"$log"
+    repair_timeout=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - ${OC_VERIFY_RESERVE_SECONDS:-240} - SECONDS ))
+    [ "$repair_timeout" -ge 60 ] || repair_timeout=60
+    repair_rc=0
+    verify_repair_with_half_step_config timeout -k 15 "$repair_timeout" opencode run --pure --format default \
+      --agent factory-build --model "deepinfra/${oc_model}" \
+      "$repair_prompt" >>"$log" 2>&1 || repair_rc=$?
+    [ "$repair_rc" -eq 0 ] || echo "agent-run: verify-repair opencode exited $repair_rc; see opencode.log" >&2
+    if [ "$(git_state)" != "$git_before" ]; then
+      echo "agent-run: .git/config or .git/info/attributes changed during repair; refusing" >&2
+      printf '%s\n' verification_failed >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
+      echo "Verification run by the harness: not run (git config changed during repair)." >"$OC_ARTIFACT_DIR/evidence.md"
+      exit 1
+    fi
+    if [ -n "$spec_copy" ]; then
+      [ "$(sha256sum <"$spec_copy" | cut -d' ' -f1)" = "$spec_sha" ] || {
+        echo "agent-run: the saved spec copy changed during repair; refusing" >&2
+        exit 1
+      }
+      spec_changed=no
+      write_spec
+      cp "$spec_copy" "$OC_ARTIFACT_DIR/spec.md"
+    fi
+    printf 'spec_comment_id=%s\nspec_sha256=%s\nmodel_id=%s\n' "$spec_id" "${spec_sha:-none}" "$oc_model" >"$meta_file"
+    bash "$here/opencode-agent-stage-patch.sh" "${spec_copy:-}" "$spec_path" HEAD
+    if ! verify_repair_test_patch_ok HEAD "$first_session_patch" "$OC_ARTIFACT_DIR/changes.patch"; then
+      echo "agent-run: verify-repair illegally edited pre-existing tests; refusing" >&2
+      printf '%s\n' verification_failed >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
+      write_verification_failure_note "$OC_ARTIFACT_DIR/evidence.md" "$OC_ARTIFACT_DIR/verification-failure-note.txt" \
+        "repair changed pre-existing tests (see verify-repair-test-guard heuristic)"
+      exit 1
+    fi
+    bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+    bash "$here/opencode-text-block.sh" note "$log" >"$OC_ARTIFACT_DIR/worker-note.md" || true
+  {
+    echo "# OpenCode agent summary"
+    echo
+    echo "- Issue: #${OC_ISSUE_NUMBER}"
+    echo "- Instruction: ${instruction}"
+    echo "- Spec: ${spec_note_ctx}"
+    echo "- Spec file: ${spec_note}"
+    echo "- Verification repair: one harness session after a failed Verification (see opencode.log)"
+    echo
+    echo "## Git diff stat"
+    git diff --cached --stat || true
+    echo
+    cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s\n' "## Token usage (opencode stats)" "(not captured)"
+  } >"$OC_ARTIFACT_DIR/summary.md"
+    run_harness_verification
+  fi
+fi
+if evidence_failed "$OC_ARTIFACT_DIR/evidence.md" && [ -n "$verify_repair_skipped_reason" ]; then
+  echo "agent-run: verification failed; skipping repair (${verify_repair_skipped_reason})" >&2
+fi
+
+persist_verify_repair_attempts "$verify_repair_attempts"
+meter end .
+record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+quality_dir="$record_dir/usage"
+record_agent_wall_seconds
+python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role build \
+  ${spec_copy:+--spec "$spec_copy"} --patch "$OC_ARTIFACT_DIR/changes.patch" \
+  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
+  >/dev/null || true
+[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
+[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
+
 [ -z "$spec_copy" ] || rm -f "$spec_copy"
 bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/evidence.md"
+
+if verification_unacceptable_after_repair "$OC_ARTIFACT_DIR/evidence.md" "$verify_repair_attempts"; then
+  printf '%s\n' verification_failed >"$OC_ARTIFACT_DIR/agent-failure-reason.txt"
+  write_verification_failure_note "$OC_ARTIFACT_DIR/evidence.md" "$OC_ARTIFACT_DIR/verification-failure-note.txt"
+  if [ -n "${GITHUB_OUTPUT:-}" ] && [ -f "$OC_ARTIFACT_DIR/verification-failure-note.txt" ]; then
+    {
+      echo 'verification_failure_excerpt<<VFEOF'
+      head -c 3000 "$OC_ARTIFACT_DIR/verification-failure-note.txt"
+      echo VFEOF
+    } >>"$GITHUB_OUTPUT"
+  fi
+  echo "agent-run: harness verification failed; no PR" >&2
+  exit 1
+fi
 
 echo "agent-run: artifacts ready in $OC_ARTIFACT_DIR"

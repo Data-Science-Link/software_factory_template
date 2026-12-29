@@ -42,10 +42,16 @@ for name in ("factory-build", "factory-fix"):
     assert "prompt" not in a or a.get("prompt") in (None, ""), f"{name} must omit prompt"
 models = (((cfg.get("provider") or {}).get("deepinfra") or {}).get("models") or {})
 assert models, "deepinfra models missing"
+flash = models.get("deepseek-ai/DeepSeek-V4-Flash-0731") or {}
+flash_opts = (flash.get("options") or {})
+assert flash_opts.get("reasoningEffort") == "medium", flash_opts
 for mid, spec in models.items():
     limit = (spec or {}).get("limit") or {}
     assert limit.get("output") == 8192, f"{mid} limit.output={limit.get('output')}"
     assert isinstance(limit.get("context"), (int, float)) and limit["context"] > 0, f"{mid} limit.context"
+    if mid != "deepseek-ai/DeepSeek-V4-Flash-0731":
+        opts = (spec or {}).get("options") or {}
+        assert "reasoningEffort" not in opts, f"{mid} should not set reasoningEffort"
 print("ok")
 PY
 then

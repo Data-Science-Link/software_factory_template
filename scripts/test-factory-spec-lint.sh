@@ -71,6 +71,9 @@ assert_rc_contains "glob Files path" 1 "not a concrete repository path" \
 assert_rc_contains "Verification file not in repo or Files" 1 "not in the repo or the ## Files list" \
   python3 scripts/factory-spec-lint.py "$fixtures/fail-verification-missing-file.md"
 
+assert_rc_contains "Verification absolute cd" 1 "absolute cd" \
+  python3 scripts/factory-spec-lint.py "$fixtures/fail-verification-abs-cd.md"
+
 assert_rc "missing Bad inputs section" 1 \
   python3 scripts/factory-spec-lint.py "$fixtures/fail-missing-bad-inputs.md"
 

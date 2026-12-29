@@ -120,6 +120,30 @@ def extra_files(changed: list[str], allowed: set[str]) -> list[str]:
     return extras
 
 
+PATCH_PATH_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
+
+
+def patch_changed_paths(patch_text: str) -> set[str]:
+    paths: set[str] = set()
+    for line in patch_text.splitlines():
+        match = PATCH_PATH_RE.match(line)
+        if match:
+            paths.add(match.group(2).lstrip("./"))
+            continue
+        if line.startswith("+++ b/"):
+            paths.add(line[6:].strip().lstrip("./"))
+    paths.discard("/dev/null")
+    return paths
+
+
+def extra_patch_paths(spec_text: str, patch_text: str, issue: str = "") -> list[str]:
+    """Paths in the patch that are not allowed per the spec Files list (+ harness spec)."""
+    n = issue or spec_issue(spec_text)
+    allowed = allowed_paths(spec_text, n)
+    changed = sorted(patch_changed_paths(patch_text))
+    return extra_files(changed, allowed)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Check PR files against the spec Files list.")
     parser.add_argument("--spec", type=Path, required=True)

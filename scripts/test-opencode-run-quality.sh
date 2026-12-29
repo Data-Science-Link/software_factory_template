@@ -167,6 +167,22 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
+# Harness-staged factory/specs/issue-N.md is allowed (same as factory-file-scope.py)
+run --session "$fix/session-good-build.json" --role build \
+  --spec "$fix/spec-files.md" --patch "$fix/patch-harness-spec.diff" --json
+if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["surgical_diff"] is True, s
+print("ok")
+PY
+then
+  ok "patch including factory/specs/issue-N.md passes surgical_diff"
+else
+  bad "patch including factory/specs/issue-N.md passes surgical_diff"
+  cat "$work/out" "$work/err" || true
+fi
+
 # Extra path outside spec Files fails surgical_diff
 run --session "$fix/session-good-build.json" --role build \
   --spec "$fix/spec-files.md" --patch "$fix/patch-extra.diff" --json

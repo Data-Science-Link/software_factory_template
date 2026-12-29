@@ -225,14 +225,41 @@ def predict_build(spec: str, models: Path) -> tuple[dict | None, str]:
     return json.loads(r.stdout), ""
 
 
-def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Path) -> tuple[list[str], dict | None, str]:
+def fill_cost_forecast_section(tail: list[str], pred: dict) -> list[str]:
+    """Replace ## Cost forecast body with the same numbers written into front matter."""
+    lines = list(tail)
+    heading = "## Cost forecast"
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip() == heading:
+            start = i
+            break
+    if start is None:
+        return lines
+    end = len(lines)
+    for j in range(start + 1, len(lines)):
+        if lines[j].startswith("## "):
+            end = j
+            break
+    forecast = [
+        "",
+        f"Predicted tokens in / cached / out: {pred['predicted_tokens_in']} / "
+        f"{pred['predicted_tokens_cached']} / {pred['predicted_tokens_out']}.",
+        f"Predicted build cost (factory-predict-cost.py): ${pred['predicted_cost_usd']:.4f}.",
+        f"Per-issue cap (models.yaml): ${float(pred['budget_cap_usd']):.2f}.",
+        "",
+    ]
+    return lines[: start + 1] + forecast + lines[end:]
+
+
+def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Path) -> tuple[list[str], list[str], dict | None, str]:
     """Route the build model and predict its cost (factory-predict-cost.py), then write those
     fields into the front matter by line edits. Returns (fm, prediction or None, error)."""
     if any(re.match(r"^model_override_reason:", ln) for ln in fm):
         fm = set_field(fm, "model_override_reason", "")
     pred, err = predict_build("\n".join(head + fm + tail), models)
     if pred is None:
-        return fm, None, err
+        return fm, tail, None, err
     for key, val in (("model", pred["model"]), ("model_reason", yq(pred["model_reason"])),
                      ("predicted_tokens_in", str(pred["predicted_tokens_in"])),
                      ("predicted_tokens_cached", str(pred["predicted_tokens_cached"])),
@@ -241,7 +268,8 @@ def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Pat
                      ("budget_cap_usd", f"{float(pred['budget_cap_usd']):.2f}"),
                      ("price_table_version", yq(pred["price_table_version"]))):
         fm = set_field(fm, key, val)
-    return fm, pred, ""
+    tail = fill_cost_forecast_section(tail, pred)
+    return fm, tail, pred, ""
 
 
 def prose_without_code(text: str) -> str:
@@ -436,7 +464,7 @@ def cmd_build(a: argparse.Namespace) -> int:
                          ("approved_at", "null"), ("drafted_by", "oc-spec-run")):
             fm = set_field(fm, key, val)
         fm = del_field(fm, "over_target_approved_by")  # only Michael's approval sets it
-        fm, pred, err = fill_prediction(head, fm, tail, Path(a.models))
+        fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
         if pred is None:
             problems.append(f"factory-predict-cost.py refused the spec: {err}")
         spec = "\n".join(head + fm + tail)
@@ -530,7 +558,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
     at = a.at or datetime.now().astimezone().isoformat(timespec="seconds")
     for key, val in (("status", "approved"), ("approved_by", who), ("approved_at", yq(at))):
         fm = set_field(fm, key, val)
-    fm, pred, err = fill_prediction(head, fm, tail, Path(a.models))
+    fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
     if pred is None:
         die(f"factory-predict-cost.py refused the spec: {err}")
     target = target_usd(models_data(Path(a.models)))

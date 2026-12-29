@@ -73,7 +73,7 @@ NO_EDIT_RE = re.compile(
 
 
 AGENT_REASON = "agent-failure-reason.txt"
-KNOWN_AGENT_REASONS = frozenset({"empty_instruction", "repetition_loop"})
+KNOWN_AGENT_REASONS = frozenset({"empty_instruction", "repetition_loop", "verification_failed"})
 
 
 def classify(text: str, session_dir: Path | None = None) -> str:

@@ -159,7 +159,7 @@ jobs:
         run: |
           set -euo pipefail
           files=()
-          for f in usage-metrics.md usage-report.txt opencode.log; do
+          for f in usage-metrics.md usage-report.txt opencode.log verification-failure-note.txt; do
             [ -f "$OC_ARTIFACT_DIR/$f" ] && files+=("$OC_ARTIFACT_DIR/$f")
           done
           [ "${#files[@]}" -gt 0 ] || exit 0

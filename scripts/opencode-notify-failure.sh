@@ -10,7 +10,7 @@
 # Optional (#92, from the agent job's run-start and classify steps; each validated, else "none"):
 #   OC_REFUSED      run-start refusal code (scripts/factory-run-start.py): the run never started
 #   OC_MODEL_ID     the routed model, OC_ROUTED_RULE its models.yaml rule
-#   OC_ERROR_CLASS  tool_or_reasoning_format|repetition_loop|other|empty_instruction (scripts/factory-classify-failure.py)
+#   OC_ERROR_CLASS  tool_or_reasoning_format|repetition_loop|verification_failed|other|empty_instruction (scripts/factory-classify-failure.py)
 #   OC_PRIOR_USD, OC_PREDICTED_USD, OC_CAP_USD  numbers for an over_cap refusal
 # The marker line carries kind/job/result/model/rule/error so the next run start can route the
 # retry (rule 4) or the fallback (rule 5) without trusting anything the worker wrote.
@@ -63,7 +63,7 @@ model="${OC_MODEL_ID:-}"
 rule="${OC_ROUTED_RULE:-}"
 case "$rule" in '' | *[!0-9]*) rule=none ;; esac
 error="${OC_ERROR_CLASS:-}"
-case "$error" in tool_or_reasoning_format | repetition_loop | other | empty_instruction) ;; *) error=none ;; esac
+case "$error" in tool_or_reasoning_format | repetition_loop | verification_failed | other | empty_instruction) ;; *) error=none ;; esac
 refused="${OC_REFUSED:-}"
 case "$refused" in
   '') refused=none ;;
@@ -118,6 +118,19 @@ $title in the \`$job\` job (result: \`$result\`). $second
     body="$body
 - Why: Your \`/oc\` comment has no instruction after the prefix. Add what you want the worker to do, for example \`/oc implement the approved spec\`.
 - No DeepInfra spend: the worker stopped before OpenCode was called."
+  elif [ "$error" = verification_failed ]; then
+    body="$body
+- Failure class: \`verification_failed\` (harness Verification did not pass after one optional repair).
+- Why: the build or fix did not satisfy the approved spec's Verification commands. No PR was opened."
+    if [ -n "${OC_VERIFICATION_FAILURE_EXCERPT:-}" ]; then
+      body="$body
+- Verification excerpt:
+\`\`\`text
+${OC_VERIFICATION_FAILURE_EXCERPT}
+\`\`\`"
+    fi
+    body="$body
+- DeepInfra spend may still have happened; the run's usage report is in the job log."
   else
     body="$body
 - DeepInfra spend may still have happened; the run's usage report is in the job log."

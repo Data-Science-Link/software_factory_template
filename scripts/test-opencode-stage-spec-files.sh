@@ -46,8 +46,18 @@ write_spec() { # $1 = dest; remaining lines are Files bullets
 
 # Confirm the four protected callers invoke the helper, so a later edit cannot
 # silently drop the hook.
+caller_invokes_stage_helper() {
+  local script="$1"
+  if grep -qF 'opencode-stage-spec-files.sh' "$root/scripts/$script"; then
+    return 0
+  fi
+  if grep -qF 'opencode-agent-stage-patch.sh' "$root/scripts/$script"; then
+    return 0
+  fi
+  return 1
+}
 for s in opencode-agent-run.sh opencode-agent-fix.sh opencode-publish-pr.sh opencode-publish-fix.sh; do
-  if grep -qF 'opencode-stage-spec-files.sh' "$root/scripts/$s"; then
+  if caller_invokes_stage_helper "$s"; then
     ok "caller $s invokes the helper"
   else
     bad "caller $s invokes the helper"

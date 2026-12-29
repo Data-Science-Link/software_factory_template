@@ -89,6 +89,10 @@ Verification
 Result: FAIL
 LOG
 run_expect "verification fail log -> other" "error_class=other" --log "$work/verify.log"
+mkdir -p "$work/vfail-dir"
+printf 'Result: FAIL\n' >"$work/vfail-dir/opencode.log"
+printf 'verification_failed\n' >"$work/vfail-dir/agent-failure-reason.txt"
+run_expect "agent reason verification_failed" "error_class=verification_failed" --log "$work/vfail-dir/opencode.log"
 
 # --- repetition loop: finish=length / high output tokens and zero edits ---
 cat >"$work/repeat.log" <<'LOG'
