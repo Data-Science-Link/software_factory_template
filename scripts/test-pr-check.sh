@@ -76,6 +76,60 @@ for fixture in "$fixtures_dir"/*.md; do
   esac
 done
 
+# #364: PR file-scope vs spec Files list (warn by default, fail when configured).
+scope_dir="$(mktemp -d)"
+mkdir -p "$scope_dir/factory/specs"
+cat >"$scope_dir/factory/specs/issue-364.md" <<'SPEC'
+<!-- factory-spec v1 -->
+---
+issue: 364
+title: File scope fixture
+---
+## Files
+- Edit: `scripts/pr-check.sh`
+SPEC
+printf '%s\n' '## Summary' 'Closes #364' 'AI disclosure: harness cursor; model test' >"$scope_dir/body.md"
+printf '%s\n' 'scripts/pr-check.sh' 'factory/specs/issue-364.md' 'README.md' >"$scope_dir/files.txt"
+set +e
+warn_out="$(cd "$scope_dir" && PR_BODY="$(cat body.md)" PR_FILES="$(cat files.txt)" \
+  bash "$OLDPWD/scripts/pr-check.sh" 2>&1)"
+warn_rc=$?
+fail_out="$(cd "$scope_dir" && FACTORY_FILE_SCOPE_MODE=fail PR_BODY="$(cat body.md)" PR_FILES="$(cat files.txt)" \
+  bash "$OLDPWD/scripts/pr-check.sh" 2>&1)"
+fail_rc=$?
+ok_out="$(cd "$scope_dir" && PR_BODY="$(cat body.md)" PR_FILES="$(printf '%s\n' scripts/pr-check.sh factory/specs/issue-364.md)" \
+  bash "$OLDPWD/scripts/pr-check.sh" 2>&1)"
+ok_rc=$?
+set -e
+if [ "$warn_rc" -eq 0 ] && printf '%s\n' "$warn_out" | grep -q 'WARN:.*README.md'; then
+  echo "PASS  file-scope unlisted path warns by default"
+  passed=$((passed + 1))
+else
+  echo "FAIL  file-scope unlisted path warns by default (rc=$warn_rc)"
+  echo "$warn_out" | head -8
+  failed=$((failed + 1))
+fi
+total=$((total + 1))
+if [ "$fail_rc" -ne 0 ] && printf '%s\n' "$fail_out" | grep -q 'FAIL:.*README.md'; then
+  echo "PASS  file-scope unlisted path fails in fail mode"
+  passed=$((passed + 1))
+else
+  echo "FAIL  file-scope unlisted path fails in fail mode (rc=$fail_rc)"
+  echo "$fail_out" | head -8
+  failed=$((failed + 1))
+fi
+total=$((total + 1))
+if [ "$ok_rc" -eq 0 ] && ! printf '%s\n' "$ok_out" | grep -q 'file-scope:'; then
+  echo "PASS  file-scope listed paths plus harness spec file pass"
+  passed=$((passed + 1))
+else
+  echo "FAIL  file-scope listed paths plus harness spec file pass (rc=$ok_rc)"
+  echo "$ok_out" | head -8
+  failed=$((failed + 1))
+fi
+total=$((total + 1))
+rm -rf "$scope_dir"
+
 echo ""
 echo "Results: $passed passed, $failed failed, $total total"
 if [ "$failed" -gt 0 ]; then

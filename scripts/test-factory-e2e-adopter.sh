@@ -181,8 +181,14 @@ complexity: simple
 ## Context
 Touch the sample product file after factory adoption.
 
+## Out of scope
+Do not change factory scripts.
+
 ## Files
 - Modify: `src/app.py`
+
+## Acceptance criteria
+- [ ] src/app.py is updated.
 
 ## Bad inputs and edge cases
 - Missing src/app.py should fail product tests.
@@ -204,8 +210,14 @@ complexity: standard
 ## Context
 Product specs must not create factory scripts locally.
 
+## Out of scope
+Do not change product source.
+
 ## Files
 - Create: `scripts/evil.sh`
+
+## Acceptance criteria
+- [ ] The forbidden path is rejected.
 
 ## Bad inputs and edge cases
 - Rejected by path policy.

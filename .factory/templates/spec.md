@@ -54,7 +54,8 @@ drafted_by: grok-bot
      itself after the worker (scripts/opencode-verify.sh: scratch copy of the base + the patch, HEAD~1 is the
      base, no origin remote, empty environment, network allowed, ~5 min cap; pipefail is on) and pastes
      the output into the PR Evidence. The worker can't run commands. Do not hide failures: never pipe a
-     checked command into head, tail, or grep -q unless the block also has set -o pipefail (prefer full output). -->
+     checked command into head, tail, or grep -q unless the block also has set -o pipefail (prefer full output).
+     Do not use bare rg/grep to assert absence (exit 1 on no match); use ! rg or rg ... || true. -->
 
 ## Classification
 <!-- Complexity, risk, model + reasons (match front matter). -->

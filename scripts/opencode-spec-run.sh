@@ -111,8 +111,43 @@ meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/openc
 meter start .
 rc=0
 timeout -k 10 "$timeout_s" opencode run --pure --format default --agent factory-spec --model "deepinfra/${model}" "$prompt" >>"$log" 2>&1 || rc=$?
-meter end .
 [ "$rc" -eq 0 ] || echo "spec-run: opencode exited $rc (124 = stopped at the ${timeout_s}s limit); see opencode.log" >&2
+
+run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-0}"
+repair_attempts=0
+build_draft() {
+  bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
+  python3 "$here/opencode-spec-draft.py" build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR" \
+    --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url" \
+    --context "$context_file" --guidance="$guidance"
+}
+build_draft
+draft_status="$(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
+if [ "$draft_status" = failed ] && [ -s "$OC_ARTIFACT_DIR/spec-problems.txt" ]; then
+  repair_attempts=1
+  lint_errors="$(cat "$OC_ARTIFACT_DIR/spec-problems.txt")"
+  repair_prompt="${prompt}
+
+The previous spec draft failed the harness lint/checks. Fix every error below and emit one corrected spec. This is the only automatic repair attempt.
+
+Lint errors:
+${lint_errors}
+"
+  echo "spec-run: draft failed lint; one repair attempt" >&2
+  printf '\n----- spec lint repair attempt -----\n' >>"$log"
+  rc=0
+  timeout -k 10 "$timeout_s" opencode run --pure --format default --agent factory-spec --model "deepinfra/${model}" "$repair_prompt" >>"$log" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || echo "spec-run: repair opencode exited $rc (124 = stopped at the ${timeout_s}s limit); see opencode.log" >&2
+  build_draft
+fi
+meter end .
+record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+quality_dir="$record_dir/usage"
+python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role spec \
+  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
+  >/dev/null || true
+[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
+[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
 
 tree_note="unchanged"
 if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$before" ]; then
@@ -121,13 +156,20 @@ if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$befor
 fi
 
 bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
-run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-0}"
-python3 "$here/opencode-spec-draft.py" build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR" \
-  --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url" \
-  --context "$context_file" --guidance="$guidance"
-printf 'worktree=%s\nopencode_exit=%s\n' "$tree_note" "$rc" >>"$OC_ARTIFACT_DIR/spec-meta.txt"
+python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" <<'PY' || true
+import json, sys
+path, attempts = sys.argv[1], int(sys.argv[2])
+try:
+    data = json.load(open(path, encoding="utf-8"))
+except Exception:
+    data = {}
+data["spec_repair_attempts"] = attempts
+json.dump(data, open(path, "w"), indent=2, sort_keys=True)
+PY
+printf 'worktree=%s\nopencode_exit=%s\nspec_repair_attempts=%s\n' "$tree_note" "$rc" "$repair_attempts" >>"$OC_ARTIFACT_DIR/spec-meta.txt"
 
 # Fail closed before upload if anything secret-looking is in what publish will read.
 bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/spec-comment.md" "$OC_ARTIFACT_DIR/spec-meta.txt" \
-  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md"
+  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md" \
+  "$OC_ARTIFACT_DIR/run-quality.md" "$OC_ARTIFACT_DIR/run-quality.json"
 echo "spec-run: artifacts ready in $OC_ARTIFACT_DIR ($(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt"))"

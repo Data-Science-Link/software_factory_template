@@ -640,7 +640,7 @@ Append-only. Newest at the bottom.
 - **Revisit when:** The post-merge review routine retires after 10 consecutive clean, high-quality `/oc` PRs, or Michael updates this policy.
 
 ### 2026-12-28 — OpenCode role agents and spec fence strip (#363, #360)
-- **Status:** Proposed (issues #363 and #360; takes effect when the PR merges).
+- **Status:** Accepted (merged in PR #367).
 - **Decision:** Pin OpenCode v1.19.5 role agents in `opencode.json`: `factory-spec` (read-only, steps 14), `factory-build` (steps 28), `factory-fix` (steps 18), each with temperature 0.1 and a short system prompt. Harness scripts invoke `opencode run --agent factory-<role>`. Enable `compaction.prune`. Build/fix prompts inline the worker rules they need and do not send the worker to read all of `.factory/FACTORY.md`. `opencode-spec-draft.py` strips one outer markdown fence around a valid factory-spec block (#360) and still fails closed on monologue-only output.
 - **Decided by:** Proposed for Phase 1 of #363 after the 2026-12-28 research findings, plus the `v0.1.13` `runner.temp` workflow startup failure.
 - **Why:** The default OpenCode system prompt is written for an interactive CLI. Role agents own the system prompt, bound loops, and keep workers on the spec files. Fence stripping recovers a valid Qwen spec that the marker validator previously rejected.
@@ -662,3 +662,19 @@ Append-only. Newest at the bottom.
 - **Why:** In OpenCode v1.19.5 a custom agent `prompt` replaces `SystemPrompt.provider` instead of appending. The 6-line build prompt dropped `default.txt` tool-use and concision instructions, and Flash wrote prose plans and hit `finish=length` with zero edits. `--format default` logs never record that finish reason; session exports do.
 - **Alternatives:** Keep the short build/fix prompts and copy `default.txt` by hand (rejected: drifts from the pin); remove the `factory-spec` prompt too (rejected: spec drafting needs the marker/output contract on a read-only agent).
 - **Revisit when:** OpenCode is upgraded off 1.19.5, or a later pin appends custom prompts to the provider system prompt.
+
+### 2026-12-29 — Good `/oc` run quality scorecard (#363)
+- **Status:** Proposed (issue #363 Phase 2; takes effect when the PR merges).
+- **Decision:** A good `/oc` run is pass@1 (spec with 0 retries, PR green on the first push, 0 fix rounds), cost ≤ $0.15 per issue and ≤ 2× predicted, `tokens_out` ≤ 4,000, cache hit ≥ 50%, no loops, agent job ≤ 120s spec / ≤ 240s build, and a surgical diff within the spec `## Files`. `scripts/opencode-run-quality.py` scores sanitized session exports from `$OC_RECORD_DIR/usage` (same path as the failure classifier) and run records. Spec/build/fix harness scripts write `run-quality.md` after metering and never fail the worker on a score. Track a 10-run consecutive streak. Detail: `docs/RUN_QUALITY.md`.
+- **Decided by:** Proposed after Phase 1 merged in PR #367, then aligned with Michael's Good Run Scorecard while rebasing onto v0.1.14–v0.1.17.
+- **Why:** Phase 1 changed the agents; without a committed scorecard the next pilots cannot show whether those changes moved first-pass success, cost, tokens, cache, loops, latency, or diff scope.
+- **Alternatives:** Keep the earlier 20,000 build output-token budget (rejected: Michael's bar is 4,000); fail the worker when a score misses (rejected: scoring is measurement, not a gate).
+- **Revisit when:** Ten consecutive live `/oc` runs have been scored, or the metric targets prove too tight or too loose on real pilots.
+
+### 2026-12-29 — Staged spec lint, file-scope warn-then-fail, one repair (#364)
+- **Status:** Proposed (issue #364, middle option; takes effect when the PR merges).
+- **Decision:** Enforce spec and PR standards in three stages. (1) Spec-draft lint hard-fails before a draft is posted or accepted: required non-empty Files, Acceptance criteria (or Done bar), Verification, and Out of scope; concrete Files paths; parseable Verification shell; bare `rg`/`grep` absence checks; Verification files missing from the repo and Files list. Reuse `factory-spec-check.py` and `factory-spec-lint.py`. (2) At publish/`pr-check`, compare PR files to the spec Files list, always allowing harness-added `factory/specs/issue-N.md`. Default mode is **warn** (visible in the PR check summary and run record `notes`); `FACTORY_FILE_SCOPE_MODE` or `.factory/file-scope.yml` can flip to **fail** later. (3) When a draft fails lint, re-prompt the spec model once with the exact errors; if it still fails, post the failure as today. Count the retry in cost (second model call, usage captured after both) and in the run record (`spec_repair_attempts`).
+- **Decided by:** Proposed for the approved middle option on #364 after a Qwen-drafted `perspectiverse#343` Verification block would have failed a correct change (bare `rg` absence check).
+- **Why:** Deterministic gates catch Verification commands that fail on success and incomplete specs before a human has to repair them. File-scope starts as a warning so existing PRs and harness-added files are not blocked while the list is tuned.
+- **Alternatives:** Fail file-scope immediately (rejected: too noisy until Files lists are consistently complete); skip automatic repair (rejected: one cheap retry recovers many lint misses); constrained JSON spec output (deferred).
+- **Revisit when:** File-scope warnings are rare and accurate enough to flip the default to fail, or repair retries spend more than they save.
