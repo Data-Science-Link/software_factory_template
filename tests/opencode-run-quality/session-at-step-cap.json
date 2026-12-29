@@ -1,0 +1,54 @@
+{
+  "info": {
+    "id": "ses_step_cap_spec",
+    "agent": "factory-spec",
+    "cost": 0.08,
+    "tokens": {
+      "input": 50000,
+      "output": 1200,
+      "reasoning": 0,
+      "cache": { "read": 120000, "write": 0 }
+    }
+  },
+  "messages": [
+    {
+      "info": { "role": "user" },
+      "parts": [{ "type": "text", "text": "draft spec" }]
+    },
+    {
+      "info": { "role": "assistant" },
+      "parts": [
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "a.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "b.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "c.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "d.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "e.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "f.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "g.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "h.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "i.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "j.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "k.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "l.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "m.sh" } },
+        { "type": "step-start" },
+        { "type": "tool", "tool": "read", "arguments": { "filePath": "n.sh" } },
+        { "type": "step-start" },
+        { "type": "text", "text": "<!-- factory-spec v1 -->\n---\nissue: 1\nstatus: draft\n<!-- end factory-spec -->" }
+      ]
+    }
+  ]
+}

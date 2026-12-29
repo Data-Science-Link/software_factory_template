@@ -1,0 +1,11 @@
+{
+  "info": {
+    "id": "ses_multi_a",
+    "agent": "factory-spec",
+    "cost": 0.05,
+    "tokens": { "input": 1000, "output": 200, "reasoning": 0, "cache": { "read": 0, "write": 0 } }
+  },
+  "messages": [
+    { "info": { "role": "assistant" }, "parts": [{ "type": "step-start" }, { "type": "text", "text": "a" }] }
+  ]
+}

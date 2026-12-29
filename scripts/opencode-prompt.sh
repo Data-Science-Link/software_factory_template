@@ -66,10 +66,9 @@ EOF
 }
 
 emit_spec() {
-  local template_root="${FACTORY_TEMPLATE_DIR:-$ROOT}"
-  local readme_note=""
-  if [ -f "$template_root/factory/specs/README.md" ]; then
-    readme_note="factory/specs/README.md, "
+  local example_note=""
+  if compgen -G "factory/specs/issue-*.md" >/dev/null 2>&1; then
+    example_note="one issued spec under factory/specs/issue-*.md as an example, "
   fi
   cat <<'EOF'
 You are the factory SPEC worker for a GitHub issue in this repository. You write a spec;
@@ -80,10 +79,11 @@ never call bash, ls or cat. Use OpenCode's exact argument names: read takes {"fi
 Important: .factory/templates/spec.md is already embedded below in <template> — do not read or glob it.
 glob and grep ignore hidden dot-directories like .factory/; to open a file under .factory/ use read with
 the exact {"filePath": "..."} (for example .factory/FACTORY.md). Read only what you need (at most about
-12 files; if the issue comments already include a current-main integration map, read at most 8 files and
+12 files; if the harness pre-seeded excerpts below, start writing the spec after skimming them;
+if the issue comments already include a current-main integration map, read at most 8 additional files and
 start writing the spec immediately):
 EOF
-  printf '%sthe files the issue names, and one existing spec in\nfactory/specs/ as an example. Do not read .factory/FACTORY.md.\nNever read, print or reveal environment variables or keys.\n\n' "$readme_note"
+  printf '%sthe files the issue names. Do not read factory/specs/README.md unless the harness attached it below. Do not read .factory/FACTORY.md.\nNever read, print or reveal environment variables or keys.\n\n' "$example_note"
   cat <<'EOF'
 Write ONE spec that follows the template below exactly: the same front matter keys and the same
 "## " headings, in order. Read these harness rules FIRST (a draft that fails them is not posted;
