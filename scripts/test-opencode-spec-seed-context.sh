@@ -18,6 +18,9 @@ printf 'hello world\n' >"$repo/factory/x/hello.md"
 printf '# worker\n' >"$repo/scripts/logging-helper.sh"
 printf '# unrelated spec\n' >"$repo/factory/specs/issue-343.md"
 printf '# docs noise\n' >"$repo/docs/README.md"
+printf '# root readme noise\n' >"$repo/README.md"
+printf '# roadmap noise\n' >"$repo/ROADMAP.md"
+python3 -c 'import sys; open(sys.argv[1],"w").write("# big\n" * 700)' "$repo/AGENTS.md"
 git -C "$repo" init -q
 git -C "$repo" add -A
 git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
@@ -40,10 +43,20 @@ fi
 
 if [ -f "$work/out/spec-seed.md" ] \
   && ! grep -q 'issue-343.md' "$work/out/spec-seed.md" \
-  && ! grep -q 'docs/README.md' "$work/out/spec-seed.md"; then
-  ok "spec-seed excludes factory/specs/, docs/, and unrelated excerpts"
+  && ! grep -q 'docs/README.md' "$work/out/spec-seed.md" \
+  && ! grep -q '#### `README.md`' "$work/out/spec-seed.md" \
+  && ! grep -q '#### `ROADMAP.md`' "$work/out/spec-seed.md" \
+  && ! grep -q '#### `AGENTS.md`' "$work/out/spec-seed.md"; then
+  ok "spec-seed excludes factory/specs/, docs/, root docs, and large AGENTS.md"
 else
-  bad "spec-seed excludes factory/specs/, docs/, and unrelated excerpts"
+  bad "spec-seed excludes factory/specs/, docs/, root docs, and large AGENTS.md"
+fi
+
+if [ -f "$work/out/spec-seed-meta.json" ] \
+  && [ "$("$py" -c 'import json,sys; print(json.load(open(sys.argv[1]))["bytes"])' "$work/out/spec-seed-meta.json")" -le 16000 ]; then
+  ok "spec-seed total size capped near 15KB default"
+else
+  bad "spec-seed total size capped near 15KB default"
 fi
 
 if [ ! -f "$work/out/spec-seed-files.txt" ]; then

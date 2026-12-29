@@ -17,7 +17,7 @@ cfg = json.load(open("opencode.json", encoding="utf-8"))
 assert cfg.get("compaction", {}).get("prune") is True, "compaction.prune must be true"
 agents = cfg.get("agent") or {}
 want = {
-    "factory-spec": (12, 15),
+    "factory-spec": (8, 12),
     "factory-build": (25, 30),
     "factory-fix": (15, 20),
 }

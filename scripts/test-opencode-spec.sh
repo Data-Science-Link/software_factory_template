@@ -197,7 +197,8 @@ else bad "prompt: tool rules (#88)"; fi
 # #125: template already embedded; glob/grep skip .factory/; prefer ≤8 reads when comments have a map.
 if grep -qF 'already embedded below in <template>' <<<"$pp" && grep -qF 'do not read or glob it' <<<"$pp" \
   && grep -qF 'ignore hidden dot-directories like .factory/' <<<"$pp" \
-  && grep -qF 'read at most 8 additional files' <<<"$pp" && grep -qF 'Step budget:' <<<"$pp"; then
+  && grep -qF 'read at most 3 additional' <<<"$pp" \
+  && grep -qF '<harness-preseed>' <<<"$pp" && grep -qF 'Step budget:' <<<"$pp"; then
   ok "prompt: embedded template + preseed/step budget (#125)"
 else bad "prompt: embedded template / preseed rules (#125)"; fi
 if ! grep -qF 'factory/specs/README.md,' <<<"$pp"; then ok "prompt: does not mandate factory/specs/README.md"
@@ -603,6 +604,22 @@ else bad "repair: stop after one retry"; cat "$work/repair_fail/opencode-calls.t
 if [ "$(cat "$work/good/opencode-calls.txt")" = 1 ] && grep -qx 'spec_repair_attempts=0' "$work/good/spec-meta.txt"; then
   ok "repair: a passing draft does not invoke the repair path"
 else bad "repair: good draft should not retry"; cat "$work/good/opencode-calls.txt" "$work/good/spec-meta.txt"; fi
+
+# Repair budget: per-issue target and $1 cap only (not 2x predicted run cap).
+export OC_ARTIFACT_DIR="$work/repair_cap_budget"
+mkdir -p "$OC_ARTIFACT_DIR"
+printf '{"prior_spend_usd":0,"cap_usd":1,"issue_target_usd":0.15,"predicted_cost_usd":0.033}\n' \
+  >"$OC_ARTIFACT_DIR/run-start.json"
+printf 'OpenCode-reported cost: $0.1025\n' >"$OC_ARTIFACT_DIR/usage-spent.md"
+set +e
+# shellcheck source=opencode-spec-repair.sh
+source "$root/scripts/opencode-spec-repair.sh"
+spec_repair_cost_ok "$OC_ARTIFACT_DIR/usage-spent.md" 2>"$work/repair_cap_budget.stderr"
+cap_rc=$?
+set -e
+if [ "$cap_rc" -eq 0 ] && ! grep -q 'run cap' "$work/repair_cap_budget.stderr"; then
+  ok "repair budget: high first-pass spend still allows continuation (no 2x run cap)"
+else bad "repair budget: run cap must not block spec continuation"; cat "$work/repair_cap_budget.stderr"; fi
 
 echo "Results: ${passed} passed, ${failed} failed"
 [ "$failed" -eq 0 ]
