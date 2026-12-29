@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Good `/oc` run quality scorecard** ([#363](https://github.com/Data-Science-Link/software_factory_template/issues/363)): [`scripts/opencode-run-quality.py`](scripts/opencode-run-quality.py) scores sanitized session exports from `$OC_RECORD_DIR/usage` and run records against pass@1, cost ≤ $0.15 and ≤ 2× predicted, `tokens_out` ≤ 4,000, cache hit ≥ 50%, no loops, agent job ≤ 120s spec / ≤ 240s build, and a surgical spec `## Files` diff. Spec/build/fix harness scripts write `run-quality.md` after metering and never fail the worker on a score. See [`docs/RUN_QUALITY.md`](docs/RUN_QUALITY.md).
+
 ### Fixed
 
 - **`factory-build` / `factory-fix` custom `prompt` replaced OpenCode `default.txt`** ([#363](https://github.com/Data-Science-Link/software_factory_template/issues/363); live `DeepSeek-V4-Flash-0731` loops on `perspectiverse` [#341](https://github.com/Data-Science-Link/perspectiverse/issues/341), runs 52370210044 and 52377406687): OpenCode v1.19.5 uses `input.agent.prompt ? [input.agent.prompt] : SystemPrompt.provider(...)`, so a short role prompt wiped the built-in tool-use and concision instructions. `opencode.json` now omits `prompt` on `factory-build` and `factory-fix` (keeping `steps`, `temperature: 0.6`, `limit.output: 8192`, `compaction.prune`, and `--agent factory-<role>`). Role rules stay in the user-message prefix. `factory-spec` keeps its short read-only prompt.

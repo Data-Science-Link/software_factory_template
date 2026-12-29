@@ -112,6 +112,13 @@ meter start .
 rc=0
 timeout -k 10 "$timeout_s" opencode run --pure --format default --agent factory-spec --model "deepinfra/${model}" "$prompt" >>"$log" 2>&1 || rc=$?
 meter end .
+record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
+quality_dir="$record_dir/usage"
+python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role spec \
+  --out-md "$OC_ARTIFACT_DIR/run-quality.md" --out-json "$OC_ARTIFACT_DIR/run-quality.json" \
+  >/dev/null || true
+[ -f "$OC_ARTIFACT_DIR/run-quality.md" ] || printf '%s\n' '## Run quality (session)' '' '(not measured)' >"$OC_ARTIFACT_DIR/run-quality.md"
+[ -f "$OC_ARTIFACT_DIR/run-quality.json" ] || printf '%s\n' '{"session":{"notes":"not measured","session_good":false}}' >"$OC_ARTIFACT_DIR/run-quality.json"
 [ "$rc" -eq 0 ] || echo "spec-run: opencode exited $rc (124 = stopped at the ${timeout_s}s limit); see opencode.log" >&2
 
 tree_note="unchanged"
@@ -129,5 +136,6 @@ printf 'worktree=%s\nopencode_exit=%s\n' "$tree_note" "$rc" >>"$OC_ARTIFACT_DIR/
 
 # Fail closed before upload if anything secret-looking is in what publish will read.
 bash "$here/opencode-artifact-scan.sh" "$OC_ARTIFACT_DIR/spec-comment.md" "$OC_ARTIFACT_DIR/spec-meta.txt" \
-  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md"
+  "$OC_ARTIFACT_DIR/usage-metrics.md" "$OC_ARTIFACT_DIR/opencode.log" "$OC_ARTIFACT_DIR/spec-draft.md" \
+  "$OC_ARTIFACT_DIR/run-quality.md" "$OC_ARTIFACT_DIR/run-quality.json"
 echo "spec-run: artifacts ready in $OC_ARTIFACT_DIR ($(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt"))"

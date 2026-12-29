@@ -1,0 +1,14 @@
+diff --git a/scripts/example.py b/scripts/example.py
+index 1111111..2222222 100644
+--- a/scripts/example.py
++++ b/scripts/example.py
+@@ -1 +1 @@
+-old
++new
+diff --git a/README.md b/README.md
+index 3333333..4444444 100644
+--- a/README.md
++++ b/README.md
+@@ -1 +1 @@
+-old
++new
