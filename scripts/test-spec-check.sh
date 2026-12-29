@@ -317,6 +317,16 @@ else
   failed=$((failed + 1))
 fi
 
+total=$((total + 1))
+if bash scripts/test-opencode-spec-verify-main.sh >/dev/null 2>&1; then
+  echo "PASS  opencode-spec-verify-main (#382)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  opencode-spec-verify-main (#382)"
+  bash scripts/test-opencode-spec-verify-main.sh 2>&1 | tail -5
+  failed=$((failed + 1))
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed, $total total"
 if [ "$failed" -gt 0 ]; then
