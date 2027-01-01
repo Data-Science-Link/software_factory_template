@@ -45,6 +45,7 @@ if [ "${OC_AGENT_RESULT:-}" != success ] || [ ! -s "$comment" ]; then
 fi
 
 bash "$P/opencode-artifact-scan.sh" "$comment"
-python3 "$P/opencode-spec-draft.py" check-comment "$comment" --issue "$OC_ISSUE_NUMBER"
+workspace="${GITHUB_WORKSPACE:-$(pwd)}"
+python3 "$P/opencode-spec-draft.py" check-comment "$comment" --issue "$OC_ISSUE_NUMBER" --repo-root "$workspace"
 post "$comment"
 echo "publish-spec: posted $(head -n 1 "$comment")"
