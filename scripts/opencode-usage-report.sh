@@ -26,9 +26,8 @@ mkdir -p "$(dirname "$out")"
   done
   echo
   echo "### Commands for phase 2 logging"
-  echo '- `opencode stats --models` — token totals'
   echo '- `opencode session list` — session ids'
-  echo '- `opencode export <sessionID> --sanitize` — redacted session JSON'
+  echo '- `opencode export <sessionID> --sanitize` — token totals (authoritative; written by run meter)'
 } >>"$out"
 
 bash "$here/opencode-artifact-scan.sh" "$out"

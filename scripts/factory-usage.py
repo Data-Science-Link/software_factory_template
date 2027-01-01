@@ -1,26 +1,76 @@
 #!/usr/bin/env python3
 """Parse OpenCode session exports and compute run totals."""
 
+import argparse
 import decimal
 import json
 import os
 import sys
-from collections import defaultdict
 
 # Set precision for decimal operations
 decimal.getcontext().prec = 10
 
 
+def fmt_tokens(n: int) -> str:
+    if n >= 1_000_000:
+        return f'{n / 1_000_000:.1f}M'
+    if n >= 1000:
+        s = f'{n / 1000:.1f}'
+        if s.endswith('.0'):
+            return f'{int(n / 1000)}.0K'
+        return f'{s}K'
+    return str(n)
+
+
+def fmt_cost(v) -> str:
+    if v is None:
+        return 'not measured'
+    return f'${float(v):.6f}'.rstrip('0').rstrip('.')
+
+
+def format_usage_markdown(output: dict) -> tuple[str, str | None]:
+    models = output.get('models') or []
+    if len(models) == 1:
+        model = models[0]
+    elif models:
+        model = ', '.join(models)
+    else:
+        model = 'unknown (not in export)'
+    tokens_in = int(output.get('tokens_in') or 0)
+    tokens_cached = int(output.get('tokens_cached') or 0)
+    tokens_out = int(output.get('tokens_out') or 0)
+    uncached_in = max(0, tokens_in - tokens_cached)
+    cost = output.get('opencode_cost_usd')
+    cost_display = 'not measured' if cost is None else fmt_cost(cost)
+    body = '\n'.join([
+        '## Token usage (opencode export)',
+        '',
+        f'- Model: {model}',
+        f'- Input tokens: {fmt_tokens(uncached_in)}',
+        f'- Output tokens: {fmt_tokens(tokens_out)}',
+        f'- Cache read: {fmt_tokens(tokens_cached)}',
+        f'- OpenCode-reported cost: {cost_display}',
+        '- Source: `opencode session export --sanitize` (via run meter)',
+    ])
+    return body, (f'OC_OPENCODE_COST={cost}' if cost is not None else None)
+
+
 def main():
-    # Get file paths from arguments or environment variable
-    file_paths = sys.argv[1:]
-    
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--markdown', action='store_true')
+    parser.add_argument('files', nargs='*')
+    args = parser.parse_args()
+
+    file_paths = list(args.files)
     if not file_paths:
         fixture_env = os.environ.get('OPENCODE_USAGE_FIXTURE')
         if not fixture_env:
             print('factory-usage: no inputs', file=sys.stderr)
             return 2
-        file_paths = fixture_env.split(':')
+        file_paths = [p for p in fixture_env.split(':') if p]
+    if not file_paths:
+        print('factory-usage: no inputs', file=sys.stderr)
+        return 2
     
     # Process each file and accumulate totals
     session_ids = set()
@@ -288,7 +338,16 @@ def main():
         'tokens_reasoning': totals['tokens_reasoning']
     }
     
-    # Print JSON output
+    if args.markdown:
+        uncached = max(0, output['tokens_in'] - output['tokens_cached'])
+        if uncached == 0 and output['tokens_out'] == 0:
+            return 1
+        body, cost_line = format_usage_markdown(output)
+        print(body)
+        if cost_line:
+            print(cost_line)
+        return 0
+
     print(json.dumps(output, sort_keys=True))
     return 0
 

@@ -40,12 +40,12 @@ reported="$(metric 'OpenCode-reported cost')"
 predicted="$(front predicted_cost_usd)"
 
 if [ -n "$t_in" ] && [ -n "$t_out" ]; then
-  tokens="${t_in} / ${t_cached:-0} / ${t_out} (opencode stats --models, as printed; in excludes cache reads)"
+  tokens="${t_in} / ${t_cached:-0} / ${t_out} (opencode export totals; input excludes cache reads)"
 else
   tokens="not available"
 fi
 if [[ "$reported" =~ ^\$[0-9] ]]; then
-  actual="${reported}"; method="provider_reported (OpenCode stats)"
+  actual="${reported}"; method="provider_reported (OpenCode export)"
 else
   # Run-record convention for unmetered runs: actual_cost_usd = 0 with cost_method not_measured.
   actual="\$0 (not measured)"; method="not_measured"

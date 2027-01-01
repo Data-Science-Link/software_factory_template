@@ -159,10 +159,10 @@ files="$(git diff --name-only HEAD~1 HEAD)"
 # 5. Comment body: script facts + labeled, defanged worker note.
 body="$OC_ARTIFACT_DIR/fix-comment.md"
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
-usage_block="$(cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s' '## Token usage (opencode stats)' '(not available)')"
-cost_line="Cost: not measured on DeepInfra (opencode stats unavailable)"
+usage_block="$(cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s' '## Token usage (opencode export)' '(not available)')"
+cost_line="Cost: not measured on DeepInfra (opencode session export unavailable)"
 reported="$(sed -n 's/^- OpenCode-reported cost: //p' "$usage_metrics" 2>/dev/null | head -n 1 || true)"
-if [[ "$reported" =~ ^\$[0-9] ]]; then cost_line="Cost: ${reported} on DeepInfra (OpenCode stats)"; fi
+if [[ "$reported" =~ ^\$[0-9] ]]; then cost_line="Cost: ${reported} on DeepInfra (OpenCode export)"; fi
 run_facts="$(OC_RUN_KIND=fix OC_ISSUE_NUMBER="$issue" OC_BRANCH="$branch" bash "$PRISTINE_DIR/opencode-run-facts.sh")"
 # Model text and command output: no fences, mentions or HTML comments can escape the blocks.
 block() { bash "$PRISTINE_DIR/opencode-text-block.sh" fence "$@"; }

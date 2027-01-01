@@ -1,69 +1,21 @@
 #!/usr/bin/env bash
-# Plain-markdown token usage from `opencode stats --models` (no TUI boxes, no secrets).
+# Plain-markdown token usage from sanitized opencode session exports (scripts/factory-usage.py).
 set -euo pipefail
-
 out="${1:-}"
-
-raw=""
-if [ -n "${OPENCODE_STATS_FIXTURE:-}" ] && [ -f "$OPENCODE_STATS_FIXTURE" ]; then
-  raw="$(cat "$OPENCODE_STATS_FIXTURE")"
-elif command -v opencode >/dev/null 2>&1; then
-  raw="$(opencode stats --models 2>&1)" || true
-fi
-
-field() {
-  local label=$1 v
-  set +o pipefail
-  v="$(printf '%s\n' "$raw" | grep -F "│${label}" | head -1 \
-    | sed -E 's/^[^│]*│[^│]*[[:space:]]+([^│]+)│.*$/\1/' \
-    | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
-  set -o pipefail
-  printf '%s' "$v"
-}
-
-input="$(field Input)"
-output="$(field Output)"
-cache_read="$(field "Cache Read")"
-set +o pipefail
-model_line="$(
-  printf '%s\n' "$raw" | grep -E '│[[:space:]]*deepinfra/' | head -1 \
-    | sed -E 's/^[[:space:]]*│[[:space:]]*([^│]+).*/\1/' \
-    | sed 's/[[:space:]]*$//'
-)"
-set -o pipefail
-if [ -n "$model_line" ]; then
-  model="$model_line"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+rec="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR:-}-record}"
+session_dir="${OC_USAGE_SESSION_DIR:-$rec/usage}"
+shopt -s nullglob
+paths=()
+if [ -n "${OPENCODE_USAGE_FIXTURE:-}" ]; then IFS=: read -ra paths <<<"$OPENCODE_USAGE_FIXTURE"; fi
+if [ ${#paths[@]} -eq 0 ]; then paths=("$session_dir"/session-*.json); fi
+NA=$'## Token usage (opencode export)\n\n(not available — no sanitized session exports in the run record yet)'
+if [ ${#paths[@]} -eq 0 ] || ! combined="$(python3 "$here/factory-usage.py" --markdown "${paths[@]}" 2>/dev/null)"; then
+  body="$NA"
 else
-  model="unknown (not in stats)"
+  body="$(printf '%s\n' "$combined" | sed '/^OC_OPENCODE_COST=/d')"
+  cost_var="$(printf '%s\n' "$combined" | grep '^OC_OPENCODE_COST=' || true)"
 fi
-
-cost="$(
-  printf '%s\n' "$raw" | grep -E '│[[:space:]]*Cost[[:space:]]+\$' \
-    | grep -vE '\$0\.00[[:space:]]*\│' | tail -1 \
-    | sed -E 's/.*(\$[0-9]+(\.[0-9]+)?).*/\1/' || true
-)"
-cost_display="${cost:-not measured}"
-
-if [ -n "$input" ]; then
-  body="## Token usage (opencode stats)
-
-- Model: ${model}
-- Input tokens: ${input}
-- Output tokens: ${output}
-- Cache read: ${cache_read}
-- OpenCode-reported cost: ${cost_display}
-- Source: \`opencode stats --models\`"
-else
-  body="## Token usage (opencode stats)
-
-(not available — \`opencode stats --models\` returned no parseable rows on this runner)"
-fi
-
-if [ -n "$out" ]; then
-  printf '%s\n' "$body" >"$out"
-fi
+[ -n "$out" ] && printf '%s\n' "$body" >"$out"
 printf '%s\n' "$body"
-
-if [ -n "$cost" ]; then
-  printf 'OC_OPENCODE_COST=%s\n' "$cost"
-fi
+if [ -n "${cost_var:-}" ]; then printf '%s\n' "$cost_var"; fi

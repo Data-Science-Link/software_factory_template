@@ -366,7 +366,7 @@ def usage(path: str | None) -> tuple[str, float | None]:
     toks = f"{m('Input tokens')} in / {m('Cache read')} cached / {m('Output tokens')} out"
     # #88: a session that ended early can leave empty stats; that is "not measured", never $0.
     if all(m(k) in ("0", "?") for k in ("Input tokens", "Output tokens")) and (not cost or float(cost.group(1)) == 0):
-        return toks + " (OpenCode stats empty)", None
+        return toks + " (session export empty)", None
     return toks, (float(cost.group(1)) if cost else None)
 
 

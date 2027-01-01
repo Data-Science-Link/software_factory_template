@@ -147,6 +147,12 @@ case "${OC_WORKER_TIMEOUT:-}" in '' | *[!0-9]*) ;; *) worker_timeout="$OC_WORKER
 meter_dir="$(mktemp -d)"
 cp "$here/opencode-run-meter.sh" "$here/deepinfra-cost.sh" "$meter_dir/"
 meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/opencode-run-meter.sh" "$@" || true; }
+usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
+refresh_usage_metrics() {
+  local finalize="${1:-0}"
+  if [ "$finalize" = 1 ]; then meter end .; else OC_METER_SKIP_KEY_SPEND=1 meter end .; fi
+  bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+}
 meter start .
 oc_rc=0
 timeout -k 15 "$worker_timeout" opencode run --pure --format default \
@@ -170,8 +176,7 @@ fi
 
 bash "$here/opencode-agent-stage-patch.sh" "${spec_copy:-}" "$spec_path" HEAD
 
-usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
-bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+refresh_usage_metrics 0
 
 {
   echo "# OpenCode agent summary"
@@ -184,7 +189,7 @@ bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
   echo "## Git diff stat"
   git diff --cached --stat || true
   echo
-  cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s\n' "## Token usage (opencode stats)" "(not captured)"
+  cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s\n' "## Token usage (opencode export)" "(not captured)"
 } >"$OC_ARTIFACT_DIR/summary.md"
 
 # Rewrite the meta file from the value read before the model ran (publish reads it).
@@ -282,7 +287,7 @@ $(verify_repair_prompt_suffix "$excerpt")"
         "repair changed pre-existing tests (see verify-repair-test-guard heuristic)"
       exit 1
     fi
-    bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+    refresh_usage_metrics 0
     bash "$here/opencode-text-block.sh" note "$log" >"$OC_ARTIFACT_DIR/worker-note.md" || true
   {
     echo "# OpenCode agent summary"
@@ -296,7 +301,7 @@ $(verify_repair_prompt_suffix "$excerpt")"
     echo "## Git diff stat"
     git diff --cached --stat || true
     echo
-    cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s\n' "## Token usage (opencode stats)" "(not captured)"
+    cat "$usage_metrics" 2>/dev/null || printf '%s\n\n%s\n' "## Token usage (opencode export)" "(not captured)"
   } >"$OC_ARTIFACT_DIR/summary.md"
     run_harness_verification
   fi
@@ -306,7 +311,7 @@ if evidence_failed "$OC_ARTIFACT_DIR/evidence.md" && [ -n "$verify_repair_skippe
 fi
 
 persist_verify_repair_attempts "$verify_repair_attempts"
-meter end .
+refresh_usage_metrics 1
 record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
 quality_dir="$record_dir/usage"
 record_agent_wall_seconds

@@ -123,7 +123,11 @@ PY
     done
     say "exported $(find "$art/usage" -name 'session-*.json' | wc -l | tr -d ' ') of $n session(s)"
     # 2. Key spend at end, after a short settle so the provider has counted the last calls.
-    if [ -f "$art/key-spend-start.txt" ]; then
+    # Intermediate capture passes OC_METER_SKIP_KEY_SPEND=1 so session exports refresh without
+    # re-sleeping on the provider settle window or overwriting the final end snapshot early.
+    if [ -n "${OC_METER_SKIP_KEY_SPEND:-}" ]; then
+      :
+    elif [ -f "$art/key-spend-start.txt" ]; then
       sleep "${OC_KEY_SPEND_SETTLE_SECONDS:-10}"
       e="$(key_spend)"
       if [ -n "$e" ]; then
