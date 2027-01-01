@@ -361,6 +361,96 @@ else
   failed=$((failed + 1))
 fi
 
+# #404: Verification path existence uses --repo-root; grep \\. escapes normalize to real paths.
+escaped="$fixtures_dir/pass-verification-escaped-grep-path.md"
+if [ -f "$escaped" ]; then
+  total=$((total + 1))
+  set +e
+  esc_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$escaped" 2>&1)"
+  esc_rc=$?
+  set -e
+  if [ "$esc_rc" -eq 0 ] && printf '%s\n' "$esc_out" | grep -q "^OK $escaped\$"; then
+    echo "PASS  pass-verification-escaped-grep-path (#404)"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  pass-verification-escaped-grep-path (exit $esc_rc)"
+    echo "$esc_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
+ws_ok="$tmp/pass-workspace-path.md"
+cat >"$ws_ok" <<'SPEC'
+<!-- factory-spec v1 -->
+---
+spec_version: 1
+issue: 1
+title: Verification path exists in workspace only
+status: draft
+complexity: simple
+complexity_reason: test
+risk: trivial
+work_type: code
+model: deepseek-ai/DeepSeek-V4-Flash-0731
+model_reason: test
+predicted_tokens_in: 1000
+predicted_tokens_cached: 800
+predicted_tokens_out: 100
+predicted_cost_usd: 0.001
+budget_cap_usd: 1.00
+price_table_version: 2026-11-01
+approved_by: null
+approved_at: null
+drafted_by: oc-spec-run
+---
+## Goal
+Check factory doc exists.
+
+## Files
+- Read: `README.md`
+
+## Acceptance Criteria
+- [ ] Doc exists.
+
+## Verification
+```bash
+test -f .factory/FACTORY.md
+```
+Expected: ok.
+
+## Out of Scope
+None.
+SPEC
+total=$((total + 1))
+set +e
+ws_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$ws_ok" 2>&1)"
+ws_rc=$?
+set -e
+if [ "$ws_rc" -eq 0 ] && printf '%s\n' "$ws_out" | grep -q "^OK $ws_ok\$"; then
+  echo "PASS  Verification path in repo root but not listed in Files (#404)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  workspace path allowed when file exists (#404)"
+  echo "$ws_out" | head -5
+  failed=$((failed + 1))
+fi
+
+ws_miss="$tmp/fail-workspace-missing.md"
+sed 's#\.factory/FACTORY\.md#does-not-exist-404.md#' "$ws_ok" >"$ws_miss"
+total=$((total + 1))
+set +e
+ws_miss_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$ws_miss" 2>&1)"
+ws_miss_rc=$?
+set -e
+if [ "$ws_miss_rc" -ne 0 ] && printf '%s\n' "$ws_miss_out" | grep -q 'not in the repo or the ## Files list'; then
+  echo "PASS  Verification path absent from workspace and Files (#404)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  workspace missing path (expected fail, got $ws_miss_rc)"
+  echo "$ws_miss_out" | head -5
+  failed=$((failed + 1))
+fi
+
 total=$((total + 1))
 if bash scripts/test-opencode-spec-verify-main.sh >/dev/null 2>&1; then
   echo "PASS  opencode-spec-verify-main (#382)"

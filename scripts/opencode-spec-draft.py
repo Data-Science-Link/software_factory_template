@@ -392,24 +392,15 @@ def prose_without_code(text: str) -> str:
     return out
 
 
-def checks(spec: str, issue: str) -> list[str]:
+def checks(spec: str, issue: str, repo_root: Path | None = None) -> list[str]:
     """Problems that stop a draft from being posted. Empty list = all checks passed."""
-    with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as fh:
-        fh.write(spec)
-        tmp = fh.name
-    try:
-        r = subprocess.run(
-            [sys.executable, str(HERE / "factory-spec-check.py"), tmp],
-            capture_output=True,
-            text=True,
+    sc = load("spec_check", "factory-spec-check.py")
+    errors = list(
+        sc.validate_text(
+            sc.strip_comment_wrapper(spec),
+            repo_root=repo_root or ROOT,
         )
-    finally:
-        Path(tmp).unlink(missing_ok=True)
-    errors = [ln.strip() for ln in (r.stderr or "").splitlines() if ln.strip() and not ln.startswith("LINT ")]
-    if r.returncode == 0:
-        errors = []
-    elif not errors:
-        errors = [f"factory-spec-check.py exited {r.returncode}"]
+    )
     if len(spec.encode()) > MAX_SPEC_BYTES:
         errors.append(f"spec is {len(spec.encode())} bytes (limit {MAX_SPEC_BYTES})")
     # HTML comments are banned in prose (template notes leak otherwise). Exact marker strings may
@@ -635,7 +626,8 @@ def cmd_build(a: argparse.Namespace) -> int:
             if pred is None:
                 problems.append(f"factory-predict-cost.py refused the spec: {err}")
             spec = assemble_spec(head, fm, tail)
-            problems += checks(spec, a.issue)
+            build_root = Path(getattr(a, "base", str(ROOT))).resolve()
+            problems += checks(spec, a.issue, repo_root=build_root)
             work_type_val = get_field(fm, "work_type")
             verify_flag, verr, verify_warn = verify_main.check_verify_main(
                 spec, work_type_val, base_dir,
@@ -718,7 +710,8 @@ def cmd_check_comment(a: argparse.Namespace) -> int:
     if get_field(fm, "status") != "draft" or get_field(fm, "approved_by") not in ("null", "") \
             or get_field(fm, "issue") != str(a.issue) or get_field(fm, "drafted_by") != "oc-spec-run":
         die("draft front matter must say status: draft, approved_by: null, drafted_by: oc-spec-run, this issue")
-    problems = checks(spec, str(a.issue))
+    repo_root = a.repo_root.resolve() if a.repo_root is not None else None
+    problems = checks(spec, str(a.issue), repo_root=repo_root)
     if problems:
         die("draft fails the checks: " + "; ".join(problems))
     return 0
@@ -794,6 +787,12 @@ def main() -> int:
     c = sub.add_parser("check-comment")
     c.add_argument("file")
     c.add_argument("--issue", required=True)
+    c.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Product checkout for Verification file paths (default: directory of this script's repo)",
+    )
     p = sub.add_parser("approve")
     p.add_argument("text")
     p.add_argument("--approved-by", required=True)
