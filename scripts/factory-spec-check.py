@@ -4,7 +4,7 @@
 Exit 0 when valid; exit 1 and print one miss per line on stderr when not.
 Checks front matter, exactly five ## sections in order (Goal, Files, Acceptance Criteria,
 Verification, Out of Scope), Files path policy, and Verification shell safety.
-Approved specs under factory/specs/ keep the legacy section layout (#393 grandfather).
+Approved legacy multi-section specs (any path, including issue comments) are grandfathered (#393).
 """
 from __future__ import annotations
 
@@ -47,6 +47,21 @@ FIVE_SECTIONS = (
     "Acceptance Criteria",
     "Verification",
     "Out of Scope",
+)
+# Pre-#393 layouts always included these; partial five-section drafts are not grandfathered.
+LEGACY_SECTION_MARKERS = frozenset(
+    {
+        "Outcome",
+        "Context",
+        "Scope",
+        "Bad inputs and edge cases",
+        "Worker prompt",
+        "Classification",
+        "Cost forecast",
+        "Manual steps for Michael",
+        "Dependencies",
+        "Design / approach",
+    }
 )
 
 COMPLEXITY_SET = frozenset({"simple", "standard", "complex"})
@@ -158,15 +173,27 @@ def is_spec_template_file(source: Path | None) -> bool:
     return source.name == "spec.md"
 
 
-def is_grandfathered_approved_spec(source: Path | None, fm: dict[str, Any] | None) -> bool:
-    """Approved specs under factory/specs/ skip the 5-section layout (#393)."""
-    if fm is None or fm.get("status") != "approved" or source is None:
+def is_grandfathered_approved_spec(
+    fm: dict[str, Any] | None,
+    body: str,
+) -> bool:
+    """Approved specs with the pre-#393 multi-section layout (files or issue comments).
+
+    New approved specs must use exactly the five-section contract. Legacy approved specs keep
+    the old section layout and skip layout enforcement only.
+    """
+    if fm is None or fm.get("status") != "approved":
         return False
-    try:
-        source.resolve().relative_to(ROOT / "factory" / "specs")
-    except ValueError:
+    headings = extract_headings(body)
+    if headings == list(FIVE_SECTIONS):
         return False
-    return True
+    if not headings:
+        return False
+    if any(h in LEGACY_SECTION_MARKERS for h in headings):
+        return True
+    if len(headings) > len(FIVE_SECTIONS):
+        return True
+    return False
 
 
 def raw_front_matter(text: str) -> str | None:
@@ -691,7 +718,7 @@ def lint_text(
         if fm and "__yaml_error__" not in fm and "__fm_incomplete__" not in fm
         else None
     )
-    grandfather = is_grandfathered_approved_spec(source, fm_ok)
+    grandfather = is_grandfathered_approved_spec(fm_ok, body)
     template_file = is_spec_template_file(source)
     check_sections(
         body,

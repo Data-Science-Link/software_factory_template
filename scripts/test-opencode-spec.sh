@@ -192,7 +192,7 @@ for msg in data.get("messages") or []:
 json.dump(data, open(sys.argv[2], "w"), indent=2)
 PY
 wrap() { { echo "Here is the spec."; cat "$1"; echo "<!-- end factory-spec -->"; } >"$2"; }
-specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name>
+specrun() { # name out-file [cost] [instruction] [labels-line] -> rc; artifacts in $work/<name>
   local art="$work/$1"; rm -rf "$art"; mkdir -p "$art"
   local export_fix="$fake_export" session_list=""
   case "${3:-}" in
@@ -201,6 +201,7 @@ specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name
   esac
   printf '# Issue #7\n\nBuild the hello doc.\n' >"$art/issue-context.md"
   : >"$art/issue-labels.txt"
+  if [ -n "${5:-}" ]; then printf '%s\n' "$5" >"$art/issue-labels.txt"; fi
   set +e
   (cd "$repo" && env PATH="$work/bin:$PATH" DEEPINFRA_API_KEY=fake-key-123 GH_TOKEN= GITHUB_TOKEN= \
     OC_INSTRUCTION="${4:-/oc spec keep it tiny}" OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" FAKE_OC_OUT="$2" \
@@ -235,6 +236,9 @@ if grep -qF 'already embedded below in <template>' <<<"$pp" && grep -qF 'do not 
 else bad "prompt: embedded template / preseed rules (#125)"; fi
 if ! grep -qF 'factory/specs/README.md,' <<<"$pp"; then ok "prompt: does not mandate factory/specs/README.md"
 else bad "prompt: still mandates README path"; fi
+if ! grep -qF '```yaml block' <<<"$pp" && grep -qF 'harness sets risk' <<<"$pp"; then
+  ok "prompt: no optional yaml risk block; harness owns risk (#393)"
+else bad "prompt: yaml risk block or harness risk rule (#393)"; fi
 if grep -qF 'Put boundaries in' <<<"$pp" && grep -qF '## Out of Scope' <<<"$pp"; then
   ok "prompt: Files lists exact paths only; exclusions go under Out of Scope (#64)"
 else bad "prompt: Files exact-paths rule (#64)"; fi
@@ -298,20 +302,48 @@ PY
 if grep -qx 'spec_comment_id=none' "$work/ctxout/context-meta.txt"; then ok "context step ignores the draft (bot author; status draft even from the owner)"
 else bad "context step picked up a draft"; cat "$work/ctxout/context-meta.txt"; fi
 
-# High risk: review goes to Michael.
-sed -e 's/^risk: normal$/risk: high/' -e 's/^complexity: standard$/complexity: complex/' \
+# #393: body-only draft + risk:high label -> harness sets risk high and Michael approval.
+cat >"$work/body-only-high.md" <<'EOF'
+<!-- factory-spec v1 -->
+## Goal
+Hello doc for #7.
+
+## Files
+- Create: `factory/x/hello.md`
+
+## Acceptance Criteria
+- [ ] File says hello.
+
+## Verification
+```bash
+cat factory/x/hello.md
+```
+Expected: hello.
+
+## Out of Scope
+Nothing else.
+EOF
+wrap "$work/body-only-high.md" "$work/out-body-high.txt"
+specrun bodyhigh "$work/out-body-high.txt" "" "/oc spec tiny" "risk:high"
+bh="$work/bodyhigh/spec-comment.md"
+if grep -q '^- Review: Michael (risk high)' "$bh" && grep -q '^- Approval: Michael only (risk high' "$bh" \
+  && grep -q '^risk: high$' "$work/bodyhigh/spec-draft.md"; then
+  ok "build: harness sets risk high from label on body-only draft -> Michael (#393)"
+else bad "build: harness risk from label (#393)"; head -12 "$bh"; grep '^risk:' "$work/bodyhigh/spec-draft.md" 2>/dev/null || true; fi
+
+# High risk + over-target prediction (complexity in model output still allowed).
+sed -e 's/^complexity: standard$/complexity: complex/' \
   -e 's/^model:.*/model:/' -e 's/^model_override_reason:.*/model_override_reason:/' -e 's/^model_reason:.*/model_reason:/' \
   tests/oc-spec/good-spec.md >"$work/high.md"
 wrap "$work/high.md" "$work/out-high.txt"
-specrun high "$work/out-high.txt"
+specrun high "$work/out-high.txt" "" "/oc spec tiny" "risk:high"
 if grep -q '^- Review: Michael (risk high)' "$work/high/spec-comment.md" && grep -q '^- Approval: Michael only (risk high' "$work/high/spec-comment.md"; then ok "build: risk high -> Michael reviews and approves"
 else bad "build: high-risk reviewer"; head -8 "$work/high/spec-comment.md"; fi
 hc="$work/high/spec-comment.md"
 if sed -n 2p "$hc" | grep -q "^\*\*Over \$0\.15 target: needs Michael's approval\*\* (predicted build \$0\.1780)" \
-  && grep -q '^- Note: the issue has no risk:high label, so this spec run used Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo' "$hc" \
   && ! grep -q '^over_target_approved_by:' "$hc" && ! grep -q 'Over \$0.15 target' "$work/good/spec-comment.md"; then
-  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'; Qwen-drafted high risk noted"
-else bad "build: over-target line / Qwen note"; head -14 "$hc"; fi
+  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'"
+else bad "build: over-target line"; head -14 "$hc"; fi
 
 # Failing drafts: no draft posted, failures listed, the spec marker defanged in the note.
 sed '/^```bash$/,/^```$/d' tests/oc-spec/good-spec.md >"$work/nover.md"

@@ -34,6 +34,30 @@ if [ "$rc" -eq 0 ] && [ "$(meta approved spec_comment_id)" = 102 ] \
   ok "approved owner spec found (text before marker dropped; non-owner, draft and /oc comments skipped)"
 else bad "approved owner spec found"; fi
 
+# Legacy multi-section approved spec in an owner comment (build-context validates via spec-check, #393).
+"$py" - "$work/legacy-spec.json" <<'PY'
+import json, sys
+from pathlib import Path
+text = Path("factory/specs/issue-58.md").read_text(encoding="utf-8")
+d = {
+    "issue": {"number": 7, "title": "Legacy approved spec", "body": "Build it.", "html_url": "https://github.com/o/r/issues/7"},
+    "comments": [{
+        "id": 801,
+        "author_association": "OWNER",
+        "user": {"login": "Data-Science-Link"},
+        "created_at": "2026-11-02T11:00:00Z",
+        "body": "Approved spec for #7 (legacy layout).\n\n" + text,
+    }],
+}
+json.dump(d, open(sys.argv[1], "w"))
+PY
+build legacy-spec "$work/legacy-spec.json"
+if [ "$rc" -eq 0 ] && [ "$(meta legacy-spec spec_comment_id)" = 801 ] \
+  && [ -f "$work/legacy-spec/spec.md" ] && grep -q '^## Outcome' "$work/legacy-spec/spec.md" \
+  && python3 scripts/factory-spec-check.py "$work/legacy-spec/spec.md" >/dev/null 2>&1; then
+  ok "legacy approved spec comment passes build-context and spec-check (#393)"
+else bad "legacy approved spec comment (#393)"; cat "$work/legacy-spec.log" 2>/dev/null | tail -8; fi
+
 for case in draft-only non-owner no-spec; do
   build "$case" "tests/oc-context/$case.json"
   if [ "$rc" -eq 0 ] && [ "$(meta "$case" spec_comment_id)" = none ] \

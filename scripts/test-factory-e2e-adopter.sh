@@ -172,11 +172,27 @@ fi
 spec_ok="$tmpdir/spec-ok.md"
 spec_bad="$tmpdir/spec-bad.md"
 cat >"$spec_ok" <<'EOF'
+<!-- factory-spec v1 -->
 ---
+spec_version: 1
 issue: 182
 title: Update app entrypoint
-risk: trivial
+status: approved
 complexity: simple
+complexity_reason: e2e adopter fixture
+risk: trivial
+work_type: code
+model: deepseek-ai/DeepSeek-V4-Flash-0731
+model_reason: fixture
+predicted_tokens_in: 1000
+predicted_tokens_cached: 800
+predicted_tokens_out: 100
+predicted_cost_usd: 0.001
+budget_cap_usd: 1.00
+price_table_version: 2026-11-02
+approved_by: grok-bot
+approved_at: 2026-11-02T12:00:00Z
+drafted_by: grok-bot
 ---
 ## Goal
 Touch the sample product file after factory adoption.
@@ -198,11 +214,27 @@ Do not change factory scripts.
 EOF
 
 cat >"$spec_bad" <<'EOF'
+<!-- factory-spec v1 -->
 ---
+spec_version: 1
 issue: 182
 title: Forbidden factory script
-risk: normal
+status: approved
 complexity: standard
+complexity_reason: e2e adopter fixture
+risk: normal
+work_type: code
+model: deepseek-ai/DeepSeek-V4-Flash-0731
+model_reason: fixture
+predicted_tokens_in: 1000
+predicted_tokens_cached: 800
+predicted_tokens_out: 100
+predicted_cost_usd: 0.001
+budget_cap_usd: 1.00
+price_table_version: 2026-11-02
+approved_by: grok-bot
+approved_at: 2026-11-02T12:00:00Z
+drafted_by: grok-bot
 ---
 ## Goal
 Product specs must not create factory scripts locally.

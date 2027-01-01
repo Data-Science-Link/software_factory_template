@@ -102,10 +102,9 @@ Harness rules (a draft that fails them is not posted):
   pipefail. For absence checks use ! rg ... or rg ... || true, not bare rg/grep.
 - "## Files": backticked repo paths only (e.g. "- Create: `scripts/foo.sh`"). Put boundaries in
   "## Out of Scope", not as exclusion bullets under Files.
-- Optional: you may add a tiny ```yaml block after the marker with only complexity, risk,
-  work_type and complexity_reason if you need non-default routing; otherwise the harness defaults
-  apply.
 - No @mentions; keep the spec under 30 KB. Stay inside the build worker path policy (below).
+  The harness sets risk from the issue's risk:high label or a leading `risk: high` guidance token
+  (#153); do not try to set risk yourself.
 
 Output: no planning narration. Begin with <!-- factory-spec v1 -->, then the five sections, then
 <!-- end factory-spec -->. Do not wrap the spec in an outer markdown code fence (#360).

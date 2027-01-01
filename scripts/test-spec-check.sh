@@ -191,23 +191,24 @@ else
   failed=$((failed + 1))
 fi
 
-# Grandfather: approved specs under factory/specs/ without the section still pass (#106).
-legacy="factory/specs/issue-33.md"
-if [ -f "$legacy" ]; then
+# Grandfather: approved legacy multi-section specs (files or comment text, #393).
+for legacy in factory/specs/issue-33.md factory/specs/issue-58.md factory/specs/issue-61.md \
+              factory/specs/issue-145.md factory/specs/issue-318.md; do
+  if [ ! -f "$legacy" ]; then continue; fi
   total=$((total + 1))
   set +e
   legacy_out="$(python3 scripts/factory-spec-check.py "$legacy" 2>&1)"
   legacy_rc=$?
   set -e
   if [ "$legacy_rc" -eq 0 ] && printf '%s\n' "$legacy_out" | grep -q "^OK $legacy\$"; then
-    echo "PASS  legacy approved factory/specs (no Bad inputs section grandfathered)"
+    echo "PASS  legacy approved spec $(basename "$legacy")"
     passed=$((passed + 1))
   else
-    echo "FAIL  legacy approved factory/specs (expected OK, got $legacy_rc)"
+    echo "FAIL  legacy approved spec $(basename "$legacy") (expected OK, got $legacy_rc)"
     echo "$legacy_out" | head -5
     failed=$((failed + 1))
   fi
-fi
+done
 
 # Unquoted colon in title: auto-normalized (#189).
 colon_fixture="$fixtures_dir/pass-title-unquoted-colon.md"

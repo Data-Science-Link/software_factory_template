@@ -20,8 +20,9 @@ set +e
 ok_output="$(python3 scripts/spec-template-drift-check.py 2>&1)"
 ok_rc=$?
 set -e
-if [ "$ok_rc" -eq 0 ] && printf '%s\n' "$ok_output" | grep -q '^template sections OK:'; then
-  echo "PASS  spec-template-drift (template sections match contract)"
+if [ "$ok_rc" -eq 0 ] && printf '%s\n' "$ok_output" | grep -q '^template sections OK:' \
+  && printf '%s\n' "$ok_output" | grep -q '^price_table_version OK:'; then
+  echo "PASS  spec-template-drift (template sections + models.yaml price_table_version)"
   passed=$((passed + 1))
 else
   echo "FAIL  spec-template-drift (expected exit 0 and template sections OK, got exit $ok_rc)"

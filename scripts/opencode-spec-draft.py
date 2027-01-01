@@ -246,7 +246,7 @@ def assemble_spec(head: list[str], fm: list[str], tail: list[str]) -> str:
     return "\n".join(head + ["---"] + fm + tail)
 
 
-def default_front_matter(issue: str, context_path: str | None) -> list[str]:
+def default_front_matter(issue: str, context_path: str | None, *, harness_risk: str) -> list[str]:
     title = title_from_context(context_path, issue)
     return [
         f"spec_version: 1",
@@ -255,7 +255,7 @@ def default_front_matter(issue: str, context_path: str | None) -> list[str]:
         "status: draft",
         "complexity: simple",
         "complexity_reason: classified by the spec worker",
-        "risk: normal",
+        f"risk: {harness_risk}",
         "work_type: code",
         "model:",
         "model_override_reason:",
@@ -493,13 +493,17 @@ def cmd_build(a: argparse.Namespace) -> int:
             spec = None
     if spec is not None:
         head, fm, tail = split_spec(spec)
+        harness_risk = "high" if high else "normal"
         if not fm:
-            fm = default_front_matter(str(a.issue), getattr(a, "context", None))
+            fm = default_front_matter(
+                str(a.issue), getattr(a, "context", None), harness_risk=harness_risk
+            )
             spec = "\n".join(head + ["---"] + fm + ["---"] + tail)
             head, fm, tail = split_spec(spec)
         for key, val in (("issue", a.issue), ("status", "draft"), ("approved_by", "null"),
                          ("approved_at", "null"), ("drafted_by", "oc-spec-run")):
             fm = set_field(fm, key, val)
+        fm = set_field(fm, "risk", harness_risk)
         fm = del_field(fm, "over_target_approved_by")  # only Michael's approval sets it
         fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
         if pred is None:
