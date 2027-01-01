@@ -474,7 +474,7 @@ Tree: 0b9c0ba41281
 ```
 <!-- factory-verification:end -->
 
-## Token usage (opencode stats)
+## Token usage (opencode export)
 
 Cost: $0.01 on DeepInfra (old)
 EOF
@@ -488,7 +488,7 @@ EOF
   ! grep -qF 'FAIL: 1 command' <<<"$body" || { echo "FAIL: stale round-1 fail"; return 1; }
   grep -qF 'Result: PASS: every command exited 0' <<<"$body" \
     && grep -qF 'Quotes from approval stay here.' <<<"$body" \
-    && grep -qF '## Token usage (opencode stats)' <<<"$body" \
+    && grep -qF '## Token usage (opencode export)' <<<"$body" \
     && [ "$(grep -c '<!-- factory-verification:start -->' <<<"$body")" -eq 1 ]
 }
 

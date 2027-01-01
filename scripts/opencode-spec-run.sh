@@ -168,8 +168,14 @@ session_id="$(python3 "$here/opencode-run-jsonl.py" session-id "$jsonl" 2>/dev/n
 
 run_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-}/actions/runs/${GITHUB_RUN_ID:-0}"
 repair_attempts=0
+usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
+refresh_usage_metrics() {
+  local finalize="${1:-0}"
+  if [ "$finalize" = 1 ]; then meter end .; else OC_METER_SKIP_KEY_SPEND=1 meter end .; fi
+  bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+}
 build_draft() {
-  bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
+  refresh_usage_metrics 0
   build_args=(build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR"
     --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url"
     --context "$context_file" --guidance="$guidance" --base "$(git rev-parse --show-toplevel)")
@@ -184,8 +190,7 @@ if [ "$draft_status" = failed ] && [ -s "$OC_ARTIFACT_DIR/spec-problems.txt" ]; 
   if grep -q 'no spec between the factory-spec marker' "$OC_ARTIFACT_DIR/spec-problems.txt" 2>/dev/null; then
     no_spec=1
   fi
-  usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
-  bash "$here/opencode-capture-usage.sh" "$usage_metrics" >/dev/null || true
+  refresh_usage_metrics 0
   repair_skipped=""
   if ! spec_repair_cost_ok "$usage_metrics"; then
     repair_skipped="would exceed per-issue target or cost cap"
@@ -233,7 +238,7 @@ json.dump(data, open(path, "w"), indent=2, sort_keys=True)
 PY
 }
 write_spec_repair_attempts
-meter end .
+refresh_usage_metrics 0
 record_dir="${OC_RECORD_DIR:-${OC_ARTIFACT_DIR%/}-record}"
 quality_dir="$record_dir/usage"
 python3 "$here/opencode-run-quality.py" --session-dir "$quality_dir" --record-dir "$record_dir" --role spec \
@@ -248,7 +253,7 @@ if [ "$(git status --porcelain=v1 --untracked-files=all | sha256sum)" != "$befor
   echo "spec-run: $tree_note" >&2
 fi
 
-bash "$here/opencode-capture-usage.sh" "$OC_ARTIFACT_DIR/usage-metrics.md" >/dev/null || true
+refresh_usage_metrics 1
 write_spec_repair_attempts
 printf 'worktree=%s\nopencode_exit=%s\nspec_repair_attempts=%s\n' "$tree_note" "$rc" "$repair_attempts" >>"$OC_ARTIFACT_DIR/spec-meta.txt"
 

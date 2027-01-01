@@ -30,7 +30,18 @@ FAKE_KEY="fake-deepinfra-key-overlay-$RANDOM$RANDOM"
 mkdir -p "$work/bin"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_overlay"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:?}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac
 mkdir -p factory/x
 echo hello >factory/x/hello.md
 printf '## What I changed and why\n- Added factory/x/hello.md\n'
@@ -111,7 +122,7 @@ cp "$work/ctx/"* "$art/"
 set +e
 (
   cd "$adopter"
-  PATH="$work/bin:$PATH" FAKE_STATS="$root/tests/opencode-capture-usage/stats-normal.txt" \
+  PATH="$work/bin:$PATH" FAKE_EXPORT_PATH="$root/tests/factory-usage/opencode-export-session-1.json" \
     OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" \
     DEEPINFRA_API_KEY="$FAKE_KEY" OC_VERIFY_SANDBOX=none \
     bash "$FACTORY_TEMPLATE_DIR/scripts/opencode-agent-run.sh"
@@ -233,7 +244,18 @@ mkdir -p "$art2"
 cp "$work/ctx/"* "$art2/"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_overlay"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:?}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac
 mkdir -p factory/x
 echo tracked-edit >factory/x/hello.md
 # Edit a tracked, non-protected script comment so the template-repo patch keeps it.

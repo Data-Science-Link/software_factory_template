@@ -116,7 +116,25 @@ cat >"$work/bin/opencode" <<'OC'
 # Fake OpenCode: NDJSON for --format json; prints canned output into the harness log via jsonl append.
 case "${1:-}" in
   run) ;;
-  stats|session|export) exit 0 ;;
+  session)
+    shift
+    if [ "${1:-}" = list ]; then
+      if [ -n "${FAKE_SESSION_LIST:-}" ]; then printf '%s' "$FAKE_SESSION_LIST"; else
+        printf '[{"id":"%s"}]\n' "${OC_FAKE_SESSION_ID:-ses_fake_spec}"
+      fi
+      exit 0
+    fi
+    exit 0
+    ;;
+  export)
+    shift
+    shift # session id
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    if [ -n "${FAKE_EXPORT_FIXTURE:-}" ] && [ -f "$FAKE_EXPORT_FIXTURE" ]; then cat "$FAKE_EXPORT_FIXTURE"
+    else printf '{}\n'; fi
+    exit 0
+    ;;
+  stats) exit 0 ;;
   *) exit 0 ;;
 esac
 shift
@@ -161,23 +179,33 @@ if [ -n "${FAKE_OC_CFG:-}" ]; then
 fi
 OC
 chmod +x "$work/bin/opencode"
-mkstats() { # cost -> stats file
-  sed "s/\\\$0.0028/\\\$$1/" tests/opencode-capture-usage/stats-normal.txt | sed 's/V4-Flash-0731/V4-Pro-0813/' >"$work/stats-$1.txt"
-}
-mkstats 0.0712; mkstats 1.5000
-# #88: a session that ended early: every token count 0 and cost $0.0000.
-sed -E 's/(17\.3K|1\.2K|103\.2K)/0/g; s/\$0\.0028/$0.0000/' tests/opencode-capture-usage/stats-normal.txt \
-  | sed 's/V4-Flash-0731/V4-Pro-0813/' >"$work/stats-zero.txt"
+fake_export="$root/tests/opencode-spec/fake-export-flash.json"
+high_export="$work/export-high-cost.json"
+python3 - "$fake_export" "$high_export" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+data["info"]["cost"] = 1.5
+for msg in data.get("messages") or []:
+    info = msg.get("info") or {}
+    if info.get("role") == "assistant":
+        info["cost"] = 1.5
+json.dump(data, open(sys.argv[2], "w"), indent=2)
+PY
 wrap() { { echo "Here is the spec."; cat "$1"; echo "<!-- end factory-spec -->"; } >"$2"; }
 specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name>
   local art="$work/$1"; rm -rf "$art"; mkdir -p "$art"
+  local export_fix="$fake_export" session_list=""
+  case "${3:-}" in
+    1.5000|high|"$high_export") export_fix="$high_export" ;;
+    zero) export_fix=""; session_list='[]' ;;
+  esac
   printf '# Issue #7\n\nBuild the hello doc.\n' >"$art/issue-context.md"
   : >"$art/issue-labels.txt"
   set +e
   (cd "$repo" && env PATH="$work/bin:$PATH" DEEPINFRA_API_KEY=fake-key-123 GH_TOKEN= GITHUB_TOKEN= \
     OC_INSTRUCTION="${4:-/oc spec keep it tiny}" OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" FAKE_OC_OUT="$2" \
     FAKE_OC_CALLS="$art/opencode-calls.txt" FAKE_OC_OUT2="${FAKE_OC_OUT2:-}" \
-    OPENCODE_STATS_FIXTURE="$work/stats-${3:-0.0712}.txt" GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=4242 \
+    FAKE_EXPORT_FIXTURE="$export_fix" FAKE_SESSION_LIST="$session_list" GITHUB_REPOSITORY=o/r GITHUB_RUN_ID=4242 \
     FAKE_OC_CFG="$art.cfg" bash scripts/opencode-spec-run.sh) >"$art.log" 2>&1
   rc=$?
   set -e
@@ -250,7 +278,7 @@ if python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["permission"]; sy
   ok "spec-run config: bash kept as an all-deny map, doom_loop denied, edit denied (#88)"
 else bad "spec-run config (#88)"; cat "$work/good.cfg" 2>/dev/null || true; fi
 specrun zero "$work/out-good.txt" zero
-if grep -q 'cost not measured' "$work/zero/spec-comment.md" && grep -q 'OpenCode stats empty' "$work/zero/spec-comment.md" \
+if grep -q 'cost not measured' "$work/zero/spec-comment.md" && grep -q 'session export empty' "$work/zero/spec-comment.md" \
   && ! grep -q '\$0\.0000' "$work/zero/spec-comment.md"; then ok "build: empty OpenCode stats say 'not measured', never \$0.0000 (#88)"
 else bad "build: zero stats (#88)"; grep -n 'Spec run' "$work/zero/spec-comment.md" || true; fi
 if draft check-comment "$c" --issue 7 >/dev/null 2>&1; then ok "check-comment: the draft passes the publish re-check"
