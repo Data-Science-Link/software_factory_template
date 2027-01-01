@@ -210,6 +210,42 @@ for legacy in factory/specs/issue-33.md factory/specs/issue-58.md factory/specs/
   fi
 done
 
+# Legacy approved specs still enforce Files path policy (forbidden owner path).
+forbid_legacy="$fixtures_dir/fail-files-forbidden-path.md"
+if [ -f "$forbid_legacy" ]; then
+  total=$((total + 1))
+  set +e
+  forbid_out="$(python3 scripts/factory-spec-check.py "$forbid_legacy" 2>&1)"
+  forbid_rc=$?
+  set -e
+  if [ "$forbid_rc" -ne 0 ] && printf '%s\n' "$forbid_out" | grep -qi 'opencode.json'; then
+    echo "PASS  legacy approved spec with opencode.json in Files fails path policy"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  legacy approved forbidden path (expected fail on opencode.json, got $forbid_rc)"
+    echo "$forbid_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
+# Post-cutover approved spec with six sections is not grandfathered.
+six_fix="$fixtures_dir/fail-six-section-new-approved.md"
+if [ -f "$six_fix" ]; then
+  total=$((total + 1))
+  set +e
+  six_out="$(python3 scripts/factory-spec-check.py "$six_fix" 2>&1)"
+  six_rc=$?
+  set -e
+  if [ "$six_rc" -ne 0 ] && printf '%s\n' "$six_out" | grep -q 'exactly 5 sections'; then
+    echo "PASS  post-cutover six-section approved spec fails section count"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  six-section new approved (expected section error, got $six_rc)"
+    echo "$six_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
 # Unquoted colon in title: auto-normalized (#189).
 colon_fixture="$fixtures_dir/pass-title-unquoted-colon.md"
 if [ -f "$colon_fixture" ]; then

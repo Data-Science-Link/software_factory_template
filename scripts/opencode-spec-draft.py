@@ -58,6 +58,11 @@ SPEC_MODEL_RULE_HIGH = {"work_type": "spec", "risk": "high"}
 # Fails closed: no issue context, or no label list to check -> high (V4 Pro).
 RISK_HIGH_LABEL = "risk:high"
 GUIDANCE_HIGH_RE = re.compile(r"\Arisk:[ \t]*high(?![\w-])", re.I)
+WORKER_COMPLEXITY = frozenset({"simple", "standard", "complex"})
+WORKER_WORK_TYPE = frozenset({"code", "docs", "spec", "review", "data"})
+LABEL_COMPLEXITY_RE = re.compile(r"^complexity:(simple|standard|complex)$", re.I)
+LABEL_WORK_TYPE_RE = re.compile(r"^work_type:(code|docs|spec|review|data)$", re.I)
+SPEC_META_BLOCK = re.compile(r"^```spec-meta\s*\n(.*?)^```[ \t]*$", re.M | re.S)
 # Spec-run token prior when models.yaml has no token_priors.spec (owner-only file).
 DEFAULT_SPEC_PRIOR = {"tokens_in": 150000, "tokens_cached_fraction": 0.80, "tokens_out": 12000}
 DEFAULT_TARGET_USD = 0.15
@@ -209,6 +214,96 @@ def get_field(fm: list[str], key: str) -> str:
     return ""
 
 
+def read_label_list(path: str | None) -> list[str]:
+    if not path or not Path(path).is_file():
+        return []
+    return [ln.strip() for ln in Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+            if ln.strip()]
+
+
+def routing_hints_from_labels(labels: list[str]) -> tuple[str | None, str | None]:
+    complexity: str | None = None
+    work_type: str | None = None
+    for label in labels:
+        m = LABEL_COMPLEXITY_RE.match(label.strip())
+        if m:
+            complexity = m.group(1).lower()
+        m = LABEL_WORK_TYPE_RE.match(label.strip())
+        if m:
+            work_type = m.group(1).lower()
+    return complexity, work_type
+
+
+def parse_spec_meta_block(tail: list[str]) -> tuple[dict[str, str], list[str]]:
+    text = "\n".join(tail).lstrip("\n")
+    if not text:
+        return {}, tail
+    m = SPEC_META_BLOCK.search(text)
+    if not m:
+        return {}, tail
+    meta: dict[str, str] = {}
+    for line in m.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" in line:
+            key, _, val = line.partition(":")
+            meta[key.strip()] = val.strip()
+    rest = (text[: m.start()] + text[m.end() :]).strip("\n")
+    return meta, (rest.split("\n") if rest else [])
+
+
+def scan_routing_literals(text: str) -> tuple[str | None, str | None]:
+    complexity: str | None = None
+    work_type: str | None = None
+    m = re.search(r"^complexity:\s*(\S+)", text, re.M)
+    if m:
+        complexity = m.group(1).strip("'\"")
+    m = re.search(r"^work_type:\s*(\S+)", text, re.M)
+    if m:
+        work_type = m.group(1).strip("'\"")
+    return complexity, work_type
+
+
+def resolve_worker_routing(
+    fm: list[str],
+    meta_block: dict[str, str],
+    labels: list[str],
+    *,
+    tail_text: str = "",
+) -> tuple[str | None, str | None, str | None]:
+    """Return (complexity, work_type, error_message). Issue labels override the worker."""
+    complexity = get_field(fm, "complexity") if fm else ""
+    work_type = get_field(fm, "work_type") if fm else ""
+    if not complexity and meta_block.get("complexity"):
+        complexity = meta_block["complexity"].strip()
+    if not work_type and meta_block.get("work_type"):
+        work_type = meta_block["work_type"].strip()
+    if not complexity or not work_type:
+        sc, sw = scan_routing_literals(tail_text)
+        complexity = complexity or sc or ""
+        work_type = work_type or sw or ""
+    lc, lw = routing_hints_from_labels(labels)
+    if lc:
+        complexity = lc
+    if lw:
+        work_type = lw
+    problems: list[str] = []
+    if complexity not in WORKER_COMPLEXITY:
+        problems.append(
+            "the worker must declare complexity (simple|standard|complex) in YAML front matter "
+            "or a ```spec-meta fence after the marker"
+        )
+    if work_type not in WORKER_WORK_TYPE:
+        problems.append(
+            "the worker must declare work_type (code|docs|spec|review|data) in YAML front matter "
+            "or a ```spec-meta fence after the marker"
+        )
+    if problems:
+        return None, None, "; ".join(problems)
+    return complexity, work_type, None
+
+
 def yq(text: str) -> str:
     return "'" + str(text).replace("'", "''") + "'"
 
@@ -253,10 +348,8 @@ def default_front_matter(issue: str, context_path: str | None, *, harness_risk: 
         f"issue: {issue}",
         f"title: {yq(title)}",
         "status: draft",
-        "complexity: simple",
         "complexity_reason: classified by the spec worker",
         f"risk: {harness_risk}",
-        "work_type: code",
         "model:",
         "model_override_reason:",
         "model_reason:",
@@ -407,6 +500,19 @@ OUTER_FENCE_OPEN = re.compile(r"^```(?:markdown|md|yaml)?[ \t]*$", re.I)
 OUTER_FENCE_CLOSE = re.compile(r"^```[ \t]*$")
 
 
+def normalize_body_only_yaml(head: list[str], fm: list[str], tail: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """If YAML front matter sits behind a stray outer fence (#360), re-split."""
+    if fm:
+        return head, fm, tail
+    joined = "\n".join(tail).lstrip("\n")
+    if not joined:
+        return head, fm, tail
+    stripped = strip_outer_fence(joined)
+    if stripped.lstrip().startswith("---"):
+        return split_spec(MARKER + "\n" + stripped.lstrip() + "\n")
+    return head, fm, tail
+
+
 def strip_outer_fence(inner: str) -> str:
     """Drop one outer ``` / ```markdown / ```md / ```yaml fence wrapping the spec body."""
     lines = inner.replace("\r\n", "\n").split("\n")
@@ -493,30 +599,51 @@ def cmd_build(a: argparse.Namespace) -> int:
             spec = None
     if spec is not None:
         head, fm, tail = split_spec(spec)
+        head, fm, tail = normalize_body_only_yaml(head, fm, tail)
+        tail_text = "\n".join(tail)
+        meta_block, tail = parse_spec_meta_block(tail)
+        label_path = getattr(a, "labels", None)
+        if not label_path:
+            ctx = getattr(a, "context", None)
+            if ctx:
+                label_path = str(Path(ctx).parent / "issue-labels.txt")
+        labels = read_label_list(label_path)
+        complexity, work_type, routing_err = resolve_worker_routing(
+            fm, meta_block, labels, tail_text=tail_text
+        )
         harness_risk = "high" if high else "normal"
         if not fm:
             fm = default_front_matter(
                 str(a.issue), getattr(a, "context", None), harness_risk=harness_risk
             )
-            spec = "\n".join(head + ["---"] + fm + ["---"] + tail)
-            head, fm, tail = split_spec(spec)
+        if routing_err:
+            problems.append(routing_err)
+        else:
+            fm = set_field(fm, "complexity", complexity or "")
+            fm = set_field(fm, "work_type", work_type or "")
+            if not get_field(fm, "complexity_reason"):
+                fm = set_field(fm, "complexity_reason", "classified by the spec worker")
+        spec = "\n".join(head + ["---"] + fm + ["---"] + tail)
+        head, fm, tail = split_spec(spec)
         for key, val in (("issue", a.issue), ("status", "draft"), ("approved_by", "null"),
                          ("approved_at", "null"), ("drafted_by", "oc-spec-run")):
             fm = set_field(fm, key, val)
         fm = set_field(fm, "risk", harness_risk)
         fm = del_field(fm, "over_target_approved_by")  # only Michael's approval sets it
-        fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
-        if pred is None:
-            problems.append(f"factory-predict-cost.py refused the spec: {err}")
-        spec = assemble_spec(head, fm, tail)
-        problems += checks(spec, a.issue)
-        work_type = get_field(fm, "work_type")
-        verify_flag, verr, verify_warn = verify_main.check_verify_main(
-            spec, work_type, base_dir, timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
-        fm = set_field(fm, "verification_fails_on_main", verify_flag)
-        spec = assemble_spec(head, fm, tail)
-        if verr:
-            problems.append(verr)
+        if not routing_err:
+            fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
+            if pred is None:
+                problems.append(f"factory-predict-cost.py refused the spec: {err}")
+            spec = assemble_spec(head, fm, tail)
+            problems += checks(spec, a.issue)
+            work_type_val = get_field(fm, "work_type")
+            verify_flag, verr, verify_warn = verify_main.check_verify_main(
+                spec, work_type_val, base_dir,
+                timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
+            fm = set_field(fm, "verification_fails_on_main", verify_flag)
+            spec = assemble_spec(head, fm, tail)
+            if verr:
+                problems.append(verr)
     if run_cost is not None and run_cost > cap:
         problems.append(f"this spec run cost ${run_cost:.4f}, above the ${cap:.2f} cap; not posted as a draft")
     run_line = (f"- Spec run: {run_model} ({rule}, set by the harness), tokens {toks}, cost "
@@ -654,6 +781,7 @@ def main() -> int:
                               help="issue comments JSON (GitHub REST shape); repeatable; missing file ignored")
     b = sub.add_parser("build")
     b.add_argument("--context")
+    b.add_argument("--labels", help="issue-labels.txt, one label per line (default: beside --context)")
     b.add_argument("--guidance", default="")
     b.add_argument("--log", required=True)
     b.add_argument("--issue", required=True)

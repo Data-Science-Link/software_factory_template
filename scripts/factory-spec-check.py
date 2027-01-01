@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -63,6 +64,8 @@ LEGACY_SECTION_MARKERS = frozenset(
         "Design / approach",
     }
 )
+# Approved specs before this instant may keep the pre-#393 multi-section layout (#393).
+FIVE_SECTION_CUTOVER = datetime(2026, 12, 30, 0, 0, 0, tzinfo=timezone.utc)
 
 COMPLEXITY_SET = frozenset({"simple", "standard", "complex"})
 RISK_SET = frozenset({"trivial", "normal", "high"})
@@ -173,14 +176,31 @@ def is_spec_template_file(source: Path | None) -> bool:
     return source.name == "spec.md"
 
 
+def parse_spec_timestamp(val: Any) -> datetime | None:
+    if val is None:
+        return None
+    s = str(val).strip()
+    if not s:
+        return None
+    if s.endswith("Z"):
+        s = s[:-1] + "+00:00"
+    try:
+        dt = datetime.fromisoformat(s)
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
 def is_grandfathered_approved_spec(
     fm: dict[str, Any] | None,
     body: str,
 ) -> bool:
     """Approved specs with the pre-#393 multi-section layout (files or issue comments).
 
-    New approved specs must use exactly the five-section contract. Legacy approved specs keep
-    the old section layout and skip layout enforcement only.
+    Grandfathering relaxes section order/count only; safety checks still run. Requires a legacy
+    section title and approved_at before the five-section cutover.
     """
     if fm is None or fm.get("status") != "approved":
         return False
@@ -189,9 +209,10 @@ def is_grandfathered_approved_spec(
         return False
     if not headings:
         return False
-    if any(h in LEGACY_SECTION_MARKERS for h in headings):
-        return True
-    if len(headings) > len(FIVE_SECTIONS):
+    if not any(h in LEGACY_SECTION_MARKERS for h in headings):
+        return False
+    at = parse_spec_timestamp(fm.get("approved_at"))
+    if at is not None and at < FIVE_SECTION_CUTOVER:
         return True
     return False
 
@@ -727,15 +748,17 @@ def lint_text(
         template_file=template_file,
     )
     headings = extract_headings(body)
-    if grandfather:
-        check_sanity(body, fm_ok, protected, result)
-        return result
-    if FILES_HEADING in headings and not template_file:
+    files_heading = heading_present(headings, FILES_HEADING, "Files")
+    verify_heading = heading_present(
+        headings, VERIFICATION_HEADING, "Verification"
+    )
+    if files_heading and not template_file:
         check_files_concrete(body, result)
         check_path_policy(body, mode, result, base_scripts)
     if (
-        VERIFICATION_HEADING in headings
+        verify_heading
         and not template_file
+        and not grandfather
         and not any(
         e.startswith("Verification section is empty")
         or e.startswith("missing required section heading: Verification")

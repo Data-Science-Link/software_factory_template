@@ -4,7 +4,7 @@
 spec_version: 1
 issue: 131
 title: Forbidden path in Files
-status: draft
+status: approved
 complexity: simple
 complexity_reason: test
 risk: trivial

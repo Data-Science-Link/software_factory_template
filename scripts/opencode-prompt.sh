@@ -90,6 +90,13 @@ Write ONE short spec with exactly five "## " sections in this order (same titles
 Goal, Files, Acceptance Criteria, Verification, Out of Scope. No YAML front matter — the harness
 fills issue metadata, model routing, and cost fields after you finish.
 
+Immediately after <!-- factory-spec v1 --> (before ## Goal), declare routing in a ```spec-meta fence
+with exactly these two lines (values you choose from the issue):
+complexity: simple|standard|complex
+work_type: code|docs|spec|review|data
+The harness copies these into front matter for build cost prediction; every other YAML field is
+harness-owned. A draft without a valid spec-meta block is not posted.
+
 Honest stop: if the issue is unclear or contradictory, say so in ## Goal and stop — do not invent
 files, tests, or acceptance criteria you cannot justify from the issue and what you read.
 

@@ -239,6 +239,9 @@ else bad "prompt: still mandates README path"; fi
 if ! grep -qF '```yaml block' <<<"$pp" && grep -qF 'harness sets risk' <<<"$pp"; then
   ok "prompt: no optional yaml risk block; harness owns risk (#393)"
 else bad "prompt: yaml risk block or harness risk rule (#393)"; fi
+if grep -qF '```spec-meta fence' <<<"$pp" && grep -qF 'work_type: code|docs' <<<"$pp"; then
+  ok "prompt: spec-meta fence for complexity and work_type (#393 routing)"
+else bad "prompt: spec-meta routing rule (#393)"; fi
 if grep -qF 'Put boundaries in' <<<"$pp" && grep -qF '## Out of Scope' <<<"$pp"; then
   ok "prompt: Files lists exact paths only; exclusions go under Out of Scope (#64)"
 else bad "prompt: Files exact-paths rule (#64)"; fi
@@ -305,6 +308,11 @@ else bad "context step picked up a draft"; cat "$work/ctxout/context-meta.txt"; 
 # #393: body-only draft + risk:high label -> harness sets risk high and Michael approval.
 cat >"$work/body-only-high.md" <<'EOF'
 <!-- factory-spec v1 -->
+```spec-meta
+complexity: simple
+work_type: docs
+```
+
 ## Goal
 Hello doc for #7.
 
@@ -330,6 +338,76 @@ if grep -q '^- Review: Michael (risk high)' "$bh" && grep -q '^- Approval: Micha
   && grep -q '^risk: high$' "$work/bodyhigh/spec-draft.md"; then
   ok "build: harness sets risk high from label on body-only draft -> Michael (#393)"
 else bad "build: harness risk from label (#393)"; head -12 "$bh"; grep '^risk:' "$work/bodyhigh/spec-draft.md" 2>/dev/null || true; fi
+
+# Body-only worker routing: complex + code -> Qwen build prediction over $0.15 (not Flash defaults).
+cat >"$work/body-only-complex.md" <<'EOF'
+<!-- factory-spec v1 -->
+```spec-meta
+complexity: complex
+work_type: code
+```
+
+## Goal
+Nontrivial code change for #7.
+
+## Files
+- Create: `factory/x/work.md`
+
+## Acceptance Criteria
+- [ ] Done.
+
+## Verification
+```bash
+cat factory/x/work.md
+```
+Expected: ok
+
+## Out of Scope
+Nothing else.
+EOF
+wrap "$work/body-only-complex.md" "$work/out-body-complex.txt"
+specrun bodycomplex "$work/out-body-complex.txt" "" "/oc spec tiny"
+bc="$work/bodycomplex/spec-comment.md"
+if grep -qx 'complexity: complex' "$work/bodycomplex/spec-draft.md" \
+  && grep -qx 'work_type: code' "$work/bodycomplex/spec-draft.md" \
+  && grep -qx 'predicted_cost_usd: 0.1780' "$work/bodycomplex/spec-draft.md" \
+  && grep -q 'Build run prediction.*Qwen/Qwen3-Coder' "$bc" \
+  && sed -n '2p' "$bc" | grep -q "^\*\*Over \$0\.15 target"; then
+  ok "build: body-only complex routes to Qwen and predicts over \$0.15 (#393 routing)"
+else bad "build: body-only complex routing"; grep -E '^(complexity|work_type|predicted_cost)' "$work/bodycomplex/spec-draft.md" 2>/dev/null; head -8 "$bc"; fi
+
+# Docs work_type skips verify-on-main (harness does not run code verification).
+if grep -qx 'verification_fails_on_main: skipped' "$work/good/spec-draft.md" \
+  && grep -qx 'verification_fails_on_main: skipped' "$work/bodyhigh/spec-draft.md"; then
+  ok "build: docs spec skips verify-on-main (good-spec and body-only docs)"
+else bad "build: docs verify-on-main skip"; grep verification_fails_on_main "$work/good/spec-draft.md" "$work/bodyhigh/spec-draft.md" 2>/dev/null; fi
+
+# Missing spec-meta on a body-only draft is refused.
+cat >"$work/body-no-meta.md" <<'EOF'
+<!-- factory-spec v1 -->
+## Goal
+Missing meta.
+
+## Files
+- Create: `factory/x/x.md`
+
+## Acceptance Criteria
+- [ ] x
+
+## Verification
+```bash
+true
+```
+Expected: ok
+
+## Out of Scope
+x
+EOF
+wrap "$work/body-no-meta.md" "$work/out-no-meta.txt"
+specrun nometa "$work/out-no-meta.txt" "" "/oc spec tiny"
+if grep -q 'spec-meta fence' "$work/nometa/spec-comment.md" && grep -qx 'status=failed' "$work/nometa/spec-meta.txt"; then
+  ok "build: body-only draft without spec-meta refused"
+else bad "build: missing spec-meta"; head -8 "$work/nometa/spec-comment.md"; fi
 
 # High risk + over-target prediction (complexity in model output still allowed).
 sed -e 's/^complexity: standard$/complexity: complex/' \
