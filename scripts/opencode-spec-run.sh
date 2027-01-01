@@ -70,9 +70,6 @@ stop_explore=$(( step_cap > 2 ? step_cap - 2 : 1 ))
 
 static_prefix="$(bash "$here/opencode-prompt.sh" spec)"
 prompt="${static_prefix}
-Per-run front matter issue number: ${OC_ISSUE_NUMBER}
-Per-run Worker prompt opener: Read issue #${OC_ISSUE_NUMBER} and the approved spec first
-
 Step budget: You have ${step_cap} steps total. The harness pre-seed below already includes the main source excerpts — do not re-read README, ROADMAP, AGENTS.md, or other root docs. Read at most 2–3 additional paths if the issue names something missing from the pre-seed. By step ${stop_explore} you MUST stop exploring (no more read/glob/grep) and output the full spec between <!-- factory-spec v1 --> and <!-- end factory-spec -->.
 
 <issue-context>

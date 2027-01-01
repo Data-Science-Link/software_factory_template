@@ -101,13 +101,21 @@ def says_approved(text: str) -> bool:
     return bool(m and re.search(r"^status:\s*[\"']?approved[\"']?\s*$", m.group(1), re.M))
 
 
-def check_spec(text: str) -> None:
-    mod_spec = importlib.util.spec_from_file_location("spec_check", HERE / "factory-spec-check.py")
-    mod = importlib.util.module_from_spec(mod_spec)
+def load_spec_check():
+    """Load factory-spec-check.py via importlib (must register sys.modules before exec for dataclasses)."""
+    name = "factory_spec_check_mod"
+    spec = importlib.util.spec_from_file_location(name, HERE / "factory-spec-check.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     try:
-        mod_spec.loader.exec_module(mod)
+        spec.loader.exec_module(mod)
     except ImportError as exc:
-        die(f"cannot validate the approved spec ({exc}); install requirements-factory.txt")
+        die(f"cannot load factory-spec-check.py ({exc}); install requirements-factory.txt")
+    return mod
+
+
+def check_spec(text: str) -> None:
+    mod = load_spec_check()
     body = mod.strip_comment_wrapper(text)
     errors = mod.validate_text(body)
     fm, _ = mod.split_front_matter(body)
@@ -119,12 +127,7 @@ def check_spec(text: str) -> None:
 
 def spec_files_read_list(spec: str) -> str:
     """Explicit read list from the approved spec's ## Files section (#363)."""
-    mod_spec = importlib.util.spec_from_file_location("spec_check_files", HERE / "factory-spec-check.py")
-    mod = importlib.util.module_from_spec(mod_spec)
-    try:
-        mod_spec.loader.exec_module(mod)
-    except ImportError as exc:
-        die(f"cannot read spec Files list ({exc}); install requirements-factory.txt")
+    mod = load_spec_check()
     body = mod.strip_comment_wrapper(spec)
     paths = mod.files_section_paths(mod.section(body, "Files"))
     lines = [

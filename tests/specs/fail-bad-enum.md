@@ -20,27 +20,17 @@ approved_by: null
 approved_at: null
 drafted_by: grok-bot
 ---
-## Outcome
+## Goal
 x
-## Context
-x
-## Scope
-x
-## Out of scope
-x
+
 ## Files
 x
-## Acceptance criteria
+
+## Acceptance Criteria
 x
+
 ## Verification
 x
-## Classification
-x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
+
+## Out of Scope
 x

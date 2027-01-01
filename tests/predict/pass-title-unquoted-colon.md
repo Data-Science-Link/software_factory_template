@@ -20,30 +20,19 @@ approved_by: null
 approved_at: null
 drafted_by: grok-bot
 ---
-## Outcome
-x
-## Context
-x
-## Scope
-x
-## Out of scope
-x
+## Goal
+Offline harness test fixture.
+
 ## Files
-x
-## Acceptance criteria
-x
+- Modify: `README.md`
+
+## Acceptance Criteria
+- [ ] Fixture only.
+
 ## Verification
 ```bash
 true
 ```
-Expected: ok
-## Classification
-x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
-Read issue #189 and `.factory/FACTORY.md` first. Fill the PR template; tick only what you proved.
+
+## Out of Scope
+Harness tests only.

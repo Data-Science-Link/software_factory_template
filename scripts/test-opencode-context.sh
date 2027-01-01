@@ -63,7 +63,7 @@ PY
 build big "$work/big.json"
 size="$(wc -c <"$work/big/issue-context.md")"
 if [ "$rc" -eq 0 ] && [ "$size" -le 60000 ] && grep -q '^\[truncated' "$work/big/issue-context.md" \
-  && grep -q '^## Worker prompt' "$work/big/issue-context.md"; then
+  && grep -q '^## Goal' "$work/big/issue-context.md"; then
   ok "size cap: ${size} bytes <= 60000, body truncated, spec kept whole"
 else bad "size cap (rc=$rc size=$size)"; fi
 build tiny tests/oc-context/approved.json --max-bytes 1000
@@ -106,7 +106,10 @@ import json, sys
 d = json.load(open(sys.argv[1]))
 for c in d["comments"]:
     if c.get("id") == 102:
-        c["body"] = c["body"].replace("## Files\nx\n", "## Files\n- Create: `factory/x/hello.md`\n")
+        c["body"] = c["body"].replace(
+            "## Files\n- Create: `factory/x/hello.md`\n",
+            "## Files\n- Create: `factory/x/hello.md`\n",
+        )
 json.dump(d, open(sys.argv[2], "w"))
 PY
 build files "$work/files.json"

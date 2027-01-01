@@ -1,64 +1,53 @@
 #!/usr/bin/env python3
-"""Check that .factory/templates/spec.md price_table_version matches .factory/models.yaml.
+"""Check that .factory/templates/spec.md matches the 5-section contract."""
+from __future__ import annotations
 
-The spec template ships with router-filled fields blanked, so the router fills them from
-.factory/models.yaml (the single source of truth). If models.yaml's
-price_table_version is bumped without syncing the template, this check fails the build.
-"""
 import argparse
+import re
 import sys
+from pathlib import Path
 
-import yaml
-
-TEMPLATE = ".factory/templates/spec.md"
-MODELS = ".factory/models.yaml"
-
-
-def front_matter_version(path):
-    with open(path, encoding="utf-8") as fh:
-        text = fh.read()
-    if not text.startswith("---"):
-        return None
-    parts = text.split("---", 2)
-    if len(parts) < 3:
-        return None
-    doc = yaml.safe_load(parts[1])
-    if not isinstance(doc, dict):
-        return None
-    return doc.get("price_table_version")
+TEMPLATE = Path(".factory/templates/spec.md")
+FIVE_SECTIONS = (
+    "Goal",
+    "Files",
+    "Acceptance Criteria",
+    "Verification",
+    "Out of Scope",
+)
 
 
-def main():
+def extract_headings(markdown: str) -> list[str]:
+    return [
+        m.group(1).strip()
+        for line in markdown.splitlines()
+        if (m := re.match(r"^##\s+(.+?)\s*$", line))
+    ]
+
+
+def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--template", default=TEMPLATE, help="spec template to check")
+    parser.add_argument("--template", type=Path, default=TEMPLATE, help="spec template to check")
     args = parser.parse_args()
 
-    template_version = front_matter_version(args.template)
-    with open(MODELS, encoding="utf-8") as fh:
-        models = yaml.safe_load(fh)
-    models_version = models.get("price_table_version") if isinstance(models, dict) else None
+    path = args.template
+    if not path.is_file():
+        print(f"drift: missing template {path}", file=sys.stderr)
+        return 1
 
-    if template_version is None or models_version is None:
+    text = path.read_text(encoding="utf-8")
+    headings = extract_headings(text)
+    if headings != list(FIVE_SECTIONS):
         print(
-            "drift: price_table_version missing "
-            f"(template={template_version!r}, models={models_version!r})",
+            "drift: template must have exactly these ## sections in order: "
+            + ", ".join(FIVE_SECTIONS)
+            + f" (got {headings!r})",
             file=sys.stderr,
         )
         return 1
 
-    template_str = str(template_version)
-    models_str = str(models_version)
-
-    if template_str == models_str:
-        print(f"price_table_version OK: {template_str}")
-        return 0
-
-    print(
-        f"drift: template price_table_version {template_str!r} != "
-        f"models.yaml price_table_version {models_str!r}; sync .factory/templates/spec.md",
-        file=sys.stderr,
-    )
-    return 1
+    print("template sections OK: " + ", ".join(FIVE_SECTIONS))
+    return 0
 
 
 if __name__ == "__main__":

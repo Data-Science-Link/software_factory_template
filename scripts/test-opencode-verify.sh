@@ -82,8 +82,8 @@ if grep -qx '(nothing here)' <<<"$out"; then ok "text-block fence: missing file 
 
 spec_pass="$root/tests/opencode-verify/spec-pass.md"
 if [ -f "$spec_pass" ] && python3 scripts/factory-spec-check.py "$spec_pass" >/dev/null 2>&1 \
-  && grep -qF '## Bad inputs and edge cases' "$spec_pass"; then
-  ok "verify fixture: spec-pass.md passes factory-spec-check with Bad inputs section"
+  && grep -qF '## Out of Scope' "$spec_pass"; then
+  ok "verify fixture: spec-pass.md passes factory-spec-check"
 else bad "verify fixture: spec-pass.md"; python3 scripts/factory-spec-check.py "$spec_pass" 2>&1 | tail -5 || true; fi
 
 # --- verify: unit cases

@@ -16,6 +16,11 @@ read_expect() {
   head -n 1 "$fixture" | sed -n 's/^# spec-check-expect: //p'
 }
 
+read_mode() {
+  local fixture="$1"
+  sed -n '2,$p' "$fixture" | sed -n '1,3s/^# spec-check-mode: //p' | head -n 1
+}
+
 passed=0
 failed=0
 total=0
@@ -84,7 +89,10 @@ for fixture in "$fixtures_dir"/*.md; do
   # lands on main, the fixture already names it, so it stays green (#145). Removes only a fixture's
   # own Create:/Add:/New: paths, never Change: paths or paths absent from its own ## Files.
   fixture_base="$(derive_fixture_base "$fixture")"
-  output="$(python3 scripts/factory-spec-check.py --base-scripts "$fixture_base" "$fixture" 2>&1)"
+  mode_args=()
+  mode="$(read_mode "$fixture")"
+  if [ -n "$mode" ]; then mode_args=(--mode "$mode"); fi
+  output="$(python3 scripts/factory-spec-check.py "${mode_args[@]}" --base-scripts "$fixture_base" "$fixture" 2>&1)"
   rc=$?
   set -e
 
@@ -238,10 +246,11 @@ from factory_spec_front_matter import split_front_matter as shared_split
 def load(name, file):
     spec = importlib.util.spec_from_file_location(name, root / "scripts" / file)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
-check = load("factory_spec_check", "factory-spec-check.py")
+check = load("factory_spec_check_mod_393", "factory-spec-check.py")
 predict = load("factory_predict_cost", "factory-predict-cost.py")
 run_start = load("factory_run_start", "factory-run-start.py")
 file_scope = load("factory_file_scope", "factory-file-scope.py")
@@ -256,8 +265,6 @@ fm, _, _ = shared_split(rest)
 paths.append(("factory_spec_front_matter", title_from(fm)))
 fm, _ = check.split_front_matter(rest)
 paths.append(("factory-spec-check", title_from(fm)))
-fm, _, _ = shared_split(rest, incomplete_marker=True)
-paths.append(("factory-spec-lint", title_from(fm)))
 prefix, body = predict.split_marker(text)
 fm, _ = predict.split_front_matter(body)
 paths.append(("factory-predict-cost", title_from(fm)))

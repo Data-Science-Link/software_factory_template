@@ -30,7 +30,7 @@ These often appear in `opencode.log` but **do not** change `error_class` today (
 | --- | --- | --- |
 | `opencode-artifact-scan` / path policy / protected script | Worker patch touched `scripts/`, `.factory/`, or a `PROTECTED_SCRIPTS` path. | See [opencode-artifact-scan blocks](#opencode-artifact-scan-blocks-script-or-factory-edits); list guards with `bash scripts/opencode-artifact-scan.sh --list-protected`. |
 | Budget / issue cap exceeded | [`scripts/factory-run-start.py`](../scripts/factory-run-start.py) or spend guard refused another run. | `python3 scripts/factory-issue-spend.py` and [`scripts/factory-fix-policy.py`](../scripts/factory-fix-policy.py); split the issue or escalate harness per [Complex build](#complex-build-burns-fix-rounds-without-progress). |
-| Spec lint / masked pipes | Invalid spec front matter or disallowed commands in the spec body. | `python3 scripts/factory-spec-lint.py <spec>`; see [Tests “pass” but failed (pipes)](#tests-pass-in-the-pr-but-actually-failed-pipes). |
+| Spec check / masked pipes | Invalid spec front matter or disallowed commands in the spec body. | `python3 scripts/factory-spec-check.py <spec>`; see [Tests “pass” but failed (pipes)](#tests-pass-in-the-pr-but-actually-failed-pipes). |
 | Verification / harness `FAIL` | Tests or verification commands failed in the worker VM. | Fix the failing `bash scripts/test-*.sh` named in the spec; refresh PR Verification without masked pipes; see [pr-check fails on verification](#pr-check-fails-on-disclosure-cost-or-verification). |
 | Timeout / rate limit / API errors | Provider or network errors in the log without repeated tool-schema lines. | Retry later; check DeepInfra status; if persistent, change model tier in the approved spec or route to a Cursor Cloud Agent. |
 | Unknown / empty log | Worker killed, no log, or message not matching any rule above. | Inspect Actions artifacts (`opencode.log`, `spec.md`); run `python3 scripts/factory-run-review.py` on the run record if present; owner triage. |
@@ -117,7 +117,7 @@ Offline repro: `bash scripts/test-factory-owner-scripts.sh`.
 
 **Symptom:** PR Verification shows green command output, but `pr-check` or run-review still reports failure; or a masked command hid a non-zero exit.
 
-**Cause:** Shell pipelines like `bash scripts/test-foo.sh | head` or `| tail` return the pipe’s last command status, not the test script’s. [`scripts/factory-spec-lint.py`](../scripts/factory-spec-lint.py) flags masked pipes in specs.
+**Cause:** Shell pipelines like `bash scripts/test-foo.sh | head` or `| tail` return the pipe’s last command status, not the test script’s. [`scripts/factory-spec-check.py`](../scripts/factory-spec-check.py) flags masked pipes in specs.
 
 **Fix:**
 

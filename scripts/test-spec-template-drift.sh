@@ -15,24 +15,24 @@ trap 'rm -rf "$tmpdir"' EXIT
 passed=0
 failed=0
 
-# Healthy case: the real template and models.yaml agree.
+# Healthy case: the real template has the five required sections.
 set +e
 ok_output="$(python3 scripts/spec-template-drift-check.py 2>&1)"
 ok_rc=$?
 set -e
-if [ "$ok_rc" -eq 0 ] && printf '%s\n' "$ok_output" | grep -q '^price_table_version OK: '; then
-  echo "PASS  spec-template-drift (template matches models.yaml)"
+if [ "$ok_rc" -eq 0 ] && printf '%s\n' "$ok_output" | grep -q '^template sections OK:'; then
+  echo "PASS  spec-template-drift (template sections match contract)"
   passed=$((passed + 1))
 else
-  echo "FAIL  spec-template-drift (expected exit 0 and price_table_version OK, got exit $ok_rc)"
+  echo "FAIL  spec-template-drift (expected exit 0 and template sections OK, got exit $ok_rc)"
   echo "$ok_output" | head -5
   failed=$((failed + 1))
 fi
 
-# Broken case: a template copy with a mismatched price_table_version is blocked.
+# Broken case: a template copy with a wrong section heading is blocked.
 broken="$tmpdir/spec.md"
 cp .factory/templates/spec.md "$broken"
-sed 's/^price_table_version: .*/price_table_version: 1900-01-01/' "$broken" >"$broken.tmp" && mv "$broken.tmp" "$broken"
+sed 's/^## Goal$/## Outcome/' "$broken" >"$broken.tmp" && mv "$broken.tmp" "$broken"
 set +e
 bad_output="$("$PWD/scripts/spec-template-drift-check.py" --template "$broken" 2>&1)"
 bad_rc=$?
@@ -46,16 +46,16 @@ else
   failed=$((failed + 1))
 fi
 
-# Regression: the real template must pass offline spec lint (#161).
+# Regression: the real template must pass factory-spec-check (#393).
 set +e
-lint_out="$(python3 scripts/factory-spec-lint.py .factory/templates/spec.md 2>&1)"
+lint_out="$(python3 scripts/factory-spec-check.py .factory/templates/spec.md 2>&1)"
 lint_rc=$?
 set -e
 if [ "$lint_rc" -eq 0 ] && printf '%s\n' "$lint_out" | grep -q '^OK '; then
-  echo "PASS  spec-template-drift (template passes factory-spec-lint)"
+  echo "PASS  spec-template-drift (template passes factory-spec-check)"
   passed=$((passed + 1))
 else
-  echo "FAIL  spec-template-drift (template must pass factory-spec-lint, got exit $lint_rc)"
+  echo "FAIL  spec-template-drift (template must pass factory-spec-check, got exit $lint_rc)"
   echo "$lint_out" | head -5
   failed=$((failed + 1))
 fi

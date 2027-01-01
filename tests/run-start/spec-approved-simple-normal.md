@@ -20,37 +20,19 @@ approved_by: grok-bot
 approved_at: 2026-11-02T12:00:00Z
 drafted_by: grok-bot
 ---
-## Outcome
-fixture
-## Context
-fixture
-## Scope
-fixture
-## Out of scope
-fixture
+## Goal
+Offline harness test fixture.
+
 ## Files
-fixture
-## Acceptance criteria
-fixture
-## Bad inputs and edge cases
-- N/A (offline run-start test fixture only).
+- Modify: `README.md`
+
+## Acceptance Criteria
+- [ ] Fixture only.
+
 ## Verification
-fixture
-## Classification
-fixture
-## Cost forecast
-fixture
-## Manual steps for Michael
-fixture
-## Dependencies
-fixture
-## Worker prompt
-fixture
-## Design / approach
-fixture
-## Risks, rollback and revert trigger
-fixture
-## What changes in production on merge
-fixture
-## Success metric
-fixture
+```bash
+true
+```
+
+## Out of Scope
+Harness tests only.

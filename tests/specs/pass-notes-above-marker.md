@@ -21,27 +21,17 @@ approved_by: grok-bot (simple+trivial)
 approved_at: 2026-11-02T12:00:00Z
 drafted_by: grok-bot
 ---
-## Outcome
+## Goal
 x
-## Context
-x
-## Scope
-x
-## Out of scope
-x
+
 ## Files
 x
-## Acceptance criteria
+
+## Acceptance Criteria
 x
+
 ## Verification
 x
-## Classification
+
+## Out of Scope
 x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
-Read issue #59 and `.factory/FACTORY.md` first. Fill the PR template; tick only what you proved.

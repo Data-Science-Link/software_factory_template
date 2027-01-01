@@ -168,7 +168,7 @@ else
   fail "step 3: doctor JSON parseable"
 fi
 
-# ---- Step 4: factory-spec-lint.py product mode ----
+# ---- Step 4: factory-spec-check.py product mode ----
 spec_ok="$tmpdir/spec-ok.md"
 spec_bad="$tmpdir/spec-bad.md"
 cat >"$spec_ok" <<'EOF'
@@ -178,26 +178,23 @@ title: Update app entrypoint
 risk: trivial
 complexity: simple
 ---
-## Context
+## Goal
 Touch the sample product file after factory adoption.
-
-## Out of scope
-Do not change factory scripts.
 
 ## Files
 - Modify: `src/app.py`
 
-## Acceptance criteria
+## Acceptance Criteria
 - [ ] src/app.py is updated.
-
-## Bad inputs and edge cases
-- Missing src/app.py should fail product tests.
 
 ## Verification
 ```bash
 set -euo pipefail
 true
 ```
+
+## Out of Scope
+Do not change factory scripts.
 EOF
 
 cat >"$spec_bad" <<'EOF'
@@ -207,35 +204,32 @@ title: Forbidden factory script
 risk: normal
 complexity: standard
 ---
-## Context
+## Goal
 Product specs must not create factory scripts locally.
-
-## Out of scope
-Do not change product source.
 
 ## Files
 - Create: `scripts/evil.sh`
 
-## Acceptance criteria
+## Acceptance Criteria
 - [ ] The forbidden path is rejected.
-
-## Bad inputs and edge cases
-- Rejected by path policy.
 
 ## Verification
 ```bash
 true
 ```
+
+## Out of Scope
+Do not change product source.
 EOF
 
 set +e
-"$PYTHON" "$ROOT/scripts/factory-spec-lint.py" --mode product "$spec_ok" >/dev/null 2>&1
+"$PYTHON" "$ROOT/scripts/factory-spec-check.py" --mode product "$spec_ok" >/dev/null 2>&1
 lint_ok_rc=$?
-"$PYTHON" "$ROOT/scripts/factory-spec-lint.py" --mode product "$spec_bad" >/dev/null 2>&1
+"$PYTHON" "$ROOT/scripts/factory-spec-check.py" --mode product "$spec_bad" >/dev/null 2>&1
 lint_bad_rc=$?
 set -e
-[ "$lint_ok_rc" -eq 0 ] && pass "step 4: spec-lint valid src/app.py" || fail "step 4: spec-lint valid src/app.py"
-[ "$lint_bad_rc" -ne 0 ] && pass "step 4: spec-lint forbidden scripts/evil.sh" || fail "step 4: spec-lint forbidden scripts/evil.sh"
+[ "$lint_ok_rc" -eq 0 ] && pass "step 4: spec-check valid src/app.py" || fail "step 4: spec-check valid src/app.py"
+[ "$lint_bad_rc" -ne 0 ] && pass "step 4: spec-check forbidden scripts/evil.sh" || fail "step 4: spec-check forbidden scripts/evil.sh"
 
 # ---- Step 5: factory-cost-digest.py fixture runs ----
 digest_json="$tmpdir/digest.json"

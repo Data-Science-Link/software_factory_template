@@ -679,6 +679,12 @@ Append-only. Newest at the bottom.
 - **Alternatives:** Keep the earlier 20,000 build output-token budget (rejected: Michael's bar is 4,000); fail the worker when a score misses (rejected: scoring is measurement, not a gate).
 - **Revisit when:** Ten consecutive live `/oc` runs have been scored, or the metric targets prove too tight or too loose on real pilots.
 
+### 2026-12-30 — Five-section spec and single checker (#391 / #393)
+- **Decision:** Every issue keeps one short approved spec with exactly five sections (Goal, Files, Acceptance Criteria, Verification, Out of Scope). The `/oc spec` harness fills YAML metadata; the model writes the body. One validator (`scripts/factory-spec-check.py`) replaces the overlapping spec checkers. The 10-run clean streak still fails only for a bad PR, loop, unsafe diff, or cost over $0.15; verify-on-main stays strict at spec-draft time.
+- **Decided by:** Michael (Gemini feedback on #391, 2026-12-30).
+- **Why:** Mid-size open models could not reliably produce the 21-section spec; shrinking the contract is the first step of epic #382 without dropping harness verification.
+- **Revisit when:** First-spec acceptance and `/oc spec` cost improve on the shortened template, or the bake-off on #391 says otherwise.
+
 ### 2026-12-29 — Staged spec lint, file-scope warn-then-fail, one repair (#364)
 - **Status:** Proposed (issue #364, middle option; takes effect when the PR merges).
 - **Decision:** Enforce spec and PR standards in three stages. (1) Spec-draft lint hard-fails before a draft is posted or accepted: required non-empty Files, Acceptance criteria (or Done bar), Verification, and Out of scope; concrete Files paths; parseable Verification shell; bare `rg`/`grep` absence checks; Verification files missing from the repo and Files list. Reuse `factory-spec-check.py` and `factory-spec-lint.py`. (2) At publish/`pr-check`, compare PR files to the spec Files list, always allowing harness-added `factory/specs/issue-N.md`. Default mode is **warn** (visible in the PR check summary and run record `notes`); `FACTORY_FILE_SCOPE_MODE` or `.factory/file-scope.yml` can flip to **fail** later. (3) When a draft fails lint, re-prompt the spec model once with the exact errors; if it still fails, post the failure as today. Count the retry in cost (second model call, usage captured after both) and in the run record (`spec_repair_attempts`).
