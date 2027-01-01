@@ -412,6 +412,16 @@ def looks_like_repo_path(token: str) -> bool:
     return "/" in token or bool(re.search(r"\.[A-Za-z0-9]+$", token))
 
 
+def verification_path_from_token(token: str) -> str:
+    """Turn a shell/grep path token into a repo-relative path for existence checks."""
+    return token.replace(r"\.", ".").lstrip("\\").rstrip(".,;:)")
+
+
+def line_for_path_tokens(line: str) -> str:
+    """Drop grep/sed-style \\. escapes so PATH_TOKEN_RE sees real path segments."""
+    return line.replace(r"\.", ".")
+
+
 def _runner_abs_roots() -> tuple[str, ...]:
     roots: list[str] = ["/home/runner"]
     gw = os.environ.get("GITHUB_WORKSPACE", "").strip()
@@ -433,8 +443,8 @@ def check_verification_absolute_paths(body: str, result: LintResult) -> None:
                 f"## Verification line {n} uses absolute cd {cd_match.group(1)!r}; "
                 "commands run from the repo root — use relative paths only"
             )
-        for token in PATH_TOKEN_RE.findall(line):
-            path = token.rstrip(".,;:)")
+        for token in PATH_TOKEN_RE.findall(line_for_path_tokens(line)):
+            path = verification_path_from_token(token)
             if not path.startswith("/"):
                 continue
             for root in roots:
@@ -453,8 +463,8 @@ def check_verification_paths(body: str, result: LintResult, repo_root: Path) -> 
     allowed = listed_files_set(body)
     seen: set[str] = set()
     for n, line in verification_commands(block):
-        for token in PATH_TOKEN_RE.findall(line):
-            path = token.rstrip(".,;:)")
+        for token in PATH_TOKEN_RE.findall(line_for_path_tokens(line)):
+            path = verification_path_from_token(token)
             if path in seen or not looks_like_repo_path(path):
                 continue
             seen.add(path)

@@ -71,6 +71,45 @@ assert_rc_contains "glob Files path" 1 "not a concrete repository path" \
 assert_rc_contains "Verification file not in repo or Files" 1 "not in the repo or the ## Files list" \
   python3 scripts/factory-spec-lint.py "$fixtures/fail-verification-missing-file.md"
 
+assert_rc "escaped-dot grep for existing file" 0 \
+  python3 scripts/factory-spec-lint.py "$fixtures/pass-verification-escaped-grep-path.md"
+
+spec_workspace_ok="$tmpdir/pass-workspace-path.md"
+cat >"$spec_workspace_ok" <<'SPEC'
+---
+issue: 1
+title: Verification path exists in workspace only
+risk: trivial
+complexity: simple
+---
+## Context
+Short.
+
+## Out of scope
+None.
+
+## Files
+- Read: `README.md`
+
+## Acceptance criteria
+- [ ] Doc exists.
+
+## Bad inputs and edge cases
+- N/A.
+
+## Verification
+```bash
+test -f .factory/FACTORY.md
+```
+SPEC
+assert_rc "path in repo root but not in Files list" 0 \
+  python3 scripts/factory-spec-lint.py --repo-root "$(pwd)" "$spec_workspace_ok"
+
+spec_missing="$tmpdir/fail-workspace-missing.md"
+sed 's/\.factory\/FACTORY\.md/does-not-exist-403.md/' "$spec_workspace_ok" >"$spec_missing"
+assert_rc_contains "path absent from workspace and Files" 1 "not in the repo or the ## Files list" \
+  python3 scripts/factory-spec-lint.py --repo-root "$(pwd)" "$spec_missing"
+
 assert_rc_contains "Verification absolute cd" 1 "absolute cd" \
   python3 scripts/factory-spec-lint.py "$fixtures/fail-verification-abs-cd.md"
 

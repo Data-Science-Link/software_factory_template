@@ -282,7 +282,7 @@ def prose_without_code(text: str) -> str:
     return out
 
 
-def checks(spec: str, issue: str) -> list[str]:
+def checks(spec: str, issue: str, repo_root: Path | None = None) -> list[str]:
     """Problems that stop a draft from being posted. Empty list = all checks passed."""
     sc = load("spec_check", "factory-spec-check.py")
     errors = list(sc.validate_text(sc.strip_comment_wrapper(spec)))
@@ -293,7 +293,7 @@ def checks(spec: str, issue: str) -> list[str]:
         mode=lint.resolve_mode("auto"),
         base_scripts=None,
         protected=lint.load_protected_scripts(),
-        repo_root=ROOT,
+        repo_root=repo_root or ROOT,
     )
     # #189: factory-spec-check.py normalizes an unquoted colon in title; keep that draft path.
     errors.extend(
@@ -572,7 +572,8 @@ def cmd_check_comment(a: argparse.Namespace) -> int:
     if get_field(fm, "status") != "draft" or get_field(fm, "approved_by") not in ("null", "") \
             or get_field(fm, "issue") != str(a.issue) or get_field(fm, "drafted_by") != "oc-spec-run":
         die("draft front matter must say status: draft, approved_by: null, drafted_by: oc-spec-run, this issue")
-    problems = checks(spec, str(a.issue))
+    repo_root = a.repo_root.resolve() if a.repo_root is not None else None
+    problems = checks(spec, str(a.issue), repo_root=repo_root)
     if problems:
         die("draft fails the checks: " + "; ".join(problems))
     return 0
@@ -647,6 +648,12 @@ def main() -> int:
     c = sub.add_parser("check-comment")
     c.add_argument("file")
     c.add_argument("--issue", required=True)
+    c.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Product checkout for Verification file paths (default: directory of this script's repo)",
+    )
     p = sub.add_parser("approve")
     p.add_argument("text")
     p.add_argument("--approved-by", required=True)
