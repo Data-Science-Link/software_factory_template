@@ -4,7 +4,7 @@
 Exit 0 when valid; exit 1 and print one miss per line on stderr when not.
 Checks front matter, exactly five ## sections in order (Goal, Files, Acceptance Criteria,
 Verification, Out of Scope), Files path policy, and Verification shell safety.
-Approved legacy multi-section specs (any path, including issue comments) are grandfathered (#393).
+Approved legacy multi-section specs under factory/specs/ are grandfathered (#393).
 """
 from __future__ import annotations
 
@@ -16,7 +16,6 @@ import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
 
@@ -64,8 +63,6 @@ LEGACY_SECTION_MARKERS = frozenset(
         "Design / approach",
     }
 )
-# Approved specs before this instant may keep the pre-#393 multi-section layout (#393).
-FIVE_SECTION_CUTOVER = datetime(2026, 12, 30, 0, 0, 0, tzinfo=timezone.utc)
 
 COMPLEXITY_SET = frozenset({"simple", "standard", "complex"})
 RISK_SET = frozenset({"trivial", "normal", "high"})
@@ -176,45 +173,43 @@ def is_spec_template_file(source: Path | None) -> bool:
     return source.name == "spec.md"
 
 
-def parse_spec_timestamp(val: Any) -> datetime | None:
-    if val is None:
-        return None
-    s = str(val).strip()
-    if not s:
-        return None
-    if s.endswith("Z"):
-        s = s[:-1] + "+00:00"
+def is_tracked_factory_spec_path(source: Path | None) -> bool:
+    if source is None:
+        return False
     try:
-        dt = datetime.fromisoformat(s)
+        rel = source.resolve().relative_to(ROOT)
     except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        return False
+    if len(rel.parts) < 3 or rel.parts[0] != "factory" or rel.parts[1] != "specs":
+        return False
+    r = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", str(rel)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    return r.returncode == 0
 
 
 def is_grandfathered_approved_spec(
     fm: dict[str, Any] | None,
     body: str,
+    source: Path | None,
 ) -> bool:
-    """Approved specs with the pre-#393 multi-section layout (files or issue comments).
+    """Approved legacy multi-section specs committed under factory/specs/ only (#393).
 
-    Grandfathering relaxes section order/count only; safety checks still run. Requires a legacy
-    section title and approved_at before the five-section cutover.
+    Grandfathering relaxes section order/count only; all safety checks still run.
     """
     if fm is None or fm.get("status") != "approved":
+        return False
+    if not is_tracked_factory_spec_path(source):
         return False
     headings = extract_headings(body)
     if headings == list(FIVE_SECTIONS):
         return False
     if not headings:
         return False
-    if not any(h in LEGACY_SECTION_MARKERS for h in headings):
-        return False
-    at = parse_spec_timestamp(fm.get("approved_at"))
-    if at is not None and at < FIVE_SECTION_CUTOVER:
-        return True
-    return False
+    return any(h in LEGACY_SECTION_MARKERS for h in headings)
 
 
 def raw_front_matter(text: str) -> str | None:
@@ -749,7 +744,7 @@ def lint_text(
         if fm and "__yaml_error__" not in fm and "__fm_incomplete__" not in fm
         else None
     )
-    grandfather = is_grandfathered_approved_spec(fm_ok, body)
+    grandfather = is_grandfathered_approved_spec(fm_ok, body, source)
     template_file = is_spec_template_file(source)
     check_sections(
         body,
@@ -765,15 +760,10 @@ def lint_text(
     if files_heading and not template_file:
         check_files_concrete(body, result)
         check_path_policy(body, mode, result, base_scripts)
-    if (
-        verify_heading
-        and not template_file
-        and not grandfather
-        and not any(
+    if verify_heading and not template_file and not any(
         e.startswith("Verification section is empty")
         or e.startswith("missing required section heading: Verification")
         for e in result.errors
-        )
     ):
         check_verification_safety(body, result)
         check_verification_parseable(body, result)

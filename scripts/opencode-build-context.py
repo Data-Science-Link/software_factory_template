@@ -33,6 +33,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 MARKER = "<!-- factory-spec v1 -->"
 END = "=== END ISSUE CONTEXT ==="
@@ -114,11 +115,18 @@ def load_spec_check():
     return mod
 
 
+def canonical_factory_spec_source(fm: dict[str, Any] | None) -> Path | None:
+    if not fm or fm.get("issue") is None:
+        return None
+    p = HERE.parent / "factory" / "specs" / f"issue-{fm.get('issue')}.md"
+    return p if p.is_file() else None
+
+
 def check_spec(text: str) -> None:
     mod = load_spec_check()
     body = mod.strip_comment_wrapper(text)
-    errors = mod.validate_text(body)
     fm, _ = mod.split_front_matter(body)
+    errors = mod.validate_text(body, source=canonical_factory_spec_source(fm))
     if not errors and (not fm or fm.get("status") != "approved"):
         errors.append("front matter status is not approved")
     if errors:

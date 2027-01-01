@@ -50,21 +50,12 @@ Do not change any workflow, any script under `scripts/` (protected or otherwise)
 ## Verification
 
 ```bash
-grep -n "inference-only" docs/TROUBLESHOOTING.md
+set -o pipefail
+grep -q "inference-only" docs/TROUBLESHOOTING.md
+grep -q "spend limit" docs/TROUBLESHOOTING.md
 ```
 
-Expected:
-```
-grep -n "inference-only" docs/TROUBLESHOOTING.md
-```
-Expected: a line number and the sentence containing `inference-only` (the grep output shows the matched line). The sentence must also mention a spend limit and that the key must not have the agents scope.
-
-## Classification
-
-- complexity: simple — a one-sentence docs-only change to a single file.
-- risk: trivial — docs-only, no product, behavior, workflow, secret, or cost change (FACTORY.md treats docs-only as trivial).
-- work_type: docs.
-- Model routing and reason match the front matter; the harness fills the model fields.
+Expected: both greps succeed; the troubleshooting sentence also states the key is inference-only with a spend limit and without the agents scope.
 
 ## Cost forecast
 

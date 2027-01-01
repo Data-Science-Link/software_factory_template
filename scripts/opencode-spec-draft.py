@@ -253,24 +253,10 @@ def parse_spec_meta_block(tail: list[str]) -> tuple[dict[str, str], list[str]]:
     return meta, (rest.split("\n") if rest else [])
 
 
-def scan_routing_literals(text: str) -> tuple[str | None, str | None]:
-    complexity: str | None = None
-    work_type: str | None = None
-    m = re.search(r"^complexity:\s*(\S+)", text, re.M)
-    if m:
-        complexity = m.group(1).strip("'\"")
-    m = re.search(r"^work_type:\s*(\S+)", text, re.M)
-    if m:
-        work_type = m.group(1).strip("'\"")
-    return complexity, work_type
-
-
 def resolve_worker_routing(
     fm: list[str],
     meta_block: dict[str, str],
     labels: list[str],
-    *,
-    tail_text: str = "",
 ) -> tuple[str | None, str | None, str | None]:
     """Return (complexity, work_type, error_message). Issue labels override the worker."""
     complexity = get_field(fm, "complexity") if fm else ""
@@ -279,10 +265,6 @@ def resolve_worker_routing(
         complexity = meta_block["complexity"].strip()
     if not work_type and meta_block.get("work_type"):
         work_type = meta_block["work_type"].strip()
-    if not complexity or not work_type:
-        sc, sw = scan_routing_literals(tail_text)
-        complexity = complexity or sc or ""
-        work_type = work_type or sw or ""
     lc, lw = routing_hints_from_labels(labels)
     if lc:
         complexity = lc
@@ -599,9 +581,7 @@ def cmd_build(a: argparse.Namespace) -> int:
             if ctx:
                 label_path = str(Path(ctx).parent / "issue-labels.txt")
         labels = read_label_list(label_path)
-        complexity, work_type, routing_err = resolve_worker_routing(
-            fm, meta_block, labels, tail_text=tail_text
-        )
+        complexity, work_type, routing_err = resolve_worker_routing(fm, meta_block, labels)
         harness_risk = "high" if high else "normal"
         if not fm:
             fm = default_front_matter(

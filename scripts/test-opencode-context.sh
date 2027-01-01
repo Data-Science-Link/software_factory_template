@@ -54,7 +54,7 @@ PY
 build legacy-spec "$work/legacy-spec.json"
 if [ "$rc" -eq 0 ] && [ "$(meta legacy-spec spec_comment_id)" = 801 ] \
   && [ -f "$work/legacy-spec/spec.md" ] && grep -q '^## Outcome' "$work/legacy-spec/spec.md" \
-  && python3 scripts/factory-spec-check.py "$work/legacy-spec/spec.md" >/dev/null 2>&1; then
+  && python3 scripts/factory-spec-check.py factory/specs/issue-58.md >/dev/null 2>&1; then
   ok "legacy approved spec comment passes build-context and spec-check (#393)"
 else bad "legacy approved spec comment (#393)"; cat "$work/legacy-spec.log" 2>/dev/null | tail -8; fi
 

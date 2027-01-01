@@ -228,6 +228,24 @@ if [ -f "$forbid_legacy" ]; then
   fi
 fi
 
+# Backdated approved_at cannot grandfather outside factory/specs/.
+back_fix="$fixtures_dir/fail-grandfather-backdated-outcome.md"
+if [ -f "$back_fix" ]; then
+  total=$((total + 1))
+  set +e
+  back_out="$(python3 scripts/factory-spec-check.py "$back_fix" 2>&1)"
+  back_rc=$?
+  set -e
+  if [ "$back_rc" -ne 0 ] && printf '%s\n' "$back_out" | grep -q 'exactly 5 sections'; then
+    echo "PASS  backdated legacy layout in tests/specs is not grandfathered"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  backdated grandfather bypass (expected section error, got $back_rc)"
+    echo "$back_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
 # Post-cutover approved spec with six sections is not grandfathered.
 six_fix="$fixtures_dir/fail-six-section-new-approved.md"
 if [ -f "$six_fix" ]; then

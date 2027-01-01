@@ -409,6 +409,35 @@ if grep -q 'spec-meta fence' "$work/nometa/spec-comment.md" && grep -qx 'status=
   ok "build: body-only draft without spec-meta refused"
 else bad "build: missing spec-meta"; head -8 "$work/nometa/spec-comment.md"; fi
 
+# Routing lines in prose must not substitute for spec-meta.
+cat >"$work/body-prose-routing.md" <<'EOF'
+<!-- factory-spec v1 -->
+## Goal
+complexity: complex
+work_type: code
+Still needs spec-meta.
+
+## Files
+- Create: `factory/x/x.md`
+
+## Acceptance Criteria
+- [ ] x
+
+## Verification
+```bash
+true
+```
+Expected: ok
+
+## Out of Scope
+x
+EOF
+wrap "$work/body-prose-routing.md" "$work/out-prose-routing.txt"
+specrun proseroute "$work/out-prose-routing.txt" "" "/oc spec tiny"
+if grep -q 'spec-meta fence' "$work/proseroute/spec-comment.md" && grep -qx 'status=failed' "$work/proseroute/spec-meta.txt"; then
+  ok "build: complexity/work_type lines in body do not replace spec-meta"
+else bad "build: prose routing leak"; head -8 "$work/proseroute/spec-comment.md"; fi
+
 # High risk + over-target prediction (complexity in model output still allowed).
 sed -e 's/^complexity: standard$/complexity: complex/' \
   -e 's/^model:.*/model:/' -e 's/^model_override_reason:.*/model_override_reason:/' -e 's/^model_reason:.*/model_reason:/' \
@@ -509,7 +538,8 @@ fence_wrap() { # spec-file fence-opener out-file
     echo "<!-- factory-spec v1 -->"
     printf '%s\n' "$2"
     tail -n +2 "$1"
-    echo '```'
+    echo
+    printf '%s\n' '```'
     echo "<!-- end factory-spec -->"
   } >"$3"
 }
