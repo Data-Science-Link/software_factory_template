@@ -74,7 +74,18 @@ PY
 mkdir -p "$work/bin"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:?}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac
 n=1
 [ -f "$FAKE_OC_CALLS" ] && n=$(( $(wc -l <"$FAKE_OC_CALLS") + 1 ))
 [ -n "${FAKE_OC_CALLS:-}" ] && echo "$n" >>"$FAKE_OC_CALLS"
@@ -103,7 +114,7 @@ agent_run() {
   (cd "$repo" && PATH="$work/bin:$PATH" FAKE_OC_CALLS="$art/opencode-calls.txt" \
     OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" OC_RECORD_DIR="${art}-record" \
     DEEPINFRA_API_KEY="$FAKE_KEY" OC_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731 OC_VERIFY_SANDBOX=none OC_AGENT_BUDGET_SECONDS=900 \
-    OC_VERIFY_RESERVE_SECONDS=120 OPENCODE_STATS_FIXTURE="$root/tests/opencode-capture-usage/stats-normal.txt" \
+    OC_VERIFY_RESERVE_SECONDS=120 FAKE_EXPORT_PATH="$root/tests/factory-usage/opencode-export-session-1.json" \
     bash scripts/opencode-agent-run.sh) >"$art.log" 2>&1 || rc=$?
   return "$rc"
 }
@@ -125,7 +136,18 @@ fi
 # Repair still fails: second session leaves test broken
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:?}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac
 n=1
 [ -f "$FAKE_OC_CALLS" ] && n=$(( $(wc -l <"$FAKE_OC_CALLS") + 1 ))
 [ -n "${FAKE_OC_CALLS:-}" ] && echo "$n" >>"$FAKE_OC_CALLS"

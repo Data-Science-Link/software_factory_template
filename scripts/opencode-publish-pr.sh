@@ -142,12 +142,12 @@ pr_head_sha="$(git rev-parse HEAD)"
 
 body_file="$OC_ARTIFACT_DIR/pr-body.md"
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
-usage_block="$(cat "$usage_metrics" 2>/dev/null || echo '## Token usage (opencode stats)'$'\n\n(not available)')"
-cost_line="Cost: not measured on DeepInfra (opencode stats unavailable)"
+usage_block="$(cat "$usage_metrics" 2>/dev/null || echo '## Token usage (opencode export)'$'\n\n(not available)')"
+cost_line="Cost: not measured on DeepInfra (opencode session export unavailable)"
 if [ -f "$usage_metrics" ]; then
   reported="$(grep -F 'OpenCode-reported cost:' "$usage_metrics" | sed 's/^- OpenCode-reported cost: //' || true)"
   if [ -n "$reported" ] && [ "$reported" != "not available" ] && [ "$reported" != "not measured" ]; then
-    cost_line="Cost: ${reported} on DeepInfra (OpenCode stats; factory metering is issue #30)"
+    cost_line="Cost: ${reported} on DeepInfra (OpenCode export; factory metering is issue #30)"
   fi
 fi
 # Run-record facts (pr-check rule 4) come from env, artifact and the committed spec only.

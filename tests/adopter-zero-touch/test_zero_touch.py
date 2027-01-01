@@ -74,7 +74,17 @@ class AdopterZeroTouchTest(unittest.TestCase):
         fake = self.bin / "opencode"
         fake.write_text(
             "#!/usr/bin/env bash\n"
-            'case "$1" in stats | session | export) exit 0 ;; esac\n'
+            'case "${1:-}" in\n'
+            "session)\n"
+            '  shift; [ "${1:-}" = list ] && { printf \'[{"id":"ses_zero_touch"}]\\n\'; exit 0; }\n'
+            "  exit 0 ;;\n"
+            "export)\n"
+            "  shift; shift\n"
+            '  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done\n'
+            '  cat "${FAKE_EXPORT_PATH:?}"\n'
+            "  exit 0 ;;\n"
+            "stats) exit 0 ;;\n"
+            "esac\n"
             "mkdir -p src\n"
             "printf 'print(\"product\")\\nprint(\"agent edit\")\\n' > src/app.py\n"
             "printf '## What I changed and why\\n- edited src/app.py\\n'\n",
@@ -135,7 +145,7 @@ class AdopterZeroTouchTest(unittest.TestCase):
                 "OC_ARTIFACT_DIR": str(art),
                 "DEEPINFRA_API_KEY": "fake-deepinfra-key-zero-touch",
                 "OC_VERIFY_SANDBOX": "none",
-                "OPENCODE_STATS_FIXTURE": str(ROOT / "tests" / "opencode-capture-usage" / "stats-normal.txt"),
+                "FAKE_EXPORT_PATH": str(ROOT / "tests" / "factory-usage" / "opencode-export-session-1.json"),
             }
         )
         proc = _run(

@@ -45,14 +45,14 @@ git diff --cached --binary >"$OC_ARTIFACT_DIR/changes.patch"
 printf '# summary\n' >"$OC_ARTIFACT_DIR/summary.md"
 printf 'log\n' >"$OC_ARTIFACT_DIR/opencode.log"
 cat >"$OC_ARTIFACT_DIR/usage-metrics.md" <<'USAGE'
-## Token usage (opencode stats)
+## Token usage (opencode export)
 
 - Model: deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731
 - Input tokens: 1
 - Output tokens: 1
 - Cache read: 0
 - OpenCode-reported cost: not measured
-- Source: `opencode stats --models`
+- Source: `opencode session export --sanitize`
 USAGE
 
 bash scripts/opencode-artifact-scan.sh \

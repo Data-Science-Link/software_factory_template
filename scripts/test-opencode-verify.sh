@@ -227,8 +227,18 @@ mkdir -p "$work/bin"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 # Fake worker: edits the spec (must be undone), adds a file, ends with a labeled note.
-if [ "$1" = stats ]; then cat "$FAKE_STATS"; exit 0; fi
-case "$1" in session | export) exit 0 ;; esac  # #31: the run meter calls session/export
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:?}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac
 [ -f factory/specs/issue-7.md ] || { echo "spec file not pre-written"; exit 1; }
 sed 's/^title: .*/title: "tampered"/' factory/specs/issue-7.md >factory/specs/issue-7.md.tmp \
   && mv factory/specs/issue-7.md.tmp factory/specs/issue-7.md
@@ -241,7 +251,7 @@ art="$work/art"
 mkdir -p "$art"
 cp "$work/ctx/"* "$art/"
 set +e
-(cd "$repo" && PATH="$work/bin:$PATH" FAKE_STATS="$root/tests/opencode-capture-usage/stats-normal.txt" \
+(cd "$repo" && PATH="$work/bin:$PATH" FAKE_EXPORT_PATH="$root/tests/factory-usage/opencode-export-session-1.json" \
   OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" DEEPINFRA_API_KEY="$FAKE_KEY" \
   GH_TOKEN=should-be-unset OC_VERIFY_SANDBOX=none bash scripts/opencode-agent-run.sh) >"$work/agent.log" 2>&1
 rc=$?
@@ -264,7 +274,18 @@ else bad "agent-run prompt"; fi
 # Worker that only touches the spec: nothing to publish.
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac  # #31: the run meter calls session/export
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:-/dev/null}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac  # #31: the run meter calls session/export
 echo 'x' >>factory/specs/issue-7.md
 FAKE
 art2="$work/art2"; mkdir -p "$art2"; cp "$work/ctx/"* "$art2/"
@@ -280,7 +301,18 @@ else bad "agent-run: spec-only patch (rc=$rc)"; fi
 # Worker that hangs (#89): stopped at the time limit; log and patch are still written.
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac  # #31: the run meter calls session/export
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:-/dev/null}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac  # #31: the run meter calls session/export
 mkdir -p factory/x && echo partial >factory/x/partial.md
 echo "worker started"
 exec sleep 300
@@ -301,7 +333,18 @@ else bad "agent-run: hung worker (rc=$rc)"; tail -5 "$work/agent3.log"; fi
 # #101: new scripts with a shebang are staged 100755 in the patch; others stay 100644.
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac  # #31: the run meter calls session/export
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:-/dev/null}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac  # #31: the run meter calls session/export
 printf '#!/usr/bin/env bash\necho tool\n' >scripts/new-tool-check.sh
 printf '#!/usr/bin/env python3\nprint(1)\n' >scripts/new-tool-report.py
 printf 'echo sourced only\n' >scripts/new-tool-lib.sh
@@ -438,7 +481,18 @@ fart="$work/fart"
 "$py" scripts/opencode-build-fix-context.py --repo Data-Science-Link/software_factory_template --from-json "$work/fixpr.json" --out-dir "$fart" >/dev/null
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
-case "$1" in stats | session | export) exit 0 ;; esac  # #31: the run meter calls session/export
+case "${1:-}" in
+session)
+  shift
+  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+  exit 0 ;;
+export)
+  shift; shift
+  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+  cat "${FAKE_EXPORT_PATH:-/dev/null}"
+  exit 0 ;;
+stats) exit 0 ;;
+esac  # #31: the run meter calls session/export
 echo "fixed" >>factory/x/hello.md
 printf '## What I changed and why\n- appended fixed\n'
 FAKE

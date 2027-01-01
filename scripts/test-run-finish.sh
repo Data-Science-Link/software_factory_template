@@ -115,7 +115,7 @@ J
   echo '[]' >"$d/stub/runs.json"
   printf '%s\n' '## Summary' 'Closes #133' '## Factory loop' '## Safety checklist' \
     '## Evidence' '<!-- factory-run:start -->' 'Run ID: 42400000031' 'Gate: risk high' \
-    '<!-- factory-run:end -->' '' 'Cost: $0.09 on DeepInfra (OpenCode stats)' >"$d/stub/pr-body.md"
+    '<!-- factory-run:end -->' '' 'Cost: $0.09 on DeepInfra (OpenCode export)' >"$d/stub/pr-body.md"
   printf '%s\n' scripts/example.sh factory/specs/issue-133.md >"$d/stub/pr-files.txt"
 }
 run_finish() { # <name> <kind> <agent> <publish> [extra env...]

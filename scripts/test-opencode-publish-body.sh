@@ -63,7 +63,7 @@ r1="$work/r1"; mkdir -p "$r1.artifacts"
 make_repo "$r1"; make_patch "$r1" with-spec normal
 echo "# OpenCode agent summary" >"$r1.artifacts/summary.md"
 # shellcheck disable=SC2016  # literal $ and backticks, as in the real artifact
-printf '## Token usage (opencode stats)\n\n- Model: deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731\n- Input tokens: 108.8K\n- Output tokens: 17.9K\n- Cache read: 1.1M\n- OpenCode-reported cost: $0.0257\n- Source: `opencode stats --models`\n' \
+printf '## Token usage (opencode export)\n\n- Model: deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731\n- Input tokens: 108.8K\n- Output tokens: 17.9K\n- Cache read: 1.1M\n- OpenCode-reported cost: $0.0257\n- Source: `opencode session export --sanitize`\n' \
   >"$r1.artifacts/usage-metrics.md"
 run_publish "$r1"
 body="$r1.artifacts/pr-body.md"
@@ -89,7 +89,7 @@ echo "== case 2: no spec, cost not measured: facts say so and pr-check rejects (
 r2="$work/r2"; mkdir -p "$r2.artifacts"
 make_repo "$r2"; make_patch "$r2" no-spec normal
 echo "# OpenCode agent summary" >"$r2.artifacts/summary.md"
-printf '## Token usage (opencode stats)\n\n- Input tokens: 1.2K\n- Output tokens: 300\n- Cache read: 0\n- OpenCode-reported cost: not measured\n' >"$r2.artifacts/usage-metrics.md"
+printf '## Token usage (opencode export)\n\n- Input tokens: 1.2K\n- Output tokens: 300\n- Cache read: 0\n- OpenCode-reported cost: not measured\n' >"$r2.artifacts/usage-metrics.md"
 run_publish "$r2"
 body="$r2.artifacts/pr-body.md"
 check "$body" "Actual cost: \$0 (not measured)" "unmetered cost uses run-record not_measured form"
@@ -120,7 +120,7 @@ echo "== case 4: unicode in worker note still passes pr-check =="
 r4="$work/r4"; mkdir -p "$r4.artifacts"
 make_repo "$r4"; make_patch "$r4" with-spec normal
 echo "# OpenCode agent summary" >"$r4.artifacts/summary.md"
-printf '## Token usage (opencode stats)\n\n- Model: deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731\n- Input tokens: 108.8K\n- Output tokens: 17.9K\n- Cache read: 1.1M\n- OpenCode-reported cost: \$0.0257\n- Source: `opencode stats --models`\n' \
+printf '## Token usage (opencode export)\n\n- Model: deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731\n- Input tokens: 108.8K\n- Output tokens: 17.9K\n- Cache read: 1.1M\n- OpenCode-reported cost: \$0.0257\n- Source: `opencode session export --sanitize`\n' \
   >"$r4.artifacts/usage-metrics.md"
 printf 'Worker note avec café 🔥\n' >"$r4.artifacts/worker-note.md"
 run_publish "$r4"
