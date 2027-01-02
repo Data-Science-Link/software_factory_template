@@ -216,10 +216,25 @@ def routed_spec_copy(spec_text: str, fm: dict[str, Any], ctx: dict[str, Any], tm
     return out
 
 
-def call_spec_check(spec: Path) -> bool:
+def _spec_check_mod():
+    name = "factory_spec_check_rs"
+    spec = importlib.util.spec_from_file_location(name, HERE / "factory-spec-check.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def call_spec_check(spec: Path, repo_root: Path) -> bool:
     script = ROOT / "scripts" / "factory-spec-check.py"
     res = subprocess.run(
-        [sys.executable, str(script), str(spec)],
+        [
+            sys.executable,
+            str(script),
+            str(spec),
+            "--repo-root",
+            str(repo_root),
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -291,7 +306,14 @@ def main() -> int:
         "--out", type=Path, default=None,
         help="Write the outputs as a sorted-key JSON object to this file",
     )
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Product repo root for factory/specs/ grandfathering (default: GITHUB_WORKSPACE or cwd)",
+    )
     args = parser.parse_args()
+    repo_root = _spec_check_mod().resolve_product_repo_root(args.repo_root)
 
     if not args.issue.isdigit():
         print(f"issue must be a positive integer, got {args.issue!r}", file=sys.stderr)
@@ -347,7 +369,7 @@ def main() -> int:
         return refuse(
             f"spec issue {fm.get('issue')!r} does not match --issue {issue}", "spec_issue_mismatch"
         )
-    if not call_spec_check(args.spec):
+    if not call_spec_check(args.spec, repo_root):
         return refuse("spec fails factory-spec-check", "spec_check_failed")
 
     if not args.models.is_file():

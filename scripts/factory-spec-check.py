@@ -23,6 +23,20 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+
+
+def resolve_product_repo_root(explicit: Path | None = None) -> Path:
+    """Product checkout for tracked factory/specs/ (template scripts may run elsewhere)."""
+    if explicit is not None:
+        return explicit.resolve()
+    gw = os.environ.get("GITHUB_WORKSPACE", "").strip()
+    if gw:
+        p = Path(gw)
+        if p.is_dir():
+            return p.resolve()
+    return ROOT
+
+
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from factory_spec_front_matter import (  # noqa: E402
@@ -173,28 +187,47 @@ def is_spec_template_file(source: Path | None) -> bool:
     return source.name == "spec.md"
 
 
-def is_tracked_factory_spec_path(source: Path | None) -> bool:
-    if source is None:
-        return False
-    try:
-        rel = source.resolve().relative_to(ROOT)
-    except ValueError:
-        return False
-    if len(rel.parts) < 3 or rel.parts[0] != "factory" or rel.parts[1] != "specs":
-        return False
+def _git_tracked_spec_relpath(rel: Path, repo_root: Path) -> bool:
     r = subprocess.run(
         ["git", "ls-files", "--error-unmatch", str(rel)],
-        cwd=ROOT,
+        cwd=repo_root,
         capture_output=True,
         text=True,
     )
     return r.returncode == 0
 
 
+def is_tracked_factory_spec_path(
+    source: Path | None,
+    repo_root: Path,
+    fm: dict[str, Any] | None = None,
+) -> bool:
+    root = resolve_product_repo_root(repo_root)
+    if source is not None:
+        try:
+            rel = source.resolve().relative_to(root)
+        except ValueError:
+            rel = None
+        if rel is not None:
+            if (
+                len(rel.parts) >= 3
+                and rel.parts[0] == "factory"
+                and rel.parts[1] == "specs"
+            ):
+                return _git_tracked_spec_relpath(rel, root)
+            return False
+    issue = fm.get("issue") if fm else None
+    if issue is None:
+        return False
+    rel = Path("factory") / "specs" / f"issue-{issue}.md"
+    return _git_tracked_spec_relpath(rel, root)
+
+
 def is_grandfathered_approved_spec(
     fm: dict[str, Any] | None,
     body: str,
     source: Path | None,
+    repo_root: Path,
 ) -> bool:
     """Approved legacy multi-section specs committed under factory/specs/ only (#393).
 
@@ -202,7 +235,7 @@ def is_grandfathered_approved_spec(
     """
     if fm is None or fm.get("status") != "approved":
         return False
-    if not is_tracked_factory_spec_path(source):
+    if not is_tracked_factory_spec_path(source, repo_root, fm):
         return False
     headings = extract_headings(body)
     if headings == list(FIVE_SECTIONS):
@@ -744,7 +777,9 @@ def lint_text(
         if fm and "__yaml_error__" not in fm and "__fm_incomplete__" not in fm
         else None
     )
-    grandfather = is_grandfathered_approved_spec(fm_ok, body, source)
+    grandfather = is_grandfathered_approved_spec(
+        fm_ok, body, source, resolve_product_repo_root(repo_root)
+    )
     template_file = is_spec_template_file(source)
     check_sections(
         body,
@@ -769,7 +804,7 @@ def lint_text(
         check_verification_parseable(body, result)
         check_verification_absence_rg(body, result)
         check_verification_absolute_paths(body, result)
-        check_verification_paths(body, result, repo_root or ROOT)
+        check_verification_paths(body, result, resolve_product_repo_root(repo_root))
     check_sanity(body, fm_ok, protected, result)
     return result
 
@@ -788,7 +823,7 @@ def validate_text(
         mode=resolve_mode(mode),  # type: ignore[arg-type]
         base_scripts=base_scripts,
         protected=protected,
-        repo_root=repo_root or ROOT,
+        repo_root=resolve_product_repo_root(repo_root),
     )
     return result.errors
 
@@ -863,8 +898,9 @@ def main() -> int:
     parser.add_argument(
         "--repo-root",
         type=Path,
-        default=ROOT,
-        help="Repository root used to resolve Verification file paths (default: this repo)",
+        default=None,
+        help="Product repo root for Verification paths and factory/specs/ tracking "
+        "(default: GITHUB_WORKSPACE or this repo)",
     )
     args = parser.parse_args()
 
@@ -878,6 +914,7 @@ def main() -> int:
 
     mode = resolve_mode(args.mode)
     protected = load_protected_scripts()
+    repo_root = resolve_product_repo_root(args.repo_root)
     results: list[LintResult] = []
 
     for path in args.paths:
@@ -898,7 +935,7 @@ def main() -> int:
                 mode=mode,
                 base_scripts=args.base_scripts,
                 protected=protected,
-                repo_root=args.repo_root.resolve(),
+                repo_root=repo_root,
             )
         )
 

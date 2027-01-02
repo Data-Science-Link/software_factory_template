@@ -469,6 +469,98 @@ else
   failed=$((failed + 1))
 fi
 
+# /oc runtime: grandfather tracked legacy specs in the product repo, not the template ROOT.
+legacy_src="factory/specs/issue-58.md"
+if [ -f "$legacy_src" ]; then
+  product="$tmp/product-grandfather-88"
+  rm -rf "$product"
+  mkdir -p "$product/factory/specs"
+  printf '%s\n' '# product' >"$product/README.md"
+  cat >"$product/factory/specs/issue-88.md" <<'LEGACY'
+<!-- factory-spec v1 -->
+---
+spec_version: 1
+issue: 88
+title: Legacy layout in product repo
+status: approved
+complexity: simple
+complexity_reason: test
+risk: trivial
+work_type: docs
+model: deepseek-ai/DeepSeek-V4-Flash-0731
+model_reason: test
+predicted_tokens_in: 1000
+predicted_tokens_cached: 800
+predicted_tokens_out: 100
+predicted_cost_usd: 0.001
+budget_cap_usd: 1.00
+price_table_version: 2026-11-01
+approved_by: grok-bot (simple+trivial)
+approved_at: 2026-11-02T12:00:00Z
+drafted_by: grok-bot
+---
+## Outcome
+Product-tracked legacy spec for /oc runtime grandfather.
+
+## Context
+Fixture only.
+
+## Scope
+- Read `README.md`
+
+## Verification
+```bash
+test -f README.md
+```
+Expected: ok.
+
+## Files
+- Read: `README.md`
+LEGACY
+  git -C "$product" init -q
+  git -C "$product" -c user.email=adopter@example.invalid -c user.name=adopter \
+    add factory/specs/issue-88.md
+  git -C "$product" -c user.email=adopter@example.invalid -c user.name=adopter \
+    commit -q -m "legacy spec"
+
+  total=$((total + 1))
+  set +e
+  gf_out="$(python3 scripts/factory-spec-check.py --repo-root "$product" \
+    "$product/factory/specs/issue-88.md" 2>&1)"
+  gf_rc=$?
+  set -e
+  if [ "$gf_rc" -eq 0 ] && printf '%s\n' "$gf_out" | grep -q "issue-88.md"; then
+    echo "PASS  legacy spec grandfathered via --repo-root (product tracked)"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  legacy spec grandfathered via --repo-root (rc=$gf_rc)"
+    echo "$gf_out" | head -5
+    failed=$((failed + 1))
+  fi
+
+  total=$((total + 1))
+  product_ut="$tmp/product-grandfather-untracked"
+  rm -rf "$product_ut"
+  mkdir -p "$product_ut/factory/specs"
+  printf '%s\n' '# product' >"$product_ut/README.md"
+  cp "$product/factory/specs/issue-88.md" "$product_ut/factory/specs/issue-88.md"
+  git -C "$product_ut" init -q
+  set +e
+  gf_bad="$(python3 scripts/factory-spec-check.py --repo-root "$product_ut" \
+    "$product_ut/factory/specs/issue-88.md" 2>&1)"
+  gf_bad_rc=$?
+  set -e
+  if [ "$gf_bad_rc" -ne 0 ] \
+    && printf '%s\n' "$gf_bad" | grep -Eq 'exactly 5 sections|must be ## Goal'; then
+    echo "PASS  untracked legacy spec in product repo not grandfathered"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  untracked legacy product spec (expected section error, got $gf_bad_rc)"
+    echo "$gf_bad" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
 total=$((total + 1))
 if bash scripts/test-opencode-spec-verify-main.sh >/dev/null 2>&1; then
   echo "PASS  opencode-spec-verify-main (#382)"
