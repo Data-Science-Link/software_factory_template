@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Score an /oc run against Michael's Good Run Scorecard (#363).
+"""Score an /oc run against Michael's Good Run Scorecard (#363, trimmed #397).
 
 Reads sanitized OpenCode session exports and/or factory run records. Never prints
 session text, tool arguments, or secrets. Stdlib only. No network. Scoring is
 measurement only: a missed target never fails the worker.
+
+A run counts as clean only when hard gates pass: no loop, surgical diff, PR/outcome
+success, cost recorded, and spend ≤ $0.15. Cache, job time, token budget, predicted-cost
+ratio, harness repair retries, and step-cap hits are diagnostics only.
 
 Live harness (after meter end):
   python3 scripts/opencode-run-quality.py --session-dir "$OC_RECORD_DIR/usage" \\
@@ -67,6 +71,26 @@ SUCCESS_OUTCOMES = {
 PATCH_PATH_RE = re.compile(r"^diff --git a/(.+) b/(.+)$")
 BACKTICK_PATH_RE = re.compile(r"`([^`]+)`")
 RUN_ATTEMPT_RE = re.compile(r"^gha-[0-9]+-([0-9]+)$")
+
+# Streak / session_good (#397): bad PR, loop, unsafe diff, or cost > $0.15 only.
+HARD_GATES = frozenset({
+    "session_present",
+    "no_loops",
+    "surgical_diff",
+    "gate_passed",
+    "first_pass_success",
+    "cost_recorded",
+    "within_issue_target",
+})
+
+
+def passes_hard_gates(checks: dict[str, bool]) -> bool:
+    if not checks:
+        return False
+    for name, ok in checks.items():
+        if name in HARD_GATES and not ok:
+            return False
+    return True
 
 
 def load_json(path: Path) -> Any:
@@ -471,7 +495,7 @@ def score_session(
         "cost_usd": info.get("cost"),
         "duration_s": duration_s,
         "checks": checks,
-        "session_good": all(checks.values()),
+        "session_good": passes_hard_gates(checks),
     }
 
 
@@ -678,7 +702,7 @@ def aggregate_session_scores(
         "cost_usd": round(total_cost, 6) if cost_known else None,
         "duration_s": run_duration,
         "checks": checks,
-        "session_good": all(checks.values()),
+        "session_good": passes_hard_gates(checks),
         "sessions": len(parts),
         "session_breakdown": breakdown,
     }
@@ -733,7 +757,7 @@ def score_sessions(
         sole = parts[0][1]
         sole["checks"] = dict(sole.get("checks") or {})
         sole["checks"]["zero_retries"] = run_attempt() <= 1 and repair_attempts == 0
-        sole["session_good"] = all(sole["checks"].values())
+        sole["session_good"] = passes_hard_gates(sole["checks"])
         sole["sessions"] = 1
         sole["session_breakdown"] = sole_session_breakdown(sole_export, sole, repair_attempts)
         return sole
@@ -807,7 +831,7 @@ def score_record(
         checks["gate_passed"] = True
         checks["pr_green_first_push"] = True
 
-    good = all(checks.values())
+    good = passes_hard_gates(checks)
     return {
         "run_id": record.get("run_id"),
         "role": role,
@@ -864,44 +888,47 @@ def streak_report(records: list[dict[str, Any]], target: int) -> dict[str, Any]:
     }
 
 
+def _check_lines(checks: dict[str, bool]) -> list[str]:
+    gates = [f"{n}: {'pass' if v else 'fail'}" for n, v in sorted(checks.items()) if n in HARD_GATES]
+    diag = [f"{n}: {'ok' if v else 'low'}" for n, v in sorted(checks.items()) if n not in HARD_GATES]
+    lines: list[str] = []
+    if gates:
+        lines.extend(["### Gates", "", *(f"- {row}" for row in gates), ""])
+    if diag:
+        lines.extend(["### Diagnostics", "", *(f"- {row}" for row in diag), ""])
+    return lines
+
+
 def markdown_session(score: dict[str, Any]) -> str:
     checks = score.get("checks") or {}
+    rate = score.get("cache_hit_rate")
+    rate_s = f"{rate:.2f}" if isinstance(rate, float) else "n/a"
     lines = [
         "## Run quality (session)",
         "",
-        f"- Role: {score.get('role')}",
-        f"- Sessions scored: {score.get('sessions', 1 if score.get('session_good') is not None else 0)}",
-        f"- Assistant turns: {score.get('assistant_turns', 'n/a')}",
-        f"- Steps / cap: {score.get('steps', 'n/a')} / {score.get('step_cap', 'n/a')}",
-        f"- Tool calls: {score.get('tool_calls', 'n/a')}",
-        f"- Visible assistant text chars: {score.get('visible_text_chars', 'n/a')}",
-        f"- Tokens in / cached / out (billed): {score.get('tokens_in', 'n/a')} / {score.get('tokens_cached', 'n/a')} / {score.get('tokens_out', 'n/a')}",
-        f"- Tokens reasoning (detail): {score.get('tokens_reasoning', 'n/a')}",
-        f"- Cache hit rate: {score.get('cache_hit_rate') if score.get('cache_hit_rate') is not None else 'n/a'}",
-        f"- Duration s: {score.get('duration_s') if score.get('duration_s') is not None else 'n/a'}",
-        f"- Session good: {'yes' if score.get('session_good') else 'no'}",
+        f"- Role: {score.get('role')} | sessions: {score.get('sessions', 1)} | "
+        f"clean: {'yes' if score.get('session_good') else 'no'}",
+        f"- Steps {score.get('steps', 'n/a')}/{score.get('step_cap', 'n/a')} | "
+        f"tools {score.get('tool_calls', 'n/a')} | {score.get('duration_s', 'n/a')}s",
+        f"- Tokens in/cached/out: {score.get('tokens_in', 'n/a')}/"
+        f"{score.get('tokens_cached', 'n/a')}/{score.get('tokens_out', 'n/a')} | cache {rate_s}",
         "",
     ]
     breakdown = score.get("session_breakdown")
-    if isinstance(breakdown, list) and breakdown:
-        lines.append("### Per-session breakdown")
+    if isinstance(breakdown, list) and len(breakdown) > 1:
+        lines.append("### Sessions")
         for row in breakdown:
             if not isinstance(row, dict):
                 continue
             lines.append(
-                f"- {row.get('label', 'session')}: turns {row.get('assistant_turns', 'n/a')}, "
-                f"tools {row.get('tool_calls', 'n/a')}, billed out {row.get('tokens_out', 'n/a')}, "
-                f"reasoning {row.get('tokens_reasoning', 'n/a')}, duration s {row.get('duration_s', 'n/a')}, "
-                f"good {'yes' if row.get('session_good') else 'no'}"
+                f"- {row.get('label', 'session')}: tools {row.get('tool_calls', 'n/a')}, "
+                f"out {row.get('tokens_out', 'n/a')}"
             )
         lines.append("")
-    lines.append("### Checks")
-    for name, value in checks.items():
-        lines.append(f"- {name}: {'pass' if value else 'fail'}")
+    lines.extend(_check_lines(checks))
     if score.get("notes"):
         lines.extend(["", str(score["notes"])])
-    lines.append("")
-    return "\n".join(lines)
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def markdown_record(score: dict[str, Any]) -> str:
@@ -909,19 +936,14 @@ def markdown_record(score: dict[str, Any]) -> str:
     lines = [
         "## Run quality (record)",
         "",
-        f"- Run ID: {score.get('run_id')}",
-        f"- Role: {score.get('role')}",
-        f"- Outcome: {score.get('outcome')}",
-        f"- Good run: {'yes' if score.get('good') else 'no'}",
-        f"- Cost USD: {score.get('actual_cost_usd')}",
-        f"- Tokens in / cached / out: {score.get('tokens_in')} / {score.get('tokens_cached')} / {score.get('tokens_out')}",
+        f"- {score.get('run_id')} | {score.get('role')} | outcome {score.get('outcome')} | "
+        f"clean: {'yes' if score.get('good') else 'no'}",
+        f"- Cost ${score.get('actual_cost_usd')} | tokens "
+        f"{score.get('tokens_in')}/{score.get('tokens_cached')}/{score.get('tokens_out')}",
         "",
-        "### Checks",
     ]
-    for name, value in checks.items():
-        lines.append(f"- {name}: {'pass' if value else 'fail'}")
-    lines.append("")
-    return "\n".join(lines)
+    lines.extend(_check_lines(checks))
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def markdown_streak(report: dict[str, Any]) -> str:
