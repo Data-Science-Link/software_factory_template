@@ -267,21 +267,41 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
-# Schema fixture with high tokens/duration is not a good run under the new bar
+# High tokens/duration stay diagnostic; PR gates + cost still make a clean run (#397)
 run --record tests/run-records/pass-pr-opened.json --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))["record"]
-assert r["good"] is False, r
+assert r["good"] is True, r
 assert r["checks"]["output_within_budget"] is False
 assert r["checks"]["within_job_time"] is False
+assert r["checks"]["within_predicted_cost"] is True
 print("ok")
 PY
 then
-  ok "pass-pr-opened misses tokens_out and job-time bars"
+  ok "pass-pr-opened is clean with low tokens/job-time diagnostics"
 else
-  bad "pass-pr-opened misses tokens_out and job-time bars"
+  bad "pass-pr-opened is clean with low tokens/job-time diagnostics"
   cat "$work/out" "$work/err" || true
+fi
+
+# verify_repair does not break session clean when gates would pass
+mkdir -p "$work/vrep/usage"
+echo '{"verify_repair_attempts": 1}' >"$work/vrep/run-start.json"
+cp "$fix/session-good-build.json" "$work/vrep/usage/session-1.json"
+OC_RECORD_DIR="$work/vrep" "$py" "$score" --session-dir "$work/vrep/usage" --role build --json >"$work/vrep.json"
+if "$py" - "$work/vrep.json" <<'PY'
+import json, sys
+s = json.load(open(sys.argv[1]))["session"]
+assert s["checks"]["zero_retries"] is False, s
+assert s["session_good"] is True, s
+print("ok")
+PY
+then
+  ok "verify_repair is diagnostic only for session clean"
+else
+  bad "verify_repair is diagnostic only for session clean"
+  cat "$work/vrep.json" || true
 fi
 
 # Failed / unmeasured record is not good
