@@ -1,27 +1,28 @@
 # Twenty-second peer pitch and adoption cheat sheet
 
-Portable summary of the software factory on `main` (release `v0.1.0`). Copy this file with the template or share the link in onboarding.
+Portable summary of the software factory on `main` (release `v0.1.27`). Copy this file with the template or share the link in onboarding.
 
 ## Say this out loud (~20 seconds)
 
-**Issues are the production line:** tag selected work, approve a short spec, comment `/oc run`—Actions opens a standard PR with metered cost and a run record. **Humans keep judgment:** trivial doc-only work can merge on green CI; anything that changes product behavior waits for an explicit gate on the PR. **Same rails every time**—spec shape, checks, spend trail—so you compare quality and dollars per issue, not per chat.
+**Issues are the line:** select work, approve a short five-section spec, comment `/oc run` — Actions opens a standard PR with metered cost and a run record. **Humans keep judgment:** trivial doc-only work can merge on green CI; anything that changes product behavior waits for an explicit gate on the PR. **Same rails every time** — spec shape, checks, spend trail — so you compare quality and dollars per issue, not per chat.
 
 ## Factory loop (one screen)
 
 ```mermaid
 flowchart LR
-  A[Issue] --> B[Spec]
-  B --> C[Human gate]
-  C --> D["Routed /oc build"]
-  D --> E["Independent Critic + CI checks"]
-  E --> F[Verify]
-  F --> G[Merge]
-  G --> H["Run record and dbt financials"]
-  H --> I[Skill / feedback loop]
-  I --> A
+  A[Ideas / issues] --> B[Triage / select]
+  B --> C[Short spec]
+  C --> D[Human spec review]
+  D --> E["/oc build"]
+  E --> F[Factory review + CI]
+  F --> G[Verify]
+  G --> H[Ship / merge]
+  H --> I[Monitor]
+  I --> J[Feedback]
+  J --> A
 ```
 
-Deep playbook: [`.factory/FACTORY.md`](../.factory/FACTORY.md). Vision and default worker path: [`.factory/VISION.md`](../.factory/VISION.md).
+Landing page: [README.md](../README.md). Deep playbook: [`.factory/FACTORY.md`](../.factory/FACTORY.md). Vision: [`.factory/VISION.md`](../.factory/VISION.md).
 
 ## Drop it into any repo
 
@@ -30,7 +31,7 @@ Deep playbook: [`.factory/FACTORY.md`](../.factory/FACTORY.md). Vision and defau
 | 1 — Bootstrap | `python3 scripts/factory-init-repo.py` · [docs/INIT_REPO.md](INIT_REPO.md) | Stamp `.factory/`, `scripts/`, pinned reusable-workflow **callers**, and doc-map starters into a target repo. |
 | 2 — Harden | `bash scripts/harden-repo.sh` | Owner-only: ruleset / protection, Dependabot, secret scanning where the plan allows, one-time gitleaks history pass. |
 | 3 — Verify | `python3 scripts/factory-doctor.py` · [docs/DOCTOR.md](DOCTOR.md) | Offline readiness scorecard (mode, artifacts, models budget, protected scripts, workflow audit, docs links). Add `--public` for the pre-public hygiene pass. |
-| 4 — Pilot | [docs/PILOT_RUNBOOK.md](PILOT_RUNBOOK.md) | Run one low-risk issue end to end on a pinned tag (`v0.1.0`); migrate older copies with `factory-migrate-adopter.py` when needed. |
+| 4 — Pilot | [docs/PILOT_RUNBOOK.md](PILOT_RUNBOOK.md) | Run one low-risk issue end to end on a pinned tag (`v0.1.27`); migrate older copies with `factory-migrate-adopter.py` when needed. |
 
 **Reusable workflows** — product repos keep thin caller YAML that pins a template tag; shared bodies live in the template repo:
 
@@ -52,7 +53,6 @@ python3 scripts/factory-prepublic-check.py --strict
 python3 scripts/factory-doctor.py --public       # doctor + prepublic in one pass
 python3 scripts/factory-cost-digest.py --help    # weekly spend rollup from run records
 bash scripts/test-factory-check-docs.sh
-bash scripts/test-factory-prepublic-check.sh
 ```
 
 ## One-page operator reminders
