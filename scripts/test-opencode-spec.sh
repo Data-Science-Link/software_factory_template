@@ -513,9 +513,10 @@ else bad "build: Verification pipe (#149)"; head -20 "$work/pipe/spec-comment.md
 sed 's/hello doc\./hello doc; ping @someone. Mail a@b.example is fine./' tests/oc-spec/good-spec.md >"$work/at.md"
 wrap "$work/at.md" "$work/out-at.txt"
 specrun at "$work/out-at.txt"
-if grep -q '@mentions are not allowed' "$work/at/spec-comment.md" && [ "$(grep -c 'not allowed' "$work/at/spec-comment.md")" = 1 ]; then
+if grep -q '@mentions are not allowed' "$work/at/spec-comment.md" \
+  && [ "$(grep -c '@mentions are not allowed' "$work/at/spec-comment.md")" = 1 ]; then
   ok "build: @mention in the draft -> refused (an email address is not a mention)"
-else bad "build: mention"; fi
+else bad "build: mention"; head -12 "$work/at/spec-comment.md" 2>/dev/null; cat "$work/at/spec-meta.txt" 2>/dev/null; fi
 echo "I could not write a spec." >"$work/out-none.txt"
 specrun none "$work/out-none.txt"
 if grep -q 'has no spec between' "$work/none/spec-comment.md"; then ok "build: no spec markers in the output -> 'no draft' note"
@@ -843,6 +844,32 @@ set -e
 if [ "$cap_rc" -eq 0 ] && ! grep -q 'run cap' "$work/repair_cap_budget.stderr"; then
   ok "repair budget: high first-pass spend still allows continuation (no 2x run cap)"
 else bad "repair budget: run cap must not block spec continuation"; cat "$work/repair_cap_budget.stderr"; fi
+
+if bash "$root/scripts/test-opencode-provider-error.sh" >/dev/null 2>&1; then
+  ok "provider-error helper tests"
+else bad "provider-error helper tests"; bash "$root/scripts/test-opencode-provider-error.sh" | tail -5; fi
+
+if grep -qE 'lint_status.*failed' "$root/scripts/opencode-spec-run.sh" \
+  && grep -q 'provider_error' "$root/scripts/opencode-spec-run.sh" \
+  && grep -q '#319' "$root/scripts/opencode-prompt.sh"; then
+  ok "spec-run: repair gated on lint_status; prompt names issue fixtures"
+else bad "spec-run repair gate / prompt fixture rule"; fi
+
+sed -e 's/^work_type: docs$/work_type: code/' \
+  -e '/^## Files$/a\
+- Read: `tests/adopter-zero-touch/test_zero_touch.py`' \
+  -e 's|cat factory/x/hello.md|python3 -m pytest tests/adopter-zero-touch/test_zero_touch.py::test_harness_no_such_node -xvs|' \
+  tests/oc-spec/good-spec.md >"$work/ver-only.md"
+printf 'Expected: harness classification only.\n' >>"$work/ver-only.md"
+wrap "$work/ver-only.md" "$work/out-ver-only.txt"
+mkdir -p "$work/ver-only-out"
+if draft build --log "$work/out-ver-only.txt" --issue 7 --out-dir "$work/ver-only-out" --base "$repo" \
+  2>"$work/ver-only.stderr" | grep -q failed \
+  && grep -qx 'lint_status=ok' "$work/ver-only-out/spec-meta.txt" \
+  && grep -qx 'failure_class=verify' "$work/ver-only-out/spec-meta.txt" \
+  && [ ! -f "$work/ver-only-out/spec-lint-problems.txt" ]; then
+  ok "build: verify-only failure is not lint (no repair trigger file)"
+else bad "build: verify-only vs lint"; cat "$work/ver-only-out/spec-meta.txt" 2>/dev/null; fi
 
 echo "Results: ${passed} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

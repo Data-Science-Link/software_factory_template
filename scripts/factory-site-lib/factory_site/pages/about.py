@@ -9,7 +9,17 @@ from ..components import callout, card, copy_snippet, empty_state, esc, sample_b
 from ..identity import template_link
 from .about_loop import render_how
 from ..currency import usd_rollup_html, usd_unit_html
-from .about_metrics import budget_figures, budget_line, icon_svg, load_marts, model_chips, money, percent, proof_metrics
+from .about_metrics import (
+    budget_figures,
+    budget_line,
+    icon_svg,
+    load_marts,
+    model_chips,
+    money,
+    percent,
+    production_line_summary,
+    proof_metrics,
+)
 from .local_ai_roi import cloud_anchor_from_dir
 from .local_ai_roi_html import render_about_cloud
 from .takeaways import about_hero, alternatives_section
@@ -173,7 +183,7 @@ def _doc(ctx, path):
     return template_link(path, ctx.repo_root, identity=ctx.identity)
 
 
-def _proof_html(metrics):
+def _proof_html(metrics, production=None):
     if not metrics:
         return ""
     tiles = [
@@ -188,13 +198,30 @@ def _proof_html(metrics):
         if metrics.get("target") is not None:
             sub += " ≤ {}".format(money(metrics["target"]))
         tiles.append(stat("At or under target", percent(metrics["share"]), sub))
+    if production and production.get("mergeable_rate") is not None:
+        window = production.get("rolling_window") or 20
+        tiles.append(
+            stat(
+                "Mergeable PR rate",
+                percent(production["mergeable_rate"]),
+                "Rolling {} build runs (see RUN_QUALITY.md)".format(window),
+            )
+        )
+    if production and production.get("median_merged_cost") is not None:
+        tiles.append(
+            stat(
+                "Median merged-issue cost",
+                money(production["median_merged_cost"]),
+                "From run records with pr_merged",
+            )
+        )
     return '<div class="stat-row">{}</div>'.format("".join(tiles))
 
 
-def _hero(ctx, name, metrics):
+def _hero(ctx, name, metrics, production=None):
     badge = sample_badge() if ctx.data_mode == "sample" else ""
     if metrics:
-        body = _proof_html(metrics)
+        body = _proof_html(metrics, production)
     else:
         body = empty_state(
             "No factory runs recorded yet.",
@@ -360,6 +387,7 @@ def render_about(ctx):
     name = ((getattr(ctx, "identity", None) or {}).get("name")) or "this repository"
     marts = load_marts(getattr(ctx, "data_dir", None))
     metrics = proof_metrics(marts)
+    production = production_line_summary(marts)
     figures = budget_figures(marts, ctx.repo_root)
     callout_text = (
         "This is the dashboard for financial management of {name}'s software factory. "
@@ -369,7 +397,7 @@ def render_about(ctx):
     parts = [
         '<link rel="stylesheet" href="assets/about.css">',
         '<div class="about">',
-        _hero(ctx, name, metrics),
+        _hero(ctx, name, metrics, production),
         '<div id="what">{}</div>'.format(callout("info", callout_text)),
         alternatives_section(),
         _why(ctx, metrics, figures),

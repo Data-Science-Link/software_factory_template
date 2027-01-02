@@ -103,10 +103,12 @@ files, tests, or acceptance criteria you cannot justify from the issue and what 
 Harness rules (a draft that fails them is not posted):
 - No HTML comments in prose. To quote a literal marker for the build, use a backtick span or fence.
 - "## Verification": one ```bash block of fast commands, then a line starting "Expected:" outside
-  the fence. Commands run from the repo root in a scratch copy (relative paths only). For code
-  work the harness also runs this block on current main before posting: it must fail on main
-  before the fix (real assertion, not print-only). Never pipe into head/tail/grep -q without
-  pipefail. For absence checks use ! rg ... or rg ... || true, not bare rg/grep.
+  the fence. When the issue names fixtures (for example `#319` / `#269 fixtures`), replay tests,
+  or explicit test paths, run those in Verification — do not substitute weaker checks. Commands
+  run from the repo root in a scratch copy (relative paths only). For code work the harness also
+  runs this block on current main before posting: it must fail on main before the fix (real
+  assertion, not print-only). Never pipe into head/tail/grep -q without pipefail. For absence
+  checks use ! rg ... or rg ... || true, not bare rg/grep.
 - "## Files": backticked repo paths only (e.g. "- Create: `scripts/foo.sh`"). Put boundaries in
   "## Out of Scope", not as exclusion bullets under Files.
 - No @mentions; keep the spec under 30 KB. Stay inside the build worker path policy (below).

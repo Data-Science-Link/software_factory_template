@@ -111,6 +111,10 @@ perm.update({
     "websearch": "deny",
     "external_directory": "deny",
 })
+deep = cfg.setdefault("provider", {}).setdefault("deepinfra", {})
+opts = deep.setdefault("options", {})
+opts.setdefault("retry", 3)
+opts.setdefault("backoffDelay", 10000)
 print(json.dumps(cfg))
 PY
 )"
@@ -153,13 +157,45 @@ meter() { OC_METER_COST_SH="$meter_dir/deepinfra-cost.sh" bash "$meter_dir/openc
 meter start .
 jsonl="$OC_ARTIFACT_DIR/opencode-run.jsonl"
 : >"$jsonl"
-run_opencode() {
+run_opencode_once() {
   local session_for_run="${1:-}"
   local msg="$2"
   local extra_session=()
   if [ -n "$session_for_run" ]; then extra_session=(--session "$session_for_run"); fi
   timeout -k 10 "$timeout_s" opencode run --pure --format json "${extra_session[@]}" \
     --agent factory-spec --model "deepinfra/${model}" -- "$msg" >>"$jsonl" 2>>"$log"
+}
+# Provider overload: bounded harness retries; never spend a spec-lint repair turn on these.
+run_opencode_with_provider_retries() {
+  local session_for_run="${1:-}"
+  local msg="$2"
+  local attempt=1
+  local max=3
+  local delay rc=0
+  while [ "$attempt" -le "$max" ]; do
+    rc=0
+    run_opencode_once "$session_for_run" "$msg" || rc=$?
+    if [ "$rc" -eq 0 ]; then return 0; fi
+    if ! python3 "$here/opencode-provider-error.py" test-log "$log"; then
+      return "$rc"
+    fi
+    if [ "$attempt" -ge "$max" ]; then
+      printf 'spec-run: provider error persisted after %s harness retries; not attempting lint repair\n' "$max" | tee -a "$log" >&2
+      return "$rc"
+    fi
+    delay="$(python3 "$here/opencode-provider-error.py" backoff "$attempt" "$log")"
+    printf 'spec-run: provider busy (attempt %s/%s); sleeping %ss before retry\n' "$attempt" "$max" "$delay" | tee -a "$log" >&2
+    sleep "$delay"
+    attempt=$((attempt + 1))
+  done
+  return "$rc"
+}
+run_opencode() {
+  if [ -n "${1:-}" ]; then
+    run_opencode_once "$@"
+  else
+    run_opencode_with_provider_retries "$@"
+  fi
 }
 rc=0
 run_opencode "" "$prompt" || rc=$?
@@ -185,10 +221,15 @@ build_draft() {
 }
 build_draft
 draft_status="$(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
-if [ "$draft_status" = failed ] && [ -s "$OC_ARTIFACT_DIR/spec-problems.txt" ]; then
-  lint_errors="$(cat "$OC_ARTIFACT_DIR/spec-problems.txt")"
+lint_status="$(sed -n 's/^lint_status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
+failure_class="$(sed -n 's/^failure_class=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
+lint_problems_file="$OC_ARTIFACT_DIR/spec-lint-problems.txt"
+if [ "$draft_status" = failed ] && [ "$lint_status" = failed ] && [ "$failure_class" != provider_error ] \
+  && [ -s "$lint_problems_file" ]; then
+  lint_errors="$(cat "$lint_problems_file")"
+  cp "$lint_problems_file" "$OC_ARTIFACT_DIR/spec-lint-repair-reasons.txt" 2>/dev/null || true
   no_spec=0
-  if grep -q 'no spec between the factory-spec marker' "$OC_ARTIFACT_DIR/spec-problems.txt" 2>/dev/null; then
+  if grep -q 'no spec between the factory-spec marker' "$lint_problems_file" 2>/dev/null; then
     no_spec=1
   fi
   refresh_usage_metrics 0
@@ -208,6 +249,7 @@ ${lint_errors}"
     fi
     printf 'spec-run: draft failed lint; one repair attempt (continuing session %s)\n' "$session_id" | tee -a "$log" >&2
     printf '\n----- spec lint repair attempt (session %s) -----\n' "$session_id" >>"$log"
+    printf 'lint errors that triggered repair:\n%s\n' "$lint_errors" >>"$log"
     repair_rc=0
     # #388: repair_msg is only appended via opencode run --session (new user turn, same history).
     spec_repair_with_step_config run_opencode "$session_id" "$repair_msg" || repair_rc=$?
@@ -215,6 +257,21 @@ ${lint_errors}"
     [ "$repair_rc" -eq 0 ] || echo "spec-run: repair opencode exited $repair_rc; see opencode.log" >&2
     rc=$repair_rc
     build_draft
+    draft_status="$(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
+    lint_pass="$OC_ARTIFACT_DIR/spec-lint-pass.md"
+    if [ "$draft_status" = failed ] && [ -f "$lint_pass" ]; then
+      echo "spec-run: repair failed; posting last lint-passing candidate from the first pass" >&2
+      build_args=(build --log "$log" --issue "$OC_ISSUE_NUMBER" --out-dir "$OC_ARTIFACT_DIR"
+        --usage "$OC_ARTIFACT_DIR/usage-metrics.md" --run-url "$run_url"
+        --context "$context_file" --guidance="$guidance" --base "$(git rev-parse --show-toplevel)"
+        --override-spec "$lint_pass")
+      if [ "${rc:-0}" -ne 0 ]; then build_args+=(--opencode-exit "$rc"); fi
+      python3 "$here/opencode-spec-draft.py" "${build_args[@]}"
+      draft_status="$(sed -n 's/^status=//p' "$OC_ARTIFACT_DIR/spec-meta.txt" 2>/dev/null | head -n 1)"
+    fi
+    if [ "$draft_status" = draft ] && [ -f "$OC_ARTIFACT_DIR/spec-lint-repair-reasons.txt" ]; then
+      cp "$OC_ARTIFACT_DIR/spec-lint-repair-reasons.txt" "$OC_ARTIFACT_DIR/spec-problems.txt"
+    fi
   fi
   if [ -n "$repair_skipped" ]; then
     echo "spec-run: draft failed lint; skipping repair (${repair_skipped})" >&2
@@ -222,15 +279,20 @@ ${lint_errors}"
   fi
 fi
 write_spec_repair_attempts() {
-  python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" "$OC_ARTIFACT_DIR/spec-meta.txt" <<'PY' || true
+  python3 - "$OC_ARTIFACT_DIR/run-start.json" "$repair_attempts" "$OC_ARTIFACT_DIR/spec-meta.txt" \
+    "$OC_ARTIFACT_DIR/spec-lint-repair-reasons.txt" <<'PY' || true
 import json, sys
 from pathlib import Path
-path, attempts, meta_path = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3])
+path, attempts, meta_path, reasons_path = sys.argv[1], int(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
 try:
     data = json.load(open(path, encoding="utf-8"))
 except Exception:
     data = {}
 data["spec_repair_attempts"] = attempts
+if reasons_path.is_file():
+    lines = [ln for ln in reasons_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    if lines:
+        data["spec_repair_reasons"] = lines
 if meta_path.is_file():
     for line in meta_path.read_text(encoding="utf-8").splitlines():
         if line.startswith("verification_fails_on_main="):

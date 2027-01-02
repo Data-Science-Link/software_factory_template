@@ -196,7 +196,8 @@ Before merge: update branch; re-verify if catch-up changes behavior (re-ask gate
 
 1. Watch deploy / Pages / scheduled jobs touched by the merge.
 2. Run **post-merge review** when the repo has `scripts/factory-run-review.py` — compare run totals to PR `Cost:` line; file issues for mismatches.
-3. Comment deploy status on the issue; open fix PR if red.
+3. Refresh **production line** metrics from run records (`docs/RUN_QUALITY.md`): `python3 scripts/opencode-run-quality.py --runs-dir factory/runs --repo-root . --json` (rolling mergeable PR rate, median merged-issue cost, 30-day stay-merged rate).
+4. Comment deploy status on the issue; open fix PR if red.
 
 ---
 

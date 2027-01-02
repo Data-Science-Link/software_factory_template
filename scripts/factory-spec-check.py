@@ -734,6 +734,92 @@ def check_path_policy(
             result.errors.append(f"spec Files path policy: {path} ({line or 'blocked'})")
 
 
+def issue_body_from_context(context: str | None) -> str:
+    """Extract the issue body section from issue-context.md (harness-built context)."""
+    if not context:
+        return ""
+    lines = context.splitlines()
+    in_body = False
+    parts: list[str] = []
+    for line in lines:
+        if line.strip() == "### Issue body":
+            in_body = True
+            continue
+        if in_body:
+            if line.startswith("## ") and not line.startswith("###"):
+                break
+            parts.append(line)
+    return "\n".join(parts).strip()
+
+
+def issue_verification_requirements(issue_body: str) -> list[str]:
+    """Tokens the issue explicitly ties to Verification (fixtures, tests, named replay)."""
+    if not issue_body:
+        return []
+    low = issue_body.lower()
+    if "fixture" not in low and "verification:" not in low:
+        return []
+    reqs: list[str] = []
+    for line in issue_body.splitlines():
+        if "fixture" in line.lower():
+            for m in re.finditer(r"#(\d+)", line):
+                num = m.group(1)
+                reqs.extend((num, f"#{num}"))
+    for m in re.finditer(r"`(tests/[^\s`]+)`|(tests/[\w./-]+\.py)\b", issue_body):
+        path = (m.group(1) or m.group(2) or "").strip()
+        if path:
+            reqs.append(path)
+    vm = re.search(r"verification:\s*([^\n]+)", issue_body, re.I)
+    if vm:
+        clause = vm.group(1)
+        for m in re.finditer(r"#(\d+)", clause):
+            num = m.group(1)
+            reqs.extend((num, f"#{num}"))
+        for m in re.finditer(r"tests/[\w./-]+\.py", clause):
+            reqs.append(m.group(0))
+        if re.search(r"\bsnapshot\b", clause, re.I):
+            reqs.append("snapshot")
+        dec = re.search(r"dec(?:ember)?\s*(\d{1,2})", clause, re.I)
+        if dec:
+            reqs.append(f"dec {dec.group(1)}".lower())
+    seen: set[str] = set()
+    out: list[str] = []
+    for r in reqs:
+        key = r.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(r)
+    return out
+
+
+def check_issue_grounded_verification(
+    issue_body: str, spec_body: str, result: LintResult
+) -> None:
+    reqs = issue_verification_requirements(issue_body)
+    if not reqs:
+        return
+    ver = section(spec_body, VERIFICATION_HEADING)
+    ver_low = ver.lower()
+    missing: list[str] = []
+    for req in reqs:
+        if req.startswith("tests/"):
+            if req not in ver:
+                missing.append(req)
+            continue
+        if req.startswith("#"):
+            if req not in ver and req[1:] not in ver:
+                missing.append(req)
+            continue
+        if req.lower() not in ver_low:
+            missing.append(req)
+    if missing:
+        result.errors.append(
+            "## Verification must exercise what the issue names; missing in ## Verification: "
+            + ", ".join(missing)
+        )
+
+
 def check_sanity(
     body: str,
     fm: dict[str, Any] | None,
@@ -767,6 +853,7 @@ def lint_text(
     base_scripts: Path | None,
     protected: frozenset[str],
     repo_root: Path | None = None,
+    issue_body: str | None = None,
 ) -> LintResult:
     result = LintResult(path=str(source or "<text>"))
     stripped = strip_marker(text)
@@ -809,6 +896,8 @@ def lint_text(
         check_verification_absence_rg(body, result)
         check_verification_absolute_paths(body, result)
         check_verification_paths(body, result, resolve_product_repo_root(repo_root))
+        if issue_body:
+            check_issue_grounded_verification(issue_body, body, result)
     check_sanity(body, fm_ok, protected, result)
     return result
 
@@ -819,6 +908,7 @@ def validate_text(
     source: Path | None = None,
     mode: str = "auto",
     repo_root: Path | None = None,
+    issue_body: str | None = None,
 ) -> list[str]:
     protected = load_protected_scripts()
     result = lint_text(
@@ -828,6 +918,7 @@ def validate_text(
         base_scripts=base_scripts,
         protected=protected,
         repo_root=resolve_product_repo_root(repo_root),
+        issue_body=issue_body,
     )
     return result.errors
 
