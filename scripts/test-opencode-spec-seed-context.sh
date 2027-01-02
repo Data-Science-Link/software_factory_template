@@ -28,7 +28,7 @@ git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
 printf '## Issue #99: Add logging\n\nTouch `scripts/logging-helper.sh` and factory/x/hello.md.\n' \
   >"$work/issue-context.md"
 
-"$py" scripts/opencode-spec-seed-context.py --context "$work/issue-context.md" \
+"$py" scripts/factory-context.py seed --context "$work/issue-context.md" \
   --repo-root "$repo" --out-dir "$work/out" >"$work/seed.log"
 
 if [ -f "$work/out/spec-seed.md" ] \
@@ -104,14 +104,14 @@ else
 fi
 
 prot_missing=""
-for req in scripts/opencode-run-jsonl.py scripts/opencode-spec-repair.sh scripts/opencode-spec-seed-context.py; do
+for req in scripts/opencode-run-jsonl.py scripts/opencode-spec-repair.sh scripts/factory-context.py; do
   bash scripts/opencode-artifact-scan.sh --list-protected | grep -qxF "$req" \
     || prot_missing="$prot_missing $req"
 done
 if [ -z "$prot_missing" ]; then ok "spec harness scripts are PROTECTED_SCRIPTS"
 else bad "spec harness scripts not protected:$prot_missing"; fi
 
-if grep -q 'opencode-spec-seed-context.py' scripts/opencode-spec-run.sh \
+if grep -q 'factory-context.py' scripts/opencode-spec-run.sh \
   && grep -q 'opencode-run-jsonl.py' scripts/opencode-spec-run.sh \
   && grep -q 'spec_repair_with_step_config' scripts/opencode-spec-run.sh \
   && grep -q 'spec_repair_cost_ok' scripts/opencode-spec-run.sh \

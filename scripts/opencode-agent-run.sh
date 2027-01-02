@@ -10,8 +10,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 factory_root="$(cd "$here/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
-# shellcheck source=factory-agent-lib.sh
-source "$here/factory-agent-lib.sh"
+# shellcheck source=factory-harness-lib.sh
+source "$here/factory-harness-lib.sh"
 
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"

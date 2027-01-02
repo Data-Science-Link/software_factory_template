@@ -13,8 +13,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 factory_root="$(cd "$here/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
-# shellcheck source=factory-agent-lib.sh
-source "$here/factory-agent-lib.sh"
+# shellcheck source=factory-harness-lib.sh
+source "$here/factory-harness-lib.sh"
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"
 : "${OC_ARTIFACT_DIR:?OC_ARTIFACT_DIR is required}"
@@ -52,7 +52,7 @@ else context="(issue context step did not run; only the /oc spec guidance is ava
 seed_log="$OC_ARTIFACT_DIR/spec-seed.stderr"
 : >"$seed_log"
 if [ -f "$context_file" ]; then
-  python3 "$here/opencode-spec-seed-context.py" --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" \
+  python3 "$here/factory-context.py" seed --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" \
     2>>"$seed_log" || echo "spec-run: spec-seed step failed (non-fatal); see spec-seed.stderr" >&2
 fi
 seed_block=""

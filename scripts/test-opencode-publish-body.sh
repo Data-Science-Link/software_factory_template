@@ -16,7 +16,7 @@ make_repo() {
   local dir=$1
   git init -q "$dir"
   mkdir -p "$dir/scripts"
-  for s in factory-trusted-git.sh factory-publish-lib.sh factory-git-push.sh opencode-publish-pr.sh opencode-artifact-scan.sh opencode-git-push-scoped.sh pr-check.sh factory-file-scope.py opencode-run-facts.sh \
+  for s in factory-trusted-git.sh factory-harness-lib.sh factory-git-push.sh opencode-publish-pr.sh opencode-artifact-scan.sh pr-check.sh factory-file-scope.py opencode-run-facts.sh \
     opencode-text-block.sh opencode-build-context.py factory-context.py factory_spec_front_matter.py factory-spec-check.py factory-check-model.py opencode-stage-spec-files.sh; do
     cp "$root/scripts/$s" "$dir/scripts/$s"
   done

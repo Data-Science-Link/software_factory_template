@@ -25,9 +25,9 @@ PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
 # shellcheck source=factory-trusted-git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
-# shellcheck source=factory-publish-lib.sh
-source "$(dirname "${BASH_SOURCE[0]}")/factory-publish-lib.sh"
-for f in opencode-artifact-scan.sh opencode-git-push-lease.sh factory-git-push.sh opencode-run-facts.sh opencode-build-fix-context.py \
+# shellcheck source=factory-harness-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-harness-lib.sh"
+for f in opencode-artifact-scan.sh factory-git-push.sh opencode-run-facts.sh opencode-build-fix-context.py \
   opencode-build-context.py factory-context.py factory_spec_front_matter.py factory-spec-check.py opencode-text-block.sh opencode-stage-spec-files.sh; do
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
@@ -41,7 +41,6 @@ fi
 factory_trusted_ls_tree_scripts "$PRISTINE_DIR/base-scripts.txt"
 [ -s "$PRISTINE_DIR/base-scripts.txt" ] || { echo "publish-fix: could not list the default branch scripts" >&2; exit 1; }
 chmod +x "$PRISTINE_DIR/opencode-artifact-scan.sh" \
-  "$PRISTINE_DIR/opencode-git-push-lease.sh" \
   "$PRISTINE_DIR/factory-git-push.sh"
 scan() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" "$@"; }
 scan_patch() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" --base-scripts "$PRISTINE_DIR/base-scripts.txt" "$@"; }
@@ -172,6 +171,6 @@ if [ -z "${GH_TOKEN:-}" ]; then
   echo "publish-fix: GH_TOKEN is required to push and comment" >&2
   exit 1
 fi
-bash "$PRISTINE_DIR/opencode-git-push-lease.sh" "$branch" "$OC_EXPECTED_HEAD_SHA"
+bash "$PRISTINE_DIR/factory-git-push.sh" lease "$branch" "$OC_EXPECTED_HEAD_SHA"
 gh pr comment "$OC_PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$body"
 echo "publish-fix: pushed ${new_sha:0:12} to ${branch} and commented on PR #${OC_PR_NUMBER}"

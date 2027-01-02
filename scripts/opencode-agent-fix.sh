@@ -16,8 +16,8 @@ if [ "$print_only" = no ]; then : "${DEEPINFRA_API_KEY:?DEEPINFRA_API_KEY is req
 trusted="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$trusted}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$trusted/opencode.json}"
-# shellcheck source=factory-agent-lib.sh
-source "$trusted/scripts/factory-agent-lib.sh"
+# shellcheck source=factory-harness-lib.sh
+source "$trusted/scripts/factory-harness-lib.sh"
 # #92: the model is exactly what run start routed for the linked issue's spec, passed by the
 # workflow as OC_MODEL. Checked against the default branch's models.yaml (never the PR head's).
 oc_model=''

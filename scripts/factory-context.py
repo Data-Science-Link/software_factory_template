@@ -4,9 +4,9 @@
 Entry points (stable names for workflows and tests):
   opencode-build-context.py      — issue body + approved spec
   opencode-build-fix-context.py  — PR fix context
-  factory-context.py seed        — spec worker pre-seed
+  opencode-spec-seed-context.py  — spec worker pre-seed
 
-Implementation is consolidated here; the build-context names above are thin shims.
+Implementation is consolidated here; the three names above are thin shims.
 """
 from __future__ import annotations
 
@@ -26,44 +26,45 @@ from typing import Any
 MARKER = "<!-- factory-spec v1 -->"
 ISSUE_END = "=== END ISSUE CONTEXT ==="
 FIX_END = "=== END PR CONTEXT ==="
-END = ISSUE_END
 HERE = Path(__file__).resolve().parent
+_SPEC_CHECK_MOD: Any = None
 
-def fail(msg: str, prog: str = "build-context") -> None:
-    print(f"{prog}: FAIL — {msg}", file=sys.stderr)
-    sys.exit(1)
+def fail(tag: str, msg: str, *, code: int = 1) -> None:
+    sfx = "FAIL — " if tag != "spec-seed" else ""
+    print(f"{tag}: {sfx}{msg}", file=sys.stderr)
+    sys.exit(code)
 
 def die(msg: str) -> None:
-    fail(msg)
+    fail("build-context", msg)
 
-def read_fixture(path: str, *, prog: str = "build-context") -> dict:
+def read_fixture(path: str, tag: str = "build-context") -> dict:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        fail(f"cannot read fixture {path}: {exc}", prog)
+        fail(tag, f"cannot read fixture {path}: {exc}")
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        fail(f"fixture {path} is not valid JSON ({exc.msg} at char {exc.pos})", prog)
+        fail(tag, f"fixture {path} is not valid JSON ({exc.msg} at char {exc.pos})")
     if not isinstance(data, dict):
-        fail(f"fixture {path} must be a JSON object", prog)
+        fail(tag, f"fixture {path} must be a JSON object")
     return data
+
+def clean_text(s: str | None, *markers: str) -> str:
+    t = (s or "").replace("\r\n", "\n")
+    for m in markers:
+        t = t.replace(m, "[removed delimiter]")
+    return t.strip()
+
+def clip_bytes(s: str, limit: int) -> str:
+    b = s.encode("utf-8")
+    if len(b) <= limit:
+        return s
+    keep = max(limit - 60, 0)
+    return b[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(b) - keep} bytes]"
 
 def gh(*args: str) -> str:
     return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
-
-def clean_text(s: str | None) -> str:
-    text = (s or "").replace("\r\n", "\n")
-    for token in (ISSUE_END, FIX_END):
-        text = text.replace(token, "[removed delimiter]")
-    return text.strip()
-
-def clip_bytes(text: str, limit: int, *, reserve: int = 60) -> str:
-    raw = text.encode("utf-8")
-    if len(raw) <= limit:
-        return text
-    keep = max(limit - reserve, 0)
-    return raw[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(raw) - keep} bytes]"
 
 def load(args: argparse.Namespace) -> tuple[dict, list]:
     if args.from_json:
@@ -101,6 +102,9 @@ def says_approved(text: str) -> bool:
 
 def load_spec_check():
     """Load factory-spec-check.py via importlib (must register sys.modules before exec for dataclasses)."""
+    global _SPEC_CHECK_MOD
+    if _SPEC_CHECK_MOD is not None:
+        return _SPEC_CHECK_MOD
     name = "factory_spec_check_mod"
     spec = importlib.util.spec_from_file_location(name, HERE / "factory-spec-check.py")
     mod = importlib.util.module_from_spec(spec)
@@ -109,6 +113,7 @@ def load_spec_check():
         spec.loader.exec_module(mod)
     except ImportError as exc:
         die(f"cannot load factory-spec-check.py ({exc}); install requirements-factory.txt")
+    _SPEC_CHECK_MOD = mod
     return mod
 
 def canonical_factory_spec_source(fm: dict[str, Any] | None, repo_root: Path) -> Path | None:
@@ -242,10 +247,10 @@ def _main_issue_body() -> int:
     approved = [c for c in specs if says_approved(spec_text(c["body"]))]
     spec = approved[-1] if approved else None
 
-    parts = [f"## Issue #{issue.get('number', args.issue)}: {clean_text(issue.get('title'))}\n"]
+    parts = [f"## Issue #{issue.get('number', args.issue)}: {clean_text(issue.get('title'), ISSUE_END)}\n"]
     spec_block, spec_id, canonical = "", "none", None
     if spec:
-        text = spec_text(clean_text(spec["body"]))
+        text = spec_text(clean_text(spec["body"], ISSUE_END))
         check_spec(text, repo_root)
         canonical = canonical_spec(spec["body"])
         check_spec(canonical, repo_root)
@@ -260,7 +265,7 @@ def _main_issue_body() -> int:
     budget = args.max_bytes - len(parts[0].encode()) - len(spec_block.encode()) - 200
     if budget < 500:
         die(f"approved spec alone exceeds the {args.max_bytes}-byte context cap")
-    body = clip_bytes(clean_text(issue.get("body")), budget)
+    body = clip_bytes(clean_text(issue.get("body"), ISSUE_END), budget)
     parts.append(f"\n### Issue body\n\n{body}\n")
     parts.append(spec_block)
     budget -= len(parts[1].encode())
@@ -269,7 +274,7 @@ def _main_issue_body() -> int:
               and not (c.get("body") or "").lstrip().startswith("/oc")][-args.max_comments:]
     shown = []
     for c in reversed(recent):  # newest first, so the cap drops the oldest
-        item = f"\n- comment {c.get('id')} ({c.get('created_at', '')}):\n\n{clip_bytes(clean_text(c.get('body')), args.comment_bytes)}\n"
+        item = f"\n- comment {c.get('id')} ({c.get('created_at', '')}):\n\n{clip_bytes(clean_text(c.get('body'), ISSUE_END), args.comment_bytes)}\n"
         if len(item.encode()) > budget:
             break
         shown.insert(0, item)
@@ -280,7 +285,7 @@ def _main_issue_body() -> int:
     out.mkdir(parents=True, exist_ok=True)
     ctx = "".join(parts)
     (out / "issue-context.md").write_text(ctx, encoding="utf-8")
-    names = [clean_text(lb.get("name") if isinstance(lb, dict) else lb).replace("\n", " ").strip()
+    names = [clean_text(lb.get("name") if isinstance(lb, dict) else lb, ISSUE_END).replace("\n", " ").strip()
              for lb in (issue.get("labels") or [])]
     (out / "issue-labels.txt").write_text("".join(f"{n}\n" for n in names if n), encoding="utf-8")
     spec_sha = "none"
@@ -311,12 +316,12 @@ def _main_issue_body() -> int:
             fh.write(f"- Issue context: {msg}\n")
     return 0
 
-# --- fix context ---
 BRANCH_RE = re.compile(r"^oc/issue-([1-9][0-9]{0,8})-([0-9]{1,20})$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+FIX_TAG = "build-fix-context"
 
 def die_fix(msg: str) -> None:
-    fail(msg, "build-fix-context")
+    fail(FIX_TAG, msg)
 
 def gh_list(path: str) -> list:
     out = gh("--paginate", "--jq", ".[]", path)
@@ -383,7 +388,7 @@ def owner_items(data: dict, owner: str, since: datetime | None) -> list[tuple[da
     return items
 
 def issue_context(args: argparse.Namespace, data: dict, issue: str, tmp: Path) -> tuple[str, str, bytes | None]:
-    """Build linked issue context via main_issue() (body + approved spec)."""
+    """Reuse opencode-build-context.py for the linked issue (body + approved spec)."""
     out = tmp / "issue"
     fx = tmp / "issue-fixture.json"
     if args.from_json:
@@ -427,7 +432,7 @@ def main_fix() -> int:
     owner = args.repo.split("/")[0]
 
     if args.from_json:
-        data = read_fixture(args.from_json, prog="build-fix-context")
+        data = read_fixture(args.from_json, FIX_TAG)
         if not isinstance(data.get("pr"), dict):
             die_fix('fixture is missing a JSON object "pr"')
         if not args.check_pr and not isinstance(data.get("issue"), dict):
@@ -456,11 +461,11 @@ def main_fix() -> int:
         die_fix("cannot read the head commit date (needed for 'since the last push')")
 
     pr = data["pr"]
-    head = (f"## Pull request #{n}: {clean_text(pr.get('title'))}\n\n"
+    head = (f"## Pull request #{n}: {clean_text(pr.get('title'), FIX_END, ISSUE_END)}\n\n"
             f"Branch {facts['head_ref']} at {sha} (base {facts['base_ref']}); "
             f"linked issue #{facts['issue_number']}. Your working tree is this PR head.\n")
     files = data.get("files") or []
-    lines = [f"- {clean_text(f.get('filename'))} ({f.get('status', '?')}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})"
+    lines = [f"- {clean_text(f.get('filename'), FIX_END, ISSUE_END)} ({f.get('status', '?')}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})"
              for f in files[:args.max_files]]
     more = f"\n- ... {len(files) - args.max_files} more file(s) not shown" if len(files) > args.max_files else ""
     files_block = f"\n### Files changed in this PR ({len(files)})\n\n" + "\n".join(lines) + more + "\n"
@@ -471,7 +476,7 @@ def main_fix() -> int:
     items = owner_items(data, owner, since)[-args.max_comments:]
     shown: list[str] = []
     for _, label, body in reversed(items):  # newest first, so the cap drops the oldest
-        item = f"\n- {label}:\n\n{clip_bytes(clean_text(body), args.comment_bytes)}\n"
+        item = f"\n- {label}:\n\n{clip_bytes(clean_text(body, FIX_END, ISSUE_END), args.comment_bytes)}\n"
         if len(item.encode()) > budget:
             break
         shown.insert(0, item)
@@ -482,7 +487,7 @@ def main_fix() -> int:
     with tempfile.TemporaryDirectory() as td:
         issue_ctx, spec_id, spec_bytes = issue_context(args, data, facts["issue_number"], Path(td))
 
-    ctx = f"{head}{files_block}{review_block}\n{FIX_END}\n\n{issue_ctx}"
+    ctx = f"{head}{files_block}{review_block}\n=== END PR CONTEXT ===\n\n{issue_ctx}"
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     (out / "fix-context.md").write_text(ctx, encoding="utf-8")
@@ -504,7 +509,6 @@ def main_fix() -> int:
             fh.write(f"- Fix context: PR #{n}, {len(shown)} owner comment(s), spec {spec_id}\n")
     return 0
 
-# --- spec seed ---
 DEFAULT_MAX_BYTES = 15_000
 TREE_MAX_LINES = 40
 TREE_MAX_BYTES = 4_000
@@ -558,8 +562,7 @@ SKIP_TOP = frozenset(
 )
 
 def die_seed(msg: str, code: int = 1) -> None:
-    print(f"spec-seed: {msg}", file=sys.stderr)
-    sys.exit(code)
+    fail("spec-seed", msg, code=code)
 
 def root_doc_basename(name: str) -> bool:
     if name == "FILES.md":
@@ -629,7 +632,7 @@ def repo_tree(repo: Path, focus_dirs: list[str]) -> str:
     body = "\n".join(lines[:TREE_MAX_LINES])
     if len(lines) > TREE_MAX_LINES:
         body += f"\n... ({len(lines) - TREE_MAX_LINES} more paths omitted)\n"
-    return clip_bytes(body + "\n", TREE_MAX_BYTES, reserve=48)
+    return clip_bytes(body + "\n", TREE_MAX_BYTES)
 
 def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
     paths: list[str] = []
@@ -718,7 +721,7 @@ def excerpt_file(path: Path) -> str:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "(binary file omitted)\n"
-    return clip_bytes(text, PER_FILE_BYTES, reserve=48)
+    return clip_bytes(text, PER_FILE_BYTES)
 
 def focus_dirs_from(paths: list[str]) -> list[str]:
     dirs: list[str] = []
@@ -761,7 +764,7 @@ def build_seed(repo: Path, context: str, max_bytes: int) -> tuple[str, list[str]
 
     body = "".join(parts)
     if len(body.encode()) > max_bytes:
-        body = clip_bytes(body, max_bytes, reserve=48)
+        body = clip_bytes(body, max_bytes)
     return body, excerpt_paths
 
 def main_seed() -> int:
@@ -789,6 +792,8 @@ def dispatch_entry(mode: str | None = None) -> int:
         name = Path(sys.argv[0]).name
         if "build-fix-context" in name:
             mode = "fix"
+        elif name == "factory-context.py":
+            mode = "issue"
         else:
             mode = "issue"
     if mode == "fix":
@@ -798,7 +803,7 @@ def dispatch_entry(mode: str | None = None) -> int:
     return main_issue()
 
 if __name__ == "__main__":
-    sub = None
+    cli_mode = None
     if len(sys.argv) > 1 and sys.argv[1] in ("issue", "fix", "seed"):
-        sub = sys.argv.pop(1)
-    sys.exit(dispatch_entry(sub))
+        cli_mode = sys.argv.pop(1)
+    sys.exit(dispatch_entry(cli_mode))

@@ -55,7 +55,7 @@ export GH_TOKEN=fake-token-for-test
 export OPENCODE_GIT_CREDENTIAL_HELPER="!${helper}"
 
 assert_no_credential_config "before push"
-bash "$scripts_dir/opencode-git-push-scoped.sh" oc/issue-test-push
+bash "$scripts_dir/factory-git-push.sh" scoped oc/issue-test-push
 assert_no_credential_config "after push"
 
 cd "$bare"

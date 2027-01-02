@@ -15,10 +15,9 @@ PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
 # shellcheck source=factory-trusted-git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
-# shellcheck source=factory-publish-lib.sh
-source "$(dirname "${BASH_SOURCE[0]}")/factory-publish-lib.sh"
+# shellcheck source=factory-harness-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-harness-lib.sh"
 factory_trusted_show scripts/opencode-artifact-scan.sh "$PRISTINE_DIR/opencode-artifact-scan.sh"
-factory_trusted_show scripts/opencode-git-push-scoped.sh "$PRISTINE_DIR/opencode-git-push-scoped.sh"
 factory_trusted_show scripts/factory-git-push.sh "$PRISTINE_DIR/factory-git-push.sh"
 factory_trusted_show scripts/pr-check.sh "$PRISTINE_DIR/pr-check.sh"
 factory_trusted_show scripts/factory-file-scope.py "$PRISTINE_DIR/factory-file-scope.py"
@@ -28,7 +27,6 @@ for f in opencode-text-block.sh opencode-build-context.py factory-context.py fac
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
 chmod +x "$PRISTINE_DIR/opencode-artifact-scan.sh" \
-  "$PRISTINE_DIR/opencode-git-push-scoped.sh" \
   "$PRISTINE_DIR/factory-git-push.sh" \
   "$PRISTINE_DIR/pr-check.sh"
 block() { factory_publish_block "$@"; }
@@ -219,7 +217,7 @@ if [ -z "${GH_TOKEN:-}" ]; then
   echo "publish: GH_TOKEN is required to push and open the PR" >&2
   exit 1
 fi
-bash "$PRISTINE_DIR/opencode-git-push-scoped.sh" "$branch"
+bash "$PRISTINE_DIR/factory-git-push.sh" scoped "$branch"
 
 gh pr create \
   --title "OpenCode: issue #${OC_ISSUE_NUMBER} (run ${OC_RUN_ID})" \
