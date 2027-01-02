@@ -1,0 +1,26 @@
+# Minimal adopter starter shape (pinned @v0) for route-model legacy fallback tests.
+price_table_version: "2099-01-01"
+models:
+  - id: example/Product-Default
+    provider: deepinfra
+    price_in_per_mtok: 0.06
+    price_cached_per_mtok: 0.015
+    price_out_per_mtok: 0.18
+  - id: example/Product-Strong
+    provider: deepinfra
+    price_in_per_mtok: 0.30
+    price_cached_per_mtok: 0.10
+    price_out_per_mtok: 1.00
+
+routing_rules:
+  - rule: 1
+    when:
+      risk: high
+    model: example/Product-Strong
+  - rule: 3
+    when: {}
+    model: example/Product-Default
+
+budget:
+  issue_cap_usd: 1.00
+  issue_target_usd: 0.15

@@ -65,7 +65,7 @@ set -o pipefail
 python3 -c "import yaml" 2>/dev/null || python3 -m pip install --quiet --disable-pip-version-check pyyaml
 python3 scripts/spec-template-drift-check.py
 bash scripts/test-spec-template-drift.sh
-python3 scripts/factory-predict-cost.py .factory/templates/spec.md
+python3 scripts/factory-route-model.py .factory/templates/spec.md
 python3 scripts/factory-spec-check.py .factory/templates/spec.md
 python3 scripts/factory-spec-check.py tests/specs/pass-empty-model-cost.md
 grep -n '^model:' .factory/templates/spec.md

@@ -73,7 +73,7 @@ jobs:
           done
           rm -rf .factory/skills
           cp -a "$tpl/.factory/skills" .factory/skills
-          if [ ! -f .factory/models.yaml ] || ! grep -q '^routing_rules:' .factory/models.yaml; then
+          if [ ! -f .factory/models.yaml ] || { ! grep -q '^default_model:' .factory/models.yaml && ! grep -q '^routing_rules:' .factory/models.yaml; }; then
             cp "$tpl/.factory/models.yaml" .factory/models.yaml
           fi
           # Product adopters keep .factory/ config but do not copy template schemas.

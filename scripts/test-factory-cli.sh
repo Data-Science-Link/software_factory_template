@@ -53,7 +53,7 @@ names = {c["name"] for c in cmds}
 expected = {
     "doctor", "init", "models-check", "model-scout", "triage", "spec-check",
     "backlog", "decision-log", "run-quality", "run-review", "fix-policy", "audit-workflows", "check-docs",
-    "critic-context", "critic-run", "test-all", "cost-digest", "cost-reconcile", "predict-cost",
+    "critic-context", "critic-run", "test-all", "cost-digest", "cost-reconcile", "route-model",
     "routing-report", "cache-report", "monthly-review", "site", "site-smoke", "prepublic", "branch-cleanup",
     "release", "sync-repos", "reusable-check", "migrate-adopter", "owner-pack",
 }

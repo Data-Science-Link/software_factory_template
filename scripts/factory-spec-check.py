@@ -94,16 +94,20 @@ REQUIRED_FM_KEYS = [
     "work_type",
     "model",
     "model_reason",
-    "predicted_tokens_in",
-    "predicted_tokens_cached",
-    "predicted_tokens_out",
-    "predicted_cost_usd",
     "budget_cap_usd",
     "price_table_version",
     "approved_by",
     "approved_at",
     "drafted_by",
 ]
+
+OPTIONAL_FM_KEYS = (
+    "predicted_tokens_in",
+    "predicted_tokens_cached",
+    "predicted_tokens_out",
+    "predicted_cost_usd",
+    "over_target_approved_by",
+)
 
 MASK_PIPE_RE = re.compile(
     r"\|\s*(head|tail|sed|grep|awk)\b",

@@ -44,7 +44,7 @@ Keep existing SHA-pinned `uses:` steps. In the **`pr-check`** job, after `pip in
         run: bash scripts/test-pr-check.sh
 
       - name: Cost prediction tests (#57)
-        run: bash scripts/test-predict-cost.sh
+        run: bash scripts/test-route-model.sh
 
       - name: Spec template vs models.yaml drift (#57, #161)
         run: bash scripts/test-spec-template-drift.sh
@@ -63,7 +63,7 @@ python3 scripts/factory-audit-workflows.py --strict
 # pr_check_* rows in category pr_check_quality_gates should all PASS
 bash scripts/test-shell-hygiene.sh
 bash scripts/test-pr-check.sh
-bash scripts/test-predict-cost.sh
+bash scripts/test-route-model.sh
 bash scripts/test-spec-template-drift.sh
 python3 scripts/factory-check-docs.py --strict
 python3 scripts/factory-prepublic-check.py --strict

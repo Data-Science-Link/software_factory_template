@@ -103,8 +103,8 @@ if [ "$factory_run" = yes ]; then
   if ! has '^Tokens in / cached / out:[[:space:]]*[0-9]'; then
     fail 'Factory run PR needs "Tokens in / cached / out:" with token counts (run record tokens_in, tokens_cached, tokens_out).'
   fi
-  if ! has '^Predicted cost:.*[$][0-9]'; then
-    fail 'Factory run PR needs "Predicted cost:" with a $ amount (run record predicted_cost_usd).'
+  if has '^Predicted cost:' && ! has '^Predicted cost:.*([$][0-9]|not predicted|n/a)'; then
+    fail 'Factory run PR "Predicted cost:" must be a $ amount, "not predicted", or "n/a".'
   fi
   if ! has '^Actual cost:.*[$][0-9]'; then
     fail 'Factory run PR needs "Actual cost:" with a $ amount (run record actual_cost_usd).'

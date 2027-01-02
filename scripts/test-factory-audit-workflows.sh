@@ -40,7 +40,7 @@ jobs:
           python-version: "3.12"
       - run: bash scripts/test-shell-hygiene.sh
       - run: bash scripts/test-pr-check.sh
-      - run: bash scripts/test-predict-cost.sh
+      - run: bash scripts/test-route-model.sh
       - run: bash scripts/test-spec-template-drift.sh
       - run: python3 scripts/factory-check-docs.py --strict
       - run: python3 scripts/factory-prepublic-check.py --strict

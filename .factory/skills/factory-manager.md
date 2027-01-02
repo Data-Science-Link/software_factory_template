@@ -60,7 +60,7 @@ Aligned with [`.factory/VISION.md`](../VISION.md) §4.
 
 1. Edit if needed.
 2. Run `python3 scripts/factory-spec-check.py` on the body.
-3. Run `python3 scripts/factory-predict-cost.py` (use `--write` when refreshing front matter).
+3. Optional: `python3 scripts/factory-route-model.py --json path/to/spec.md` to confirm routed model (routing also happens at run start).
 4. Approve with `python3 scripts/factory-approve-spec.py` (below).
 
 **Posting an approved spec:** Comment on the issue with marker `<!-- factory-spec v1 -->`, front matter `status: approved`, and complete base sections (extended sections per complexity/risk in the template). The build run copies it byte-for-byte to `factory/specs/issue-<N>.md`; the worker must not author that file.
@@ -69,7 +69,7 @@ Aligned with [`.factory/VISION.md`](../VISION.md) §4.
 
 ```bash
 python3 scripts/factory-spec-check.py path/to/spec.md
-python3 scripts/factory-predict-cost.py --write path/to/spec.md   # when updating front matter
+python3 scripts/factory-route-model.py --json path/to/spec.md     # confirm default vs model:strong
 ```
 
 ---
@@ -258,7 +258,7 @@ The **factory site** (Architecture, Financials, Backlog, dbt tabs) is the financ
 | Script | When |
 |---|---|
 | `factory-spec-check.py` | Before posting/approving a spec |
-| `factory-predict-cost.py [--write]` | Spec cost fields |
+| `factory-route-model.py [--json]` | Confirm routed model before run |
 | `factory-approve-spec.py` | Approve draft → posted approved spec |
 | `factory-kick-checks.sh` | Bot PR missing pr-check/gitleaks on head |
 | `factory-run-review.py` | Post-merge cost/review audit (when present) |

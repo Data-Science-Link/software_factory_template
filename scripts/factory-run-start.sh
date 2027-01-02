@@ -9,7 +9,7 @@
 #   never printed), and OC_ISSUE_NUMBER (build) or OC_PR_NUMBER (fix; the linked issue number and
 #   its approved spec come from the fix context step: fix-meta.txt and spec.md).
 # Outputs ($GITHUB_OUTPUT, from factory-run-start.py): model, model_id, routed_rule, route_reason,
-#   retry_of, predicted_cost_usd, prior_spend_usd, cap_usd, run_id; or refused=<code> on refusal.
+#   retry_of, prior_spend_usd, cap_usd, run_id; or refused=<code> on refusal.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,5 +56,11 @@ for n in "${targets[@]}"; do
 done
 unset GH_TOKEN GITHUB_TOKEN
 
+label_args=()
+if [ -f "$OC_ARTIFACT_DIR/issue-labels.txt" ]; then
+  label_args=(--labels "$OC_ARTIFACT_DIR/issue-labels.txt")
+fi
+
 python3 "$here/factory-run-start.py" --kind "$kind" --issue "$issue" \
-  --spec "$OC_ARTIFACT_DIR/spec.md" "${args[@]}" --out "$OC_ARTIFACT_DIR/run-start.json"
+  --spec "$OC_ARTIFACT_DIR/spec.md" "${label_args[@]}" "${args[@]}" \
+  --out "$OC_ARTIFACT_DIR/run-start.json"

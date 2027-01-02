@@ -5,18 +5,14 @@ Script only: the worker writes the spec text; every fact around it (status, mode
 build cost, spec-run cost, reviewer, checks) is filled here, never by the model.
 
   model [--context F] [--labels L] [--guidance G]
-                                 print the model for spec runs: the models.yaml routing rule whose
-                                 `when` is exactly {work_type: spec, risk: high} (rule 2, V4 Pro)
-                                 when a structured signal says high risk (#153: the issue's
-                                 `risk:high` label, or guidance that starts with `risk: high`), or
-                                 when there is no context or label list to tell (fail closed);
-                                 else exactly {work_type: spec} (rule 9, Qwen3-Coder). Prose in the
-                                 issue or guidance ("high-risk", "risk high") never routes.
+                                 print the DeepInfra model for /oc spec (default_model, or
+                                 fallback_model when the issue has label model:strong). Adopter
+                                 complexity:* and work_type:* labels do not affect routing.
                                  L defaults to issue-labels.txt beside F (opencode-build-context.py)
   preflight --issue N [--context F] [--labels L] [--guidance G] [--runs-dir DIR]
                                  [--comments-json FILE ...]
-                                 print model, predicted spec-run cost, prior spend and cap;
-                                 exit 1 when prior plus predicted is above budget.issue_cap_usd
+                                 print model, prior spend and cap; exit 1 when prior spend is at or
+                                 over budget.issue_cap_usd (no cost prediction)
   build --log L --issue N --out-dir D [--usage U] [--run-url URL] [--opencode-exit RC]
                                  extract the worker's spec from L, normalize the harness-owned
                                  front matter fields, predict the build cost, run the checks and
@@ -25,9 +21,8 @@ build cost, spec-run cost, reviewer, checks) is filled here, never by the model.
   check-comment F --issue N      publish: re-check a comment file before posting it
   approve TEXT --approved-by WHO [--at ISO] [--over-target-ok]
                                  print TEXT (a draft spec) as the approved spec comment body;
-                                 --over-target-ok (Michael only) sets over_target_approved_by:
-                                 michael, which run start needs when the build prediction is over
-                                 budget.issue_target_usd
+                                 --over-target-ok is retained for compatibility but has no effect on
+                                 routing (post-run accounting only; #412).
 """
 from __future__ import annotations
 
@@ -48,8 +43,7 @@ END = "<!-- end factory-spec -->"
 DRAFT_TAG = "<!-- factory-spec-draft v1 -->"
 FAILED_TAG = "<!-- factory-spec-draft-failed v1 -->"
 SPEC_REPAIR_LOG_MARK = "----- spec lint repair attempt"
-SPEC_MODEL_RULE = {"work_type": "spec"}
-SPEC_MODEL_RULE_HIGH = {"work_type": "spec", "risk": "high"}
+STRONG_LABEL = "model:strong"
 # #153: high risk only from a structured signal, never from prose in the issue or comments:
 #   1. the issue carries the label RISK_HIGH_LABEL (labels come from the GitHub API, written by
 #      opencode-build-context.py to issue-labels.txt, one per line), or
@@ -63,8 +57,6 @@ WORKER_WORK_TYPE = frozenset({"code", "docs", "spec", "review", "data"})
 LABEL_COMPLEXITY_RE = re.compile(r"^complexity:(simple|standard|complex)$", re.I)
 LABEL_WORK_TYPE_RE = re.compile(r"^work_type:(code|docs|spec|review|data)$", re.I)
 SPEC_META_BLOCK = re.compile(r"^```spec-meta\s*\n(.*?)^```[ \t]*$", re.M | re.S)
-# Spec-run token prior when models.yaml has no token_priors.spec (owner-only file).
-DEFAULT_SPEC_PRIOR = {"tokens_in": 150000, "tokens_cached_fraction": 0.80, "tokens_out": 12000}
 DEFAULT_TARGET_USD = 0.15
 DEFAULT_RUNS_DIR = ROOT / "factory" / "runs"
 MAX_SPEC_BYTES = 40000
@@ -131,34 +123,16 @@ def issue_high_risk(context: str | None, guidance: str | None, labels: list[str]
     return bool(GUIDANCE_HIGH_RE.match((guidance or "").strip()))
 
 
-def spec_model(data: dict, high: bool = True) -> tuple[str, str]:
-    want = SPEC_MODEL_RULE_HIGH if high else SPEC_MODEL_RULE
-    for rule in data.get("routing_rules") or []:
-        if (rule.get("when") or {}) == want:
-            return str(rule["model"]), f"models.yaml rule {rule.get('rule')}"
-    die(f"models.yaml has no routing rule with when: {want}")
-    raise AssertionError
+def spec_model(data: dict, labels: list[str]) -> tuple[str, str]:
+    rm = load("factory_route_model", "factory-route-model.py")
+    default_id, fallback_id = rm.default_and_fallback(data)
+    if rm.label_requests_strong(labels):
+        return fallback_id, f"fallback_model ({STRONG_LABEL})"
+    return default_id, "default_model"
 
 
-def price(data: dict, model: str) -> dict:
-    for row in data.get("models") or []:
-        if row.get("id") == model:
-            return row
-    die(f"model {model} not in models.yaml")
-    raise AssertionError
-
-
-def spec_run_prediction(data: dict, high: bool = True) -> tuple[str, float, float]:
-    model, _ = spec_model(data, high)
-    p = price(data, model)
-    prior = (data.get("token_priors") or {}).get("spec") or DEFAULT_SPEC_PRIOR
-    t_in = int(prior["tokens_in"])
-    cached = int(round(t_in * float(prior["tokens_cached_fraction"])))
-    out = int(prior["tokens_out"])
-    usd = ((t_in - cached) * p["price_in_per_mtok"] + cached * p["price_cached_per_mtok"]
-           + out * p["price_out_per_mtok"]) / 1e6
-    cap = float((data.get("budget") or {}).get("issue_cap_usd", 1.0))
-    return model, round(usd, 4), cap
+def spec_cap(data: dict) -> float:
+    return float((data.get("budget") or {}).get("issue_cap_usd", 1.0))
 
 
 # --- front matter, edited line by line (never a YAML dump: the worker's text stays as written)
@@ -295,15 +269,36 @@ def section(spec: str, heading: str) -> str:
     return m.group(1) if m else ""
 
 
-def predict_build(spec: str, models: Path) -> tuple[dict | None, str]:
+def route_build(
+    spec: str,
+    models: Path,
+    labels: list[str],
+) -> tuple[dict | None, str]:
     with tempfile.NamedTemporaryFile("w", suffix=".md", delete=False, encoding="utf-8") as f:
         f.write(spec)
         tmp = f.name
+    label_file: str | None = None
     try:
-        r = subprocess.run([sys.executable, str(HERE / "factory-predict-cost.py"), "--json", "--models", str(models), tmp],
-                           capture_output=True, text=True)
+        if labels:
+            lf = tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8")
+            lf.write("\n".join(labels) + "\n")
+            lf.close()
+            label_file = lf.name
+        cmd = [
+            sys.executable,
+            str(HERE / "factory-route-model.py"),
+            "--json",
+            "--models",
+            str(models),
+            tmp,
+        ]
+        if label_file:
+            cmd.extend(["--labels", label_file])
+        r = subprocess.run(cmd, capture_output=True, text=True)
     finally:
         Path(tmp).unlink(missing_ok=True)
+        if label_file:
+            Path(label_file).unlink(missing_ok=True)
     if r.returncode != 0:
         lines = (r.stderr or r.stdout or "").strip().splitlines()
         return None, lines[-1] if lines else f"exit {r.returncode}"
@@ -347,23 +342,27 @@ def default_front_matter(issue: str, context_path: str | None, *, harness_risk: 
     ]
 
 
-def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Path) -> tuple[list[str], list[str], dict | None, str]:
-    """Route the build model and predict its cost (factory-predict-cost.py), then write those
-    fields into the front matter by line edits. Returns (fm, prediction or None, error)."""
+def fill_route(
+    head: list[str],
+    fm: list[str],
+    tail: list[str],
+    models: Path,
+    labels: list[str],
+) -> tuple[list[str], list[str], dict | None, str]:
+    """Route the build model (factory-route-model.py) and write harness-owned fields."""
     if any(re.match(r"^model_override_reason:", ln) for ln in fm):
         fm = set_field(fm, "model_override_reason", "")
-    pred, err = predict_build(assemble_spec(head, fm, tail), models)
-    if pred is None:
+    routed, err = route_build(assemble_spec(head, fm, tail), models, labels)
+    if routed is None:
         return fm, tail, None, err
-    for key, val in (("model", pred["model"]), ("model_reason", yq(pred["model_reason"])),
-                     ("predicted_tokens_in", str(pred["predicted_tokens_in"])),
-                     ("predicted_tokens_cached", str(pred["predicted_tokens_cached"])),
-                     ("predicted_tokens_out", str(pred["predicted_tokens_out"])),
-                     ("predicted_cost_usd", f"{pred['predicted_cost_usd']:.4f}"),
-                     ("budget_cap_usd", f"{float(pred['budget_cap_usd']):.2f}"),
-                     ("price_table_version", yq(pred["price_table_version"]))):
+    for key, val in (
+        ("model", routed["model"]),
+        ("model_reason", yq(routed["model_reason"])),
+        ("budget_cap_usd", f"{float(routed['budget_cap_usd']):.2f}"),
+        ("price_table_version", yq(routed["price_table_version"])),
+    ):
         fm = set_field(fm, key, val)
-    return fm, tail, pred, ""
+    return fm, tail, routed, ""
 
 
 def prose_without_code(text: str) -> str:
@@ -535,13 +534,6 @@ def fence(text: str, limit: int) -> str:
         Path(tmp).unlink(missing_ok=True)
 
 
-def over_target_line(predicted: float, target: float) -> str:
-    """Top-of-spec line for a build prediction over budget.issue_target_usd (empty when not over)."""
-    if predicted <= target:
-        return ""
-    return (f"**Over ${target:.2f} target: needs Michael's approval** (predicted build ${predicted:.4f}). "
-            "Run start refuses `/oc` until the approved spec has `over_target_approved_by: michael` "
-            "(`approve ... --approved-by michael --over-target-ok`).")
 
 
 def run_high_risk(a: argparse.Namespace) -> bool:
@@ -562,8 +554,14 @@ def cmd_build(a: argparse.Namespace) -> int:
     out.mkdir(parents=True, exist_ok=True)
     data = models_data(Path(a.models))
     high = run_high_risk(a)
-    run_model, rule = spec_model(data, high)
-    _, predicted_run, cap = spec_run_prediction(data, high)
+    label_path = getattr(a, "labels", None)
+    if not label_path:
+        ctx = getattr(a, "context", None)
+        if ctx:
+            label_path = str(Path(ctx).parent / "issue-labels.txt")
+    labels = read_label_list(label_path)
+    run_model, rule = spec_model(data, labels)
+    cap = spec_cap(data)
     target = target_usd(data)
     toks, run_cost = usage(a.usage)
     log_text = Path(a.log).read_text(encoding="utf-8", errors="replace") if Path(a.log).is_file() else ""
@@ -595,7 +593,7 @@ def cmd_build(a: argparse.Namespace) -> int:
             lint_problems.append(
                 "the worker's output has no spec between the factory-spec marker line and the end marker line"
             )
-    pred: dict | None = None
+    routed: dict | None = None
     verify_flag = "skipped"
     verify_warn = ""
     repair_blocks = count_spec_blocks_after_repair(log_text)
@@ -636,11 +634,10 @@ def cmd_build(a: argparse.Namespace) -> int:
                          ("approved_at", "null"), ("drafted_by", "oc-spec-run")):
             fm = set_field(fm, key, val)
         fm = set_field(fm, "risk", harness_risk)
-        fm = del_field(fm, "over_target_approved_by")  # only Michael's approval sets it
         if not routing_err:
-            fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
-            if pred is None:
-                lint_problems.append(f"factory-predict-cost.py refused the spec: {err}")
+            fm, tail, routed, err = fill_route(head, fm, tail, Path(a.models), labels)
+            if routed is None:
+                lint_problems.append(f"factory-route-model.py refused the spec: {err}")
             spec = assemble_spec(head, fm, tail)
             build_root = Path(getattr(a, "base", str(ROOT))).resolve()
             lint_problems += checks(
@@ -673,7 +670,7 @@ def cmd_build(a: argparse.Namespace) -> int:
         failure_class = "other"
     run_line = (f"- Spec run: {run_model} ({rule}, set by the harness), tokens {toks}, cost "
                 + (f"${run_cost:.4f} (OpenCode-reported)" if run_cost is not None else "not measured")
-                + f"; predicted ${predicted_run:.4f}, target under ${target:.2f}, cap ${cap:.2f}"
+                + f"; target ${target:.2f}, cap ${cap:.2f}"
                 + (" (over target)" if run_cost is not None and run_cost > target else ""))
     run_url = f"- Run: {a.run_url}" if a.run_url else "- Run: (not given)"
     meta = {
@@ -701,8 +698,7 @@ def cmd_build(a: argparse.Namespace) -> int:
     else:
         risk, cx = get_field(fm, "risk"), get_field(fm, "complexity")
         review, approval = reviewer(risk, cx)
-        over = over_target_line(pred["predicted_cost_usd"], target)
-        body = [DRAFT_TAG] + ([over, ""] if over else []) + [
+        body = [DRAFT_TAG,
                 "**DRAFT spec, not approved.** Written by the `/oc spec` worker (model-written). `/oc` ignores it: "
                 "only an owner comment with `status: approved` counts.",
                 "",
@@ -710,19 +706,16 @@ def cmd_build(a: argparse.Namespace) -> int:
                 f"- Approval: {approval}",
                 "- To approve: the owner posts the approved copy, e.g. `python3 scripts/factory-approve-spec.py "
                 f"{a.issue} <this comment's URL> --approved-by <who>` (Grok Bot runs it as the owner)",
-                f"- Build run prediction (factory-predict-cost.py): {pred['model']}, ${pred['predicted_cost_usd']:.4f} "
-                f"(cap ${float(pred['budget_cap_usd']):.2f})",
+                f"- Build model (factory-route-model.py): {routed['model']} "
+                f"(cap ${float(routed['budget_cap_usd']):.2f}; $0.15 target is post-run accounting only)",
                 "- Checks (scripts): factory-spec-check.py passed; five sections present; Verification has a bash block and expected output; "
                 "concrete Files paths; no HTML comments in prose (code spans/fences OK)",
                 f"- Verification on main (harness): verification_fails_on_main: {verify_flag}",
                 *([] if not verify_warn else [f"- Verification on main warning: {verify_warn}"]),
                 run_line, run_url]
-        if risk == "high" and not high:
-            body.append(f"- Note: the issue has no risk:high label, so this spec run used {run_model} ({rule}); "
-                        "the spec says risk high. For a V4 Pro draft, add the risk:high label or re-run `/oc spec risk: high`.")
         body += ["", spec.rstrip("\n")]
         meta.update(status="draft", risk=risk, complexity=cx, reviewer=review.split(" ")[0],
-                    build_predicted_usd=f"{pred['predicted_cost_usd']:.4f}")
+                    build_model=routed["model"])
         (out / "spec-draft.md").write_text(spec.rstrip("\n") + "\n", encoding="utf-8")
     (out / "spec-comment.md").write_text("\n".join(body) + "\n", encoding="utf-8")
     (out / "spec-meta.txt").write_text("".join(f"{k}={v}\n" for k, v in meta.items()), encoding="utf-8")
@@ -779,18 +772,13 @@ def cmd_approve(a: argparse.Namespace) -> int:
     at = a.at or datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
     for key, val in (("status", "approved"), ("approved_by", who), ("approved_at", yq(at))):
         fm = set_field(fm, key, val)
-    fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
-    if pred is None:
-        die(f"factory-predict-cost.py refused the spec: {err}")
-    target = target_usd(models_data(Path(a.models)))
-    fm = del_field(fm, "over_target_approved_by")
-    if a.over_target_ok:
-        if who != "michael":
-            die("--over-target-ok is Michael's approval only (approved_by: michael)")
-        if pred["predicted_cost_usd"] > target:
-            fm = set_field(fm, "over_target_approved_by", "michael")
-    elif pred["predicted_cost_usd"] > target:
-        print(f"spec-draft: {over_target_line(pred['predicted_cost_usd'], target)}", file=sys.stderr)
+    lpath = str(Path(a.text).parent / "issue-labels.txt")
+    labels = read_label_list(lpath if Path(lpath).is_file() else None)
+    fm, tail, routed, err = fill_route(head, fm, tail, Path(a.models), labels)
+    if routed is None:
+        die(f"factory-route-model.py refused the spec: {err}")
+    if a.over_target_ok and who != "michael":
+        die("--over-target-ok is Michael's approval only (approved_by: michael)")
     spec = assemble_spec(head, fm, tail)
     problems = checks(spec, get_field(fm, "issue"))
     if problems:
@@ -852,14 +840,24 @@ def main() -> int:
     if getattr(a, "issue", None) not in (None, "") and not str(a.issue).isdigit():
         die("issue must be digits")
     if a.cmd == "model":
-        print(spec_model(models_data(Path(a.models)), run_high_risk(a))[0])
+        lpath = getattr(a, "labels", None) or (
+            str(Path(a.context).parent / "issue-labels.txt") if getattr(a, "context", None) else None
+        )
+        labels = read_label_list(lpath)
+        print(spec_model(models_data(Path(a.models)), labels)[0])
         return 0
     if a.cmd == "preflight":
         if not str(a.issue).isdigit():
             die("issue must be digits")
         issue = int(a.issue)
         high = run_high_risk(a)
-        model, usd, cap = spec_run_prediction(models_data(Path(a.models)), high)
+        lpath = getattr(a, "labels", None) or (
+            str(Path(a.context).parent / "issue-labels.txt") if getattr(a, "context", None) else None
+        )
+        labels = read_label_list(lpath)
+        data = models_data(Path(a.models))
+        model, _ = spec_model(data, labels)
+        cap = spec_cap(data)
         comments, c_err = load_comments_files(
             [str(p) for p in (a.comments_json or [])]
         )
@@ -868,13 +866,11 @@ def main() -> int:
         prior, warned = load_issue_spend().issue_prior_spend(issue, Path(a.runs_dir), comments)
         for w in warned:
             print(f"warning: {w}", file=sys.stderr)
-        total = round(prior + usd, 4)
         print(f"model={model}\nrisk_class={'high' if high else 'not_high'}\n"
-              f"predicted_spec_run_usd={usd:.4f}\nprior_spend_usd={prior:.4f}\ncap_usd={cap:.2f}")
-        if prior >= cap or total > cap:
+              f"prior_spend_usd={prior:.4f}\ncap_usd={cap:.2f}")
+        if prior >= cap:
             die(
-                f"prior spend ${prior:.4f} plus predicted spec-run ${usd:.4f} "
-                f"(total ${total:.4f}) is at or over the ${cap:.2f} issue cap; refusing to run"
+                f"prior spend ${prior:.4f} is at or over the ${cap:.2f} issue cap; refusing to run"
             )
         return 0
     return {"build": cmd_build, "check-comment": cmd_check_comment, "approve": cmd_approve}[a.cmd](a)

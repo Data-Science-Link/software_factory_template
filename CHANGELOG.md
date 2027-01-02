@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Model routing simplified to default + `model:strong` fallback** ([#412](https://github.com/Data-Science-Link/software_factory_template/issues/412), part of [#391](https://github.com/Data-Science-Link/software_factory_template/issues/391)): `.factory/models.yaml` now declares `default_model` (`deepseek-ai/DeepSeek-V4-Flash-0731`) and `fallback_model` (`Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo`). `scripts/factory-route-model.py` replaces `factory-predict-cost.py`; run start refuses only when recorded prior spend is at or over the $1 cap (no preflight prediction). Adopter `complexity:*` / `work_type:*` labels still classify specs but do not change routing; legacy `routing_rules:` starters keep working. CLI: `route-model` (was `predict-cost`). `pr-check.sh` treats `Predicted cost:` as optional on factory-run PRs.
+
 ### Added
 
 - **One automatic harness Verification repair for `/oc` build and fix runs** ([#363](https://github.com/Data-Science-Link/software_factory_template/issues/363)): when Verification fails after the worker, the harness runs one more OpenCode session (`factory-build` or `factory-fix`) with the failure excerpt, rebuilds the patch, and re-runs Verification. Repair is skipped when job time or issue/run cost caps would be exceeded; repair uses half the agent step cap. The repair prompt forbids weakening pre-existing tests; `scripts/verify-repair-test-guard.py` enforces a simple content heuristic. After repair, publish requires `Result: PASS`; cost and tokens count in metering; `verify_repair_attempts` is recorded on `run-start.json` (artifact + record dir) and the run record; scorecard `zero_retries` / `pass_at_1` treat a repair as a retry. Failures are classified as `verification_failed` and summarized on the issue.

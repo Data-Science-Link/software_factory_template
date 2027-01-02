@@ -45,7 +45,7 @@ Run `python3 scripts/factory-cli.py --help` for a grouped command list with scri
 |---------|---------|
 | `cost-digest` | `python3 scripts/factory-cli.py cost-digest --runs-dir tests/factory-cost-digest/fixture-runs` |
 | `cost-reconcile` | `python3 scripts/factory-cli.py cost-reconcile --runs-dir tests/cost-reconcile --models-yaml tests/cost-reconcile/models-fixture.yaml --json` |
-| `predict-cost` | `python3 scripts/factory-cli.py predict-cost factory/specs/issue-1.md` |
+| `route-model` | `python3 scripts/factory-cli.py route-model factory/specs/issue-1.md` |
 | `routing-report` | `python3 scripts/factory-cli.py routing-report --runs-dir tests/cost-reconcile` |
 | `cache-report` | `python3 scripts/factory-cli.py cache-report --runs-dir factory/runs` |
 | `monthly-review` | `python3 scripts/factory-cli.py monthly-review --runs-dir examples/sample-runs --as-of 2026-11-20` |

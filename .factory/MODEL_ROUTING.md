@@ -2,26 +2,25 @@
 
 ## Factory runs (GitHub Actions + DeepInfra)
 
-GitHub Actions workers (OpenCode + DeepInfra) pick models from **`.factory/models.yaml`**. That file is the **source of truth** for:
+GitHub Actions workers (OpenCode + DeepInfra) read **`.factory/models.yaml`** for:
 
 - Dated DeepInfra **standard-tier** prices (input, cached input, output per million tokens), with source URLs and `checked_at` dates
-- **Token priors** per complexity (`simple`, `standard`, `complex`) for cost prediction
-- Ordered **routing rules** for model selection (first match wins) plus a **checks** block (rules 6 and 8) applied after a model is picked (see `.factory/VISION.md` §10)
+- **`default_model`** and **`fallback_model`** (two-line routing; issue #412)
 - **Budget** caps (`deepinfra_monthly_limit_usd`, per-issue cap and target, Actions minutes warning)
-
-**Default worker model:** `deepseek-ai/DeepSeek-V4-Flash-0731` for most runs. **Architect:** `deepseek-ai/DeepSeek-V4-Pro-0813` for `/oc spec` runs on **high-risk** issues (rule 2, listed before rule 1), plus one retry after Flash fails on standard work (rule 4). `/oc spec` on any other issue uses `Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo` (rule 9, #358): a non-thinking coder (`thinking: "off"`) that writes the spec block instead of spending the output cap on a plain-text planning monologue. The spec run counts as high risk only from a structured signal (#153): the issue has the `risk:high` label, or the guidance starts with `risk: high` (`/oc spec risk: high ...`); prose such as "high-risk" or "risk high" in the issue or comment never routes. No issue context or label list fails closed to V4 Pro. **Complex builder:** `Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo` for high-risk or complex `/oc` builds and `/oc fix` runs (rule 1, #128). It is a fast non-thinking coder (about 2–4 s per tool turn vs about 35 s on V4 Pro), and the spec already holds the hard thinking. It is also the **fallback** when DeepSeek hits tool-call or reasoning-format errors (rule 5).
 
 Scripts read `models.yaml` directly; do not duplicate prices in this file.
 
-**How a run gets its model (run start, #91/#92).** `/oc` and `/oc fix` never let the worker pick. Before OpenCode is installed, the workflow's run start step (`scripts/factory-run-start.sh` → `scripts/factory-run-start.py`) routes the model and checks the cap, and the agent step passes that exact id to OpenCode as a fixed `--model` (`OC_MODEL`; the agent scripts refuse a missing id or one not listed here). The DeepInfra key is only in the agent step.
+**Default worker model:** `deepseek-ai/DeepSeek-V4-Flash-0731` for build, fix, and `/oc spec` runs. **Strong fallback:** `Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo` when the issue has the GitHub label **`model:strong`**. Owner override: non-empty `model_override_reason` in the approved spec keeps the spec's `model` id.
 
-- **Inputs:** the approved spec (for `/oc fix`, the linked issue's spec), so risk and complexity pick rules 1–3 (rules 2 and 9 only match `work_type: spec`, which build specs don't use). A run with no approved spec is refused.
-- **Retry and fallback:** read from the #84 failure comments (`github-actions[bot]` only) posted since the owner's previous trigger of the same kind. If the worker step failed on DeepSeek with a tool-call or reasoning-format error (`scripts/factory-classify-failure.py` on the log), the next run uses Qwen3-Coder (rule 5). If it failed on Flash on standard work, the next run uses Pro once (rule 4). If that Pro retry fails too, routing goes back to the spec's own rule. Retry keys in a spec are ignored; an owner who wants a model sets `model` + `model_override_reason`.
-- **Cap:** prior spend on the issue (run records) plus the predicted cost must stay under `budget.issue_cap_usd`. A refusal stops the job and the notify job posts the reason, with "no DeepInfra spend".
-- `/oc spec` keeps its own preflight in `scripts/opencode-spec-run.sh` (rule 2 V4 Pro for high risk, else rule 9 Qwen3-Coder; predicted cost under the cap).
-- **Over-target gate:** when the spec's own build prediction is above `budget.issue_target_usd` ($0.15), run start refuses (`over_target_unapproved`) unless the approved spec has `over_target_approved_by: michael`, whatever the risk. The owner sets it with `python3 scripts/factory-approve-spec.py ... --approved-by michael --over-target-ok`. The draft comment's first line says `Over $0.15 target: needs the owner's approval`. Harness retries and fallbacks (rules 4 and 5) don't need a second approval.
+Adopter issue labels such as `complexity:simple` or `work_type:code` classify the spec for the harness; they do **not** change which DeepInfra model runs (#412). Pinned adopters that still ship legacy `routing_rules:` in a starter `models.yaml` are supported until they sync the template.
 
-**Spend rules (unchanged):** never enable on-demand spend (Cursor or elsewhere). Workers and the manager stay within the issue cap ($1 hard, $0.15 target, above which the owner approves explicitly) and the Actions-only DeepInfra key limit ($10/month per `.factory/DECISIONS.md`).
+**How a run gets its model (#91/#92).** `/oc` and `/oc fix` never let the worker pick. Before OpenCode is installed, `scripts/factory-run-start.sh` → `scripts/factory-run-start.py` calls `scripts/factory-route-model.py`, checks recorded spend against the cap, and the agent step passes that exact id to OpenCode as a fixed `--model` (`OC_MODEL`).
+
+- **Inputs:** the approved spec plus optional `issue-labels.txt` from the context step (`model:strong` only).
+- **Cap:** refuse when **prior** recorded spend on the issue (`factory/runs` + trusted run-record comments) is at or over `budget.issue_cap_usd` ($1). There is **no preflight cost prediction**.
+- `/oc spec` preflight (`scripts/opencode-spec-draft.py preflight`) uses the same default/fallback pick and the same prior-spend cap before the spec worker runs.
+
+**Spend rules (unchanged):** never enable on-demand spend (Cursor or elsewhere). Workers and the manager stay within the issue cap ($1 hard, $0.15 target as **post-run** accounting on run records) and the Actions-only DeepInfra key limit ($10/month per `.factory/DECISIONS.md`).
 
 ### Two-tier utilization waterfall (optional, #127)
 
@@ -64,6 +63,7 @@ Recheck list prices in your provider's model catalog when updating this table.
 | **Writing**: product specs, roadmap, methodology / user-facing copy | `grok-4.7` (effort medium) | Included |
 | **Agent review** | A different model than the builder | Included |
 | **Stuck after two included-model attempts**, or a second opinion on high-risk work | `claude-opus-5-5` or `gpt-5.6-sol` | Other — only if the pool has room or a human approves |
+| **DeepInfra `/oc` strong tier** | Label the issue `model:strong` before `/oc` | DeepInfra fallback model in `models.yaml` |
 
 ## Cost rules
 

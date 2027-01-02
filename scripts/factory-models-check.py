@@ -22,11 +22,9 @@ DEFAULT_ROUTING_MD = ROOT / ".factory" / "MODEL_ROUTING.md"
 
 REQUIRED_SECTIONS = (
     "models",
-    "routing_rules",
-    "checks",
-    "token_priors",
     "budget",
 )
+
 
 PRICE_KEYS = ("price_in_per_mtok", "price_cached_per_mtok", "price_out_per_mtok")
 MAX_PRICE_PER_MTOK = 200.0
@@ -160,6 +158,22 @@ def validate_models_yaml(data: dict[str, Any], result: CheckResult) -> set[str]:
         elif not data[key]:
             result.error(f"required section {key!r} is empty")
 
+    has_new = isinstance(data.get("default_model"), str) and data["default_model"].strip()
+    has_legacy = isinstance(data.get("routing_rules"), list) and len(data["routing_rules"]) > 0
+    if not has_new and not has_legacy:
+        result.error(
+            "routing must define default_model and fallback_model "
+            "(or legacy routing_rules for pinned adopters)"
+        )
+    if has_new:
+        fb = data.get("fallback_model")
+        if not isinstance(fb, str) or not fb.strip():
+            result.error("fallback_model must be set when default_model is present")
+        for key in ("default_model", "fallback_model"):
+            mid = str(data.get(key, "")).strip()
+            if mid and not is_model_id(mid):
+                result.error(f"{key} {mid!r} is not a valid model id")
+
     rows = data.get("models")
     if not isinstance(rows, list):
         return set()
@@ -209,6 +223,10 @@ def validate_models_yaml(data: dict[str, Any], result: CheckResult) -> set[str]:
                 )
 
     refs: set[str] = set()
+    for key in ("default_model", "fallback_model"):
+        mid = data.get(key)
+        if is_model_id(mid):
+            refs.add(str(mid))
     collect_model_refs(data.get("routing_rules"), refs)
     collect_model_refs(data.get("routing_worked_examples"), refs)
     collect_price_source_models(data, refs)

@@ -156,7 +156,7 @@ jobs:
         run: bash scripts/factory-run-template-selftest.sh tests/pr-check scripts/test-pr-check.sh
 
       - name: Cost prediction tests (#57)
-        run: bash scripts/factory-run-template-selftest.sh tests/predict scripts/test-predict-cost.sh
+        run: bash scripts/factory-run-template-selftest.sh tests/route scripts/test-route-model.sh
 
       - name: Spec template vs models.yaml drift (#57, #161)
         run: bash scripts/test-spec-template-drift.sh
