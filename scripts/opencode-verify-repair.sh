@@ -1,7 +1,26 @@
 #!/usr/bin/env bash
-# Harness verification repair helpers (#363): one automatic OpenCode retry after a failed
-# Verification run, mirroring the spec-lint repair in scripts/opencode-spec-run.sh.
+# Harness verification repair helpers (#363, #400): one automatic OpenCode retry after a failed
+# Verification run, continuing the same OpenCode session (--session) like spec-lint repair.
 set -euo pipefail
+
+verify_repair_scripts_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# opencode run --format json; optional --session for repair turns (reuses context/cache).
+verify_repair_run_opencode() {
+  local agent_name="$1" model_id="$2" session_for_run="${3:-}" message="$4" jsonl_path="$5" log_path="$6" timeout_s="$7"
+  local extra_session=()
+  if [ -n "$session_for_run" ]; then extra_session=(--session "$session_for_run"); fi
+  timeout -k 15 "$timeout_s" opencode run --pure --format json "${extra_session[@]}" \
+    --agent "$agent_name" --model "deepinfra/${model_id}" -- "$message" >>"$jsonl_path" 2>>"$log_path"
+}
+
+verify_repair_session_id_from_jsonl() {
+  python3 "$verify_repair_scripts_dir/opencode-run-jsonl.py" session-id "$1" 2>/dev/null || true
+}
+
+verify_repair_append_jsonl_to_log() {
+  python3 "$verify_repair_scripts_dir/opencode-run-jsonl.py" append-log "$1" "$2" 2>/dev/null || true
+}
 
 VERIFY_EXCERPT_MAX="${OC_VERIFY_EXCERPT_MAX:-4096}"
 VERIFY_REPAIR_RESERVE="${OC_VERIFY_REPAIR_RESERVE_SECONDS:-180}"
