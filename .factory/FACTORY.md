@@ -68,7 +68,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/factory-cost.sh`
 - `scripts/factory-issue-spend.py`
 - `scripts/factory-merge.sh`
-- `scripts/factory-predict-cost.py`
+- `scripts/factory-route-model.py`
 - `scripts/factory-run-body.sh`
 - `scripts/factory-run-end.sh`
 - `scripts/factory-run-finish.sh`
