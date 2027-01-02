@@ -129,8 +129,20 @@ assert flag == "false" and "harness reason" in err.lower(), (flag, err)
 evidence2 = "Result: FAIL\n  FAILED line 1: exit 127: missingcmd\n--- output ---\ncommand not found in doc\n"
 flag2, err2 = mod.classify_verify_main(evidence2, "code", stub, Path("."))
 assert flag2 == "false" and "127" in err2, (flag2, err2)
+planned_stub = (
+    "<!-- factory-spec v1 -->\n---\nwork_type: code\n---\n## Files\n"
+    "- Create: `tests/spec-verify-main/planned_new_test.py`\n## Verification\n```bash\n"
+    "missingcmd-394\npython3 -m pytest tests/spec-verify-main/planned_new_test.py\n```\n"
+)
+evidence3 = (
+    "Result: FAIL\n  FAILED line 1: exit 127: missingcmd-394\n--- output ---\n"
+    "tests/spec-verify-main/planned_new_test.py: no such file\n"
+)
+flag3, err3 = mod.classify_verify_main(evidence3, "code", planned_stub, Path("."))
+assert flag3 == "false" and "127" in err3, (flag3, err3)
 PY
 ok "verify-main: timeout and exit 127 invalid; prose not counted as 127"
+ok "verify-main: exit 127 before planned-new-test exception (#394)"
 
 "$py" - <<'PY'
 import importlib.util
