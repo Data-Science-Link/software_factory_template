@@ -135,7 +135,7 @@ def job_text_block(text: str, job_id: str) -> str:
 PR_CHECK_JOB_MARKERS: tuple[tuple[str, str, list[str]], ...] = (
     ("pr_check_shell_hygiene", "test-shell-hygiene.sh", ["#57"]),
     ("pr_check_pr_check_tests", "test-pr-check.sh", ["#57"]),
-    ("pr_check_predict_cost", "test-predict-cost.sh", ["#57"]),
+    ("pr_check_route_model", "test-route-model.sh", ["#57", "#412"]),
     ("pr_check_spec_template_drift", "test-spec-template-drift.sh", ["#57", "#161"]),
     ("pr_check_check_docs", "factory-check-docs.py --strict", ["#178"]),
     ("pr_check_prepublic", "factory-prepublic-check.py --strict", ["#178"]),

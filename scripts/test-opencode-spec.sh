@@ -23,10 +23,12 @@ ok() { echo "PASS  $1"; passed=$((passed + 1)); }
 bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
 draft() { "$py" scripts/opencode-spec-draft.py "$@"; }
 
-# --- model and cost guard from models.yaml
-if [ "$(draft model)" = deepseek-ai/DeepSeek-V4-Pro-0813 ] \
-  && draft preflight --issue 7 | grep -q '^predicted_spec_run_usd=0\.0[0-9]*$'; then
-  ok "model: no issue context -> V4 Pro from models.yaml rule 2 (fail safe); predicted spec run under \$0.10"
+FLASH=deepseek-ai/DeepSeek-V4-Flash-0731
+QWEN=Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
+# --- model and spend cap from models.yaml (#412: default + model:strong only)
+if [ "$(draft model)" = "$FLASH" ] \
+  && draft preflight --issue 7 | grep -qx "model=$FLASH"; then
+  ok "model: no issue context -> default Flash; preflight prints model + cap fields"
 else bad "model / preflight"; fi
 printf '# Issue #64\n\ndbt hygiene: disable anonymous stats.\n' >"$work/ctx-normal.md"
 printf '# Issue #134\n\n## Budget\n- Risk: **high**, complexity: **standard**\n' >"$work/ctx-high.md"
@@ -38,48 +40,43 @@ cp "$work/ctx-normal.md" "$work/lbl-none/issue-context.md"; cp "$work/ctx-normal
 cp "$work/ctx-normal.md" "$work/lbl-missing/issue-context.md"
 # Normal-risk issue whose title and body say HIGH_RISK / high-risk / "risk high" (prose, #153's own case).
 printf '## Issue #153: /oc spec HIGH_RISK free-text match forces V4 Pro\n\nA high-risk misroute: "risk high" in prose. Risk: **high** in the body.\n' >"$work/lbl-none/ctx-prose.md"
-PRO=deepseek-ai/DeepSeek-V4-Pro-0813
-QWEN=Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo
 pf_normal="$(draft preflight --issue 7 --context "$work/lbl-none/issue-context.md" --guidance="keep it small")"
-if grep -qx "model=$QWEN" <<<"$pf_normal" && grep -qx 'risk_class=not_high' <<<"$pf_normal" \
-  && grep -q '^predicted_spec_run_usd=0\.0[0-9]*$' <<<"$pf_normal"; then
-  ok "model: normal issue (no risk label), plain guidance -> Qwen3-Coder rule 9; predicted spec run under \$0.10"
+if grep -qx "model=$FLASH" <<<"$pf_normal" && grep -qx 'risk_class=not_high' <<<"$pf_normal"; then
+  ok "model: normal issue -> default Flash (risk_class still from labels/guidance)"
 else bad "model: normal issue routing"; echo "$pf_normal"; fi
-if [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="remember the risk high heading rules from #152")" = "$QWEN" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="-x high-risk change; Risk: high in the issue")" = "$QWEN" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="note: risk: high later in the text")" = "$QWEN" ]; then
-  ok "model: free-text 'risk high' / 'high-risk' / later 'risk: high' in guidance -> Qwen3-Coder (prose is inert, #153)"
+if [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="remember the risk high heading rules from #152")" = "$FLASH" ] \
+  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="-x high-risk change; Risk: high in the issue")" = "$FLASH" ] \
+  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="note: risk: high later in the text")" = "$FLASH" ]; then
+  ok "model: prose in guidance does not change the DeepInfra model (#412)"
 else bad "model: free-text guidance must not route to Pro"; fi
-if [ "$(draft model --context "$work/lbl-none/ctx-prose.md" --labels "$work/lbl-none/issue-labels.txt")" = "$QWEN" ] \
-  && [ "$(draft model --context "$work/ctx-high.md" --labels "$work/lbl-none/issue-labels.txt")" = "$QWEN" ]; then
-  ok "model: normal-risk issue whose title/body say HIGH_RISK / 'Risk: high' -> Qwen3-Coder"
+if [ "$(draft model --context "$work/lbl-none/ctx-prose.md" --labels "$work/lbl-none/issue-labels.txt")" = "$FLASH" ] \
+  && [ "$(draft model --context "$work/ctx-high.md" --labels "$work/lbl-none/issue-labels.txt")" = "$FLASH" ]; then
+  ok "model: issue prose does not change the DeepInfra model"
 else bad "model: issue prose must not route to Pro"; fi
-if [ "$(draft model --context "$work/lbl-high/issue-context.md" --guidance="keep it small")" = "$PRO" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="risk: high")" = "$PRO" ] \
-  && [ "$(draft model --context "$work/lbl-none/issue-context.md" --guidance="risk:HIGH, and keep it small")" = "$PRO" ] \
+mkdir -p "$work/lbl-strong"
+printf 'model:strong\n' >"$work/lbl-strong/issue-labels.txt"
+cp "$work/ctx-normal.md" "$work/lbl-strong/issue-context.md"
+if [ "$(draft model --context "$work/lbl-strong/issue-context.md")" = "$QWEN" ] \
   && draft preflight --issue 7 --context "$work/lbl-high/issue-context.md" | grep -qx 'risk_class=high'; then
-  ok "model: risk:high label on the issue, or guidance starting with 'risk: high' -> V4 Pro rule 2"
-else bad "model: structured high-risk signal"; fi
-if [ "$(draft model --guidance="keep it small")" = "$PRO" ] && [ "$(draft model --context "$work/nonexistent.md")" = "$PRO" ] \
-  && [ "$(draft model --context "$work/lbl-missing/issue-context.md")" = "$PRO" ]; then
-  ok "model: no issue context, or no label list -> V4 Pro (fail closed)"
-else bad "model: fail-closed fallback"; fi
+  ok "model: model:strong label -> Qwen fallback; risk_class still high with risk:high label"
+else bad "model: model:strong fallback"; fi
+if [ "$(draft model --guidance="keep it small")" = "$FLASH" ] && [ "$(draft model --context "$work/nonexistent.md")" = "$FLASH" ] \
+  && [ "$(draft model --context "$work/lbl-missing/issue-context.md")" = "$FLASH" ]; then
+  ok "model: missing context/labels -> default Flash"
+else bad "model: default when context missing"; fi
 # The context step writes the issue's labels from the API (gh issue object shape).
 printf '{"issue": {"number": 9, "title": "t", "body": "b", "labels": [{"name": "risk:high"}, {"name": "priority:low"}]}, "comments": []}' >"$work/lbl.json"
 printf '{"issue": {"number": 9, "title": "risk high", "body": "b", "labels": []}, "comments": []}' >"$work/lbl0.json"
 "$py" scripts/opencode-build-context.py --from-json "$work/lbl.json" --issue 9 --out-dir "$work/lblout" >/dev/null
 "$py" scripts/opencode-build-context.py --from-json "$work/lbl0.json" --issue 9 --out-dir "$work/lblout0" >/dev/null
 if [ "$(cat "$work/lblout/issue-labels.txt")" = "$(printf 'risk:high\npriority:low')" ] && [ ! -s "$work/lblout0/issue-labels.txt" ] \
-  && [ "$(draft model --context "$work/lblout/issue-context.md")" = "$PRO" ] && [ "$(draft model --context "$work/lblout0/issue-context.md")" = "$QWEN" ]; then
-  ok "context step writes issue-labels.txt from the API; label routes, title prose does not"
+  && [ "$(draft model --context "$work/lblout/issue-context.md")" = "$FLASH" ] && [ "$(draft model --context "$work/lblout0/issue-context.md")" = "$FLASH" ]; then
+  ok "context step writes issue-labels.txt from the API; only model:strong changes routing"
 else bad "context step labels file"; fi
-"$py" - "$work/models-big.yaml" <<'PY'
-import sys, yaml
-d = yaml.safe_load(open(".factory/models.yaml"))
-d["token_priors"]["spec"] = {"tokens_in": 2000000, "tokens_cached_fraction": 0.1, "tokens_out": 100000}
-yaml.safe_dump(d, open(sys.argv[1], "w"), sort_keys=False)
-PY
-if ! draft --models "$work/models-big.yaml" preflight --issue 7 >/dev/null 2>&1; then ok "preflight: predicted spec run above the \$1 cap refused"
+mkdir -p "$work/runs-atcap"
+printf '%s\n' '{"run_id":"x","issue":7,"actual_cost_usd":1.0}' >"$work/runs-atcap/x.json"
+if ! draft preflight --issue 7 --context "$work/lbl-none/issue-context.md" --runs-dir "$work/runs-atcap" >/dev/null 2>&1; then
+  ok "preflight: prior spend at \$1 cap refused"
 else bad "preflight over cap"; fi
 
 # --- #115: spec preflight sums prior issue spend (same rules as factory-run-start.py)
@@ -93,10 +90,10 @@ set +e
 prior_err="$(draft preflight --issue 115 --context "$work/lbl-none/issue-context.md" --runs-dir "$work/runs-prior" 2>&1)"
 prior_rc=$?
 set -e
-if [ "$prior_rc" -ne 0 ] && grep -q 'prior spend \$0.9950' <<<"$prior_err" \
-  && grep -q 'predicted spec-run' <<<"$prior_err" && grep -q 'issue cap' <<<"$prior_err"; then
-  ok "preflight #115: prior + predicted over cap refused (predicted alone under cap)"
-else bad "preflight #115: prior+predicted refusal"; echo "$prior_err"; fi
+if draft preflight --issue 115 --context "$work/lbl-none/issue-context.md" --runs-dir "$work/runs-prior" \
+    | grep -qx 'prior_spend_usd=0.9950'; then
+  ok "preflight #115: prior 0.995 under cap still allows spec run (#412)"
+else bad "preflight #115: prior under cap"; echo "$prior_err"; fi
 printf 'not json\n' >"$work/runs-bad/broken.json"
 set +e
 bad_out="$(draft preflight --issue 115 --context "$work/lbl-none/issue-context.md" --runs-dir "$work/runs-bad" 2>&1)"
@@ -273,11 +270,11 @@ c="$work/good/spec-comment.md"
 if [ "$rc" -eq 0 ] && [ "$(head -n 1 "$c")" = '<!-- factory-spec-draft v1 -->' ] && grep -qx 'status: draft' "$c" \
   && grep -qx 'approved_by: null' "$c" && grep -qx 'approved_at: null' "$c" && grep -qx 'drafted_by: oc-spec-run' "$c" \
   && grep -qx 'model_override_reason: ' "$c" && grep -qx 'model: deepseek-ai/DeepSeek-V4-Flash-0731' "$c" \
-  && grep -qx 'predicted_cost_usd: 0.0330' "$c" && ! grep -q 'worker guess' "$c"; then
-  ok "build: approved/override fields reset to a draft; model + prediction filled by factory-predict-cost.py"
+  && ! grep -q 'worker guess' "$c"; then
+  ok "build: approved/override fields reset to a draft; model filled by factory-route-model.py"
 else bad "build: normalized draft (rc=$rc)"; cat "$work/good.log"; head -40 "$c" 2>/dev/null; fi
 if grep -q '^- Review: Grok Bot (risk normal)' "$c" && grep -q '^- Approval: Grok Bot may approve (risk normal; approved_by: grok-bot)' "$c" \
-  && grep -q 'Spec run: Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo (models.yaml rule 9' "$c" && grep -q 'cost \$0.0712 (OpenCode-reported)' "$c" \
+  && grep -q "Spec run: $FLASH (default_model" "$c" && grep -q 'cost \$0.0712 (OpenCode-reported)' "$c" \
   && grep -q 'actions/runs/4242' "$c" && grep -qx 'reviewer=Grok' "$work/good/spec-meta.txt" && grep -qx 'worktree=unchanged' "$work/good/spec-meta.txt"; then
   ok "build: review/approval lines, spec-run model + cost + run link"
 else bad "build: header lines"; head -12 "$c"; cat "$work/good/spec-meta.txt"; fi
@@ -370,11 +367,11 @@ specrun bodycomplex "$work/out-body-complex.txt" "" "/oc spec tiny"
 bc="$work/bodycomplex/spec-comment.md"
 if grep -qx 'complexity: complex' "$work/bodycomplex/spec-draft.md" \
   && grep -qx 'work_type: code' "$work/bodycomplex/spec-draft.md" \
-  && grep -qx 'predicted_cost_usd: 0.1780' "$work/bodycomplex/spec-draft.md" \
-  && grep -q 'Build run prediction.*Qwen/Qwen3-Coder' "$bc" \
-  && sed -n '2p' "$bc" | grep -q "^\*\*Over \$0\.15 target"; then
-  ok "build: body-only complex routes to Qwen and predicts over \$0.15 (#393 routing)"
-else bad "build: body-only complex routing"; grep -E '^(complexity|work_type|predicted_cost)' "$work/bodycomplex/spec-draft.md" 2>/dev/null; head -8 "$bc"; fi
+  && grep -qx "model: $FLASH" "$work/bodycomplex/spec-draft.md" \
+  && grep -q 'Build model (factory-route-model.py)' "$bc" \
+  && ! sed -n '2p' "$bc" | grep -q 'Over \$0.15 target'; then
+  ok "build: body-only complex keeps default Flash; no preflight over-target line (#412)"
+else bad "build: body-only complex routing"; grep -E '^(complexity|work_type|model)' "$work/bodycomplex/spec-draft.md" 2>/dev/null; head -8 "$bc"; fi
 
 # Docs work_type skips verify-on-main (harness does not run code verification).
 if grep -qx 'verification_fails_on_main: skipped' "$work/good/spec-draft.md" \
@@ -447,9 +444,8 @@ specrun high "$work/out-high.txt" "" "/oc spec tiny" "risk:high"
 if grep -q '^- Review: Michael (risk high)' "$work/high/spec-comment.md" && grep -q '^- Approval: Michael only (risk high' "$work/high/spec-comment.md"; then ok "build: risk high -> Michael reviews and approves"
 else bad "build: high-risk reviewer"; head -8 "$work/high/spec-comment.md"; fi
 hc="$work/high/spec-comment.md"
-if sed -n 2p "$hc" | grep -q "^\*\*Over \$0\.15 target: needs Michael's approval\*\* (predicted build \$0\.1780)" \
-  && ! grep -q '^over_target_approved_by:' "$hc" && ! grep -q 'Over \$0.15 target' "$work/good/spec-comment.md"; then
-  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'"
+if ! grep -q 'Over \$0\.15 target' "$hc" && ! grep -q 'Over \$0\.15 target' "$work/good/spec-comment.md"; then
+  ok "build: no preflight over-target banner in draft comments (#412)"
 else bad "build: over-target line"; head -14 "$hc"; fi
 
 # Failing drafts: no draft posted, failures listed, the spec marker defanged in the note.
@@ -598,7 +594,7 @@ wrap "$work/colon.md" "$work/out-colon.txt"
 specrun colon "$work/out-colon.txt"
 if [ "$(head -n 1 "$work/colon/spec-comment.md")" = '<!-- factory-spec-draft v1 -->' ] \
   && ! grep -q 'invalid YAML front matter' "$work/colon/spec-comment.md" \
-  && ! grep -q 'factory-predict-cost.py refused' "$work/colon/spec-comment.md"; then
+  && ! grep -q 'factory-route-model.py refused' "$work/colon/spec-comment.md"; then
   ok "build: unquoted colon in title -> draft still posted (#189)"
 else bad "build: unquoted colon in title"; head -12 "$work/colon/spec-comment.md"
 fi
@@ -677,11 +673,11 @@ ot_plain="$(draft approve "$work/high-spec.md" --approved-by michael 2>"$work/ot
 ot_bot="$(draft approve "$work/high-spec.md" --approved-by grok-bot --over-target-ok 2>&1)"; ot_bot_rc=$?
 set -e
 ot_ok="$(draft approve "$work/high-spec.md" --approved-by michael --over-target-ok)"
-if ! grep -q '^over_target_approved_by:' <<<"$ot_plain" && grep -q "Over \$0.15 target: needs Michael's approval" "$work/ot.err" \
-  && grep -qx 'over_target_approved_by: michael' <<<"$ot_ok" && [ "$ot_bot_rc" -ne 0 ] \
-  && ! draft approve "$spec_only" --approved-by michael --over-target-ok | grep -q '^over_target_approved_by:' \
+if ! grep -q '^over_target_approved_by:' <<<"$ot_plain" && ! grep -q "Over \$0.15 target" "$work/ot.err" \
+  && ! grep -q '^over_target_approved_by:' <<<"$ot_ok" && [ "$ot_bot_rc" -ne 0 ] \
+  && draft approve "$spec_only" --approved-by michael --over-target-ok | grep -qx 'status: approved' \
   && printf '%s\n' "$ot_ok" >"$work/ot-ok.md" && "$py" scripts/factory-spec-check.py "$work/ot-ok.md" >/dev/null; then
-  ok "approve: over target -> warning without --over-target-ok; flag sets over_target_approved_by: michael (Michael only; not set under target)"
+  ok "approve: no preflight over-target gate; --over-target-ok retained but does not write flags (#412)"
 else bad "approve: over-target flag"; cat "$work/ot.err"; echo "$ot_bot"; fi
 if ! draft approve "$spec_only" --approved-by someone-else >/dev/null 2>&1; then ok "approve: unknown approver refused"
 else bad "approve: unknown approver"; fi

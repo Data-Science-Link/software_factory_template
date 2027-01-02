@@ -163,7 +163,7 @@ case_rc "base-scripts: script on branch, not on base -> passes" ok --base-script
 case_rc "base-scripts: non-protected script on base -> allowed" ok --base-scripts "$base_scripts" "$branch_spec"
 case_rc "no base-scripts: non-protected script tracked on HEAD -> allowed" ok "$branch_spec"
 prot_spec="$tmp/branch-protected-script.md"
-sed 's#`scripts/widget-audit.sh`#`scripts/factory-predict-cost.py`#' "$fixtures_dir/pass-files-hyphenated-script.md" \
+sed 's#`scripts/widget-audit.sh`#`scripts/factory-route-model.py`#' "$fixtures_dir/pass-files-hyphenated-script.md" \
   | sed 's/Create:/Change:/' >"$prot_spec"
 case_rc "base-scripts: protected script on base -> fails" fail "change to a protected spend/security script" --base-scripts "$base_scripts" "$prot_spec"
 case_rc "no base-scripts: protected script tracked on HEAD -> fails" fail "change to a protected spend/security script" "$prot_spec"
@@ -306,7 +306,7 @@ def load(name, file):
     return mod
 
 check = load("factory_spec_check_mod_393", "factory-spec-check.py")
-predict = load("factory_predict_cost", "factory-predict-cost.py")
+route = load("factory_route_model", "factory-route-model.py")
 run_start = load("factory_run_start", "factory-run-start.py")
 file_scope = load("factory_file_scope", "factory-file-scope.py")
 
@@ -320,9 +320,9 @@ fm, _, _ = shared_split(rest)
 paths.append(("factory_spec_front_matter", title_from(fm)))
 fm, _ = check.split_front_matter(rest)
 paths.append(("factory-spec-check", title_from(fm)))
-prefix, body = predict.split_marker(text)
-fm, _ = predict.split_front_matter(body)
-paths.append(("factory-predict-cost", title_from(fm)))
+prefix, body = route.split_marker(text)
+fm, _ = route.split_front_matter(body)
+paths.append(("factory-route-model", title_from(fm)))
 fm, _ = run_start.split_front_matter(rest)
 paths.append(("factory-run-start", title_from(fm)))
 paths.append(("factory-file-scope", file_scope.spec_issue(text) or None))

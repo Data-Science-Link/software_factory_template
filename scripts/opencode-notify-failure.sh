@@ -71,7 +71,7 @@ case "$refused" in
   spec_not_approved) why="The spec found is not \`status: approved\`." ;;
   spec_issue_mismatch) why="The approved spec names a different issue." ;;
   spec_check_failed) why="The approved spec fails scripts/factory-spec-check.py." ;;
-  router_failed) why="The model router (scripts/factory-predict-cost.py) could not route this spec." ;;
+  router_failed) why="The model router (scripts/factory-route-model.py) could not route this spec." ;;
   router_guard) why="A models.yaml guard fired (rule 6: predicted cost over the cap, or rule 8: priority tier). Split the issue." ;;
   model_not_allowed) why="The routed model is not a DeepInfra model listed in .factory/models.yaml." ;;
   cap_unset) why="\`budget.issue_cap_usd\` is not set in .factory/models.yaml." ;;

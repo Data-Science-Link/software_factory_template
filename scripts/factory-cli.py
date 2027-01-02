@@ -146,10 +146,10 @@ COMMANDS: tuple[CommandSpec, ...] = (
         "Offline cost reconciliation and run-record drift audit vs models.yaml.",
     ),
     CommandSpec(
-        "predict-cost",
+        "route-model",
         "Spend & Site",
-        "factory-predict-cost.py",
-        "Route a model and predict run cost from a spec + models.yaml.",
+        "factory-route-model.py",
+        "Pick the DeepInfra worker model from a spec and models.yaml (no cost prediction).",
     ),
     CommandSpec(
         "routing-report",

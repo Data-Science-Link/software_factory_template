@@ -47,7 +47,7 @@ run_skip() {
   fi
 }
 
-run_skip "predict self-test skipped without tests/predict" tests/predict scripts/test-predict-cost.sh
+run_skip "route-model self-test skipped without tests/route" tests/route scripts/test-route-model.sh
 run_skip "pr-check fixtures skipped without tests/pr-check" tests/pr-check scripts/test-pr-check.sh
 run_skip "run-records fixtures skipped without tests/run-records" tests/run-records scripts/test-run-records.sh
 
@@ -57,7 +57,7 @@ for pair in \
   "tests/site/fixtures:scripts/test-factory-site.sh" \
   "tests/site-data/sample-marts:scripts/test-factory-site-data.sh" \
   "tests/pr-check:scripts/test-pr-check.sh" \
-  "tests/predict:scripts/test-predict-cost.sh" \
+  "tests/route:scripts/test-route-model.sh" \
   "tests/specs:scripts/test-spec-check.sh" \
   "tests/opencode-capture-usage:scripts/test-opencode-capture-usage.sh"; do
   fixture="${pair%%:*}"

@@ -48,24 +48,22 @@ run_case() {
 # --- Case 1: approved simple normal spec, no prior runs ---
 RUN_ARGS=(--spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
   --runs-dir "$tmpdir/none1" --github-output "$tmpdir/case1-gh.txt")
-run_case "case1 simple normal no prior -> Flash rule 3, prior 0.0000" 0 \
+run_case "case1 simple normal no prior -> default Flash, prior 0.0000" 0 \
   "model=deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731" \
-  "routed_rule=3" "prior_spend_usd=0.0000"
+  "routed_rule=default" "prior_spend_usd=0.0000"
 
-# --- Case 2: approved high-risk spec -> Qwen3-Coder rule 1 (#128) ---
+# --- Case 2: high-risk spec still uses default unless model:strong (#412) ---
 RUN_ARGS=(--spec tests/run-start/spec-approved-high-risk.md --issue 91 \
   --runs-dir "$tmpdir/none2")
-run_case "case2 high risk -> Qwen3-Coder rule 1" 0 \
-  "model=deepinfra/Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo" "routed_rule=1" "predicted_cost_usd=0.1900"
+run_case "case2 high risk -> default Flash" 0 \
+  "model=deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731" "routed_rule=default"
 
-# --- Case 2b/2c: over the $0.15 target (Michael, 2026-11-07) -> refused without his flag, any risk ---
-RUN_ARGS=(--spec tests/run-start/spec-approved-over-target-unflagged.md --issue 91 \
-  --runs-dir "$tmpdir/none2b" --github-output "$tmpdir/case2b-gh.txt")
-run_case "case2b spec predicted 0.19 over the 0.15 target, no over_target_approved_by -> refused" 3
-if grep -qx "refused=over_target_unapproved" "$tmpdir/case2b-gh.txt" && ! grep -q "^model=" "$tmpdir/case2b-gh.txt" \
-  && grep -q "over the \$0.15 target" "$tmpdir/stderr.txt"; then
-  note "case2c over-target refusal writes refused=over_target_unapproved, no model line"
-else fail "case2c over-target refusal output"; cat "$tmpdir/case2b-gh.txt" "$tmpdir/stderr.txt"; fi
+# --- Case 2b: model:strong label -> Qwen fallback ---
+printf 'model:strong\n' >"$tmpdir/case2b-labels.txt"
+RUN_ARGS=(--spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
+  --runs-dir "$tmpdir/none2b" --labels "$tmpdir/case2b-labels.txt")
+run_case "case2b model:strong label -> Qwen fallback" 0 \
+  "model=deepinfra/Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo" "routed_rule=strong"
 
 # --- Case 3: spec with Qwen model and empty override reason -> re-routed to Flash ---
 RUN_ARGS=(--spec tests/run-start/spec-approved-reroute-qwen.md --issue 91 \
@@ -134,31 +132,26 @@ RUN_ARGS=(--spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
 run_case "case8b spec run record in runs-dir -> prior 0.5500 for build start" 0 \
   "prior_spend_usd=0.5500"
 
-# --- Case 9: prior 0.995 + predicted cost -> exit 3 with refused on stderr ---
+# --- Case 9: prior 0.995 still below $1 cap -> allows run (#412, no prediction padding) ---
 mkdir -p "$tmpdir/runs9"
 cp tests/run-start/run-995.json "$tmpdir/runs9/"
-set +e
-"${PY[@]}" --spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
-  --runs-dir "$tmpdir/runs9" >/dev/null 2>"$tmpdir/case9-stderr.txt"
-rc9=$?
-set -e
-if [ "$rc9" -eq 3 ] && grep -q "run-start: refused:" "$tmpdir/case9-stderr.txt"; then
-  note "case9 over-cap refused before spend"
-else
-  fail "case9 over-cap (exit $rc9)"
-fi
+RUN_ARGS=(--spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
+  --runs-dir "$tmpdir/runs9")
+run_case "case9 prior 0.995 under cap -> default Flash" 0 \
+  "prior_spend_usd=0.9950" "routed_rule=default"
 
-# --- Case 10: models fixture whose token_priors push prediction over $1 -> exit 3 (rule 6) ---
+# --- Case 10: prior at cap -> refused ---
+mkdir -p "$tmpdir/runs10"
+cp tests/run-start/run-at-cap.json "$tmpdir/runs10/"
 set +e
 "${PY[@]}" --spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
-  --runs-dir "$tmpdir/none10" --models tests/run-start/models-over-cap.yaml \
-  >/dev/null 2>"$tmpdir/case10-stderr.txt"
+  --runs-dir "$tmpdir/runs10" >/dev/null 2>"$tmpdir/case10-stderr.txt"
 rc10=$?
 set -e
 if [ "$rc10" -eq 3 ] && grep -q "run-start: refused:" "$tmpdir/case10-stderr.txt"; then
-  note "case10 prediction over cap refused (rule 6)"
+  note "case10 prior at cap refused before spend"
 else
-  fail "case10 prediction over cap (exit $rc10)"
+  fail "case10 prior at cap (exit $rc10)"
 fi
 
 # --- Case 11: byte-identical stdout; GITHUB_RUN_ID/ATTEMPT -> run_id ---
@@ -205,20 +198,14 @@ else
   note "case12 no environment values in output or files"
 fi
 
-# --- Case 13: negative actual_cost_usd next to 0.995 -> still refused (over cap) ---
+# --- Case 13: negative actual_cost_usd skipped; prior 0.995 still under cap -> run allowed ---
 mkdir -p "$tmpdir/runs13"
 cp tests/run-start/run-995.json "$tmpdir/runs13/"
 cp tests/run-start/run-negative.json "$tmpdir/runs13/"
-set +e
-"${PY[@]}" --spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
-  --runs-dir "$tmpdir/runs13" >/dev/null 2>"$tmpdir/case13-stderr.txt"
-rc13=$?
-set -e
-if [ "$rc13" -eq 3 ] && grep -q "run-start: refused:" "$tmpdir/case13-stderr.txt"; then
-  note "case13 negative cost not trusted, 0.995 still over cap refused"
-else
-  fail "case13 negative cost over cap (exit $rc13)"
-fi
+RUN_ARGS=(--spec tests/run-start/spec-approved-simple-normal.md --issue 91 \
+  --runs-dir "$tmpdir/runs13")
+run_case "case13 negative cost ignored, prior 0.9950 -> default Flash" 0 \
+  "prior_spend_usd=0.9950" "routed_rule=default"
 
 # --- Case 14: non-numeric actual_cost_usd \"abc\" -> skipped, prior 0.0000, warning, exit 0 ---
 mkdir -p "$tmpdir/runs14"
@@ -237,82 +224,78 @@ else
   fail "case14 non-numeric cost (exit $rc14)"
 fi
 
-# ===== #92: retry / fallback context from trusted #84 failure markers =====
+# ===== #92 / #412: failure markers no longer change model (default + model:strong only) =====
 STD=tests/run-start/spec-approved-standard-normal.md
 SIMPLE=tests/run-start/spec-approved-simple-normal.md
 HIGH=tests/run-start/spec-approved-high-risk.md
 C=tests/run-start
 FLASH="model=deepinfra/deepseek-ai/DeepSeek-V4-Flash-0731"
-PRO="model=deepinfra/deepseek-ai/DeepSeek-V4-Pro-0813"
-QWEN="model=deepinfra/Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none20")
-run_case "case20 standard, no markers -> Flash rule 3, route_reason=default" 0 \
-  "$FLASH" "routed_rule=3" "route_reason=default" "retry_of=none"
+run_case "case20 standard, no markers -> default Flash" 0 \
+  "$FLASH" "routed_rule=default" "route_reason=default" "retry_of=none"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none21" --comments-json "$C/comments-retry-flash.json")
-run_case "case21 Flash agent failure since the previous trigger, standard -> Pro rule 4 (one retry)" 0 \
-  "$PRO" "routed_rule=4" "route_reason=retry_after_flash_failure" "retry_of=gha-500-1"
+run_case "case21 Flash failure marker does not escalate -> default Flash" 0 \
+  "$FLASH" "routed_rule=default" "route_reason=default"
 
 RUN_ARGS=(--spec "$SIMPLE" --issue 91 --runs-dir "$tmpdir/none22" --comments-json "$C/comments-retry-flash.json")
-run_case "case22 Flash failure on simple work -> stays Flash (rule 4 is standard only)" 0 \
-  "$FLASH" "routed_rule=3" "route_reason=default"
+run_case "case22 Flash failure on simple work -> default Flash" 0 \
+  "$FLASH" "routed_rule=default" "route_reason=default"
 
 RUN_ARGS=(--spec "$HIGH" --issue 91 --runs-dir "$tmpdir/none23" --comments-json "$C/comments-tool-error.json")
-run_case "case23 Pro tool/reasoning-format failure -> Qwen3-Coder rule 5" 0 \
-  "$QWEN" "routed_rule=5" "route_reason=fallback_after_tool_error" "retry_of=gha-500-1"
+run_case "case23 tool error marker -> still default Flash" 0 \
+  "$FLASH" "routed_rule=default" "route_reason=default"
 
-# #128 (the #30 case): a high-risk build that failed on V4 Pro with error=other (worker timeout)
-# is not a model-format failure, so the next run routes on the spec alone -> Qwen3-Coder rule 1.
 RUN_ARGS=(--spec "$HIGH" --issue 91 --runs-dir "$tmpdir/none23b" --comments-json "$C/comments-pro-other-failed.json")
-run_case "case23b Pro error=other failure on high risk -> Qwen3-Coder rule 1, default route" 0 \
-  "$QWEN" "routed_rule=1" "route_reason=default" "retry_of=none"
+run_case "case23b Pro error=other marker -> default Flash" 0 \
+  "$FLASH" "routed_rule=default" "route_reason=default" "retry_of=none"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none24" --comments-json "$C/comments-flash-tool-error.json")
-run_case "case24 Flash tool error -> Qwen rule 5 (rule 5 is checked before rule 4)" 0 \
-  "$QWEN" "routed_rule=5"
+run_case "case24 Flash tool error marker -> default Flash" 0 \
+  "$FLASH" "routed_rule=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none25" --comments-json "$C/comments-untrusted-marker.json")
-run_case "case25 failure marker not from github-actions[bot] -> ignored, Flash" 0 \
+run_case "case25 untrusted failure marker -> default Flash" 0 \
   "$FLASH" "route_reason=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none26" --comments-json "$C/comments-stale-marker.json")
-run_case "case26 failure before the previous trigger (already retried) -> Flash" 0 \
+run_case "case26 stale failure marker -> default Flash" 0 \
   "$FLASH" "route_reason=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none27" --comments-json "$C/comments-rerun.json")
-run_case "case27 re-run of the same trigger after a Flash failure -> Pro rule 4" 0 \
-  "$PRO" "routed_rule=4"
+run_case "case27 re-run after Flash failure -> default Flash" 0 \
+  "$FLASH" "routed_rule=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none28" --comments-json "$C/comments-not-a-model-failure.json")
-run_case "case28 refused run start, cancelled run, publish failure, error=none -> not model failures, Flash" 0 \
+run_case "case28 non-model failure markers -> default Flash" 0 \
   "$FLASH" "route_reason=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none29" --comments-json "$C/comments-retry-flash.json" --kind fix)
-run_case "case29 fix run ignores build-run markers -> Flash" 0 "$FLASH" "route_reason=default"
+run_case "case29 fix run with build marker -> default Flash" 0 "$FLASH" "route_reason=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none30" --comments-json "$C/comments-fix-marker.json" --kind fix)
-run_case "case30 fix run after a Flash fix failure -> Pro rule 4" 0 "$PRO" "routed_rule=4"
+run_case "case30 fix failure marker -> default Flash" 0 "$FLASH" "routed_rule=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none31" --comments-json "$C/comments-fix-marker.json")
-run_case "case31 build run ignores fix-run markers -> Flash" 0 "$FLASH"
+run_case "case31 build run with fix marker -> default Flash" 0 "$FLASH"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none32" --comments-json "$C/comments-pro-retry-failed.json")
-run_case "case32 the one Pro retry failed too -> no second escalation, back to Flash" 0 \
+run_case "case32 pro retry failed marker -> default Flash" 0 \
   "$FLASH" "route_reason=default"
 
 RUN_ARGS=(--spec tests/run-start/spec-approved-spec-retry.md --issue 91 --runs-dir "$tmpdir/none33")
-run_case "case33 spec-set retry/escalated_from keys are ignored (run start owns them) -> Flash" 0 \
-  "$FLASH" "routed_rule=3"
+run_case "case33 spec-set retry keys ignored -> default Flash" 0 \
+  "$FLASH" "routed_rule=default"
 
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none34" --comments-json "$C/comments-unordered.json")
-run_case "case34 comments sorted by created_at before reading markers -> Pro rule 4" 0 "$PRO"
+run_case "case34 unordered comments + marker -> default Flash" 0 "$FLASH"
 
-# case35: two comment files (issue + PR) are both read: spend from one, marker from the other.
+# case35: two comment files (issue + PR) are both read for spend only.
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none35" \
   --comments-json "$C/comments-case6.json" --comments-json "$C/comments-fix-marker.json" --kind fix)
-run_case "case35 repeatable --comments-json: spend 0.30 + fix marker -> Pro, prior 0.3000" 0 \
-  "$PRO" "prior_spend_usd=0.3000"
+run_case "case35 two --comments-json files -> prior 0.3000, default Flash" 0 \
+  "$FLASH" "prior_spend_usd=0.3000"
 
 # case35b: bare /oc at run start -> refused=empty_instruction before spec routing (#150).
 : > "$tmpdir/case35b-gh.txt"
@@ -343,9 +326,9 @@ else
   fail "case36 no approved spec (exit $rc36; gh=$(cat "$tmpdir/case36-gh.txt"))"
 fi
 
-# case37: over the cap -> refused=over_cap with the numbers, no model line.
+# case37: prior at cap -> refused=over_cap with the numbers, no model line.
 mkdir -p "$tmpdir/runs37"
-cp tests/run-start/run-995.json "$tmpdir/runs37/"
+cp tests/run-start/run-at-cap.json "$tmpdir/runs37/"
 : > "$tmpdir/case37-gh.txt"
 set +e
 "${PY[@]}" --spec "$SIMPLE" --issue 91 --runs-dir "$tmpdir/runs37" \
@@ -353,11 +336,10 @@ set +e
 rc37=$?
 set -e
 if [ "$rc37" -eq 3 ] && grep -qx "refused=over_cap" "$tmpdir/case37-gh.txt" \
-  && grep -qx "prior_spend_usd=0.9950" "$tmpdir/case37-gh.txt" \
+  && grep -qx "prior_spend_usd=1.0000" "$tmpdir/case37-gh.txt" \
   && grep -qx "cap_usd=1.00" "$tmpdir/case37-gh.txt" \
-  && grep -q '^predicted_cost_usd=[0-9]*\.[0-9]\{4\}$' "$tmpdir/case37-gh.txt" \
   && ! grep -q '^model' "$tmpdir/case37-gh.txt"; then
-  note "case37 over cap -> refused=over_cap + prior/predicted/cap, no model output"
+  note "case37 over cap -> refused=over_cap + prior/cap, no model output"
 else
   fail "case37 over cap outputs (exit $rc37): $(tr '\n' ' ' <"$tmpdir/case37-gh.txt")"
 fi
@@ -390,18 +372,18 @@ wrap() { # name kind art -> rc; output file $tmpdir/<name>.gh
 
 art40="$tmpdir/art40"; mkdir -p "$art40"; cp "$STD" "$art40/spec.md"
 set +e; wrap w40 build "$art40"; rc=$?; set -e
-if [ "$rc" -eq 0 ] && grep -qx "model_id=deepseek-ai/DeepSeek-V4-Pro-0813" "$tmpdir/w40.gh" \
-  && grep -qx "routed_rule=4" "$tmpdir/w40.gh" && grep -q 'repos/o/r/issues/91/comments' "$tmpdir/ghlog-w40" \
+if [ "$rc" -eq 0 ] && grep -qx "model_id=deepseek-ai/DeepSeek-V4-Flash-0731" "$tmpdir/w40.gh" \
+  && grep -qx "routed_rule=default" "$tmpdir/w40.gh" && grep -q 'repos/o/r/issues/91/comments' "$tmpdir/ghlog-w40" \
   && [ -s "$art40/run-start.json" ] && ! grep -rq fake-gh-token-xyz "$tmpdir/w40.log" "$tmpdir/w40.gh" "$art40"; then
-  note "case40 wrapper (build): issue comments fetched, Flash failure -> Pro rule 4 in GITHUB_OUTPUT; token never printed"
+  note "case40 wrapper (build): issue comments fetched, default Flash in GITHUB_OUTPUT; token never printed"
 else fail "case40 wrapper build (rc=$rc)"; cat "$tmpdir/w40.log"; fi
 
 art41="$tmpdir/art41"; mkdir -p "$art41"; cp "$STD" "$art41/spec.md"
 printf 'pr_number=120\nissue_number=91\nhead_ref=oc/issue-91-1\n' >"$art41/fix-meta.txt"
 set +e; wrap w41 fix "$art41"; rc=$?; set -e
 if [ "$rc" -eq 0 ] && grep -q 'issues/91/comments' "$tmpdir/ghlog-w41" && grep -q 'issues/120/comments' "$tmpdir/ghlog-w41" \
-  && grep -qx "model_id=deepseek-ai/DeepSeek-V4-Pro-0813" "$tmpdir/w41.gh"; then
-  note "case41 wrapper (fix): linked issue from fix-meta + PR comments; fix marker on the PR -> Pro"
+  && grep -qx "model_id=deepseek-ai/DeepSeek-V4-Flash-0731" "$tmpdir/w41.gh"; then
+  note "case41 wrapper (fix): linked issue from fix-meta + PR comments -> default Flash"
 else fail "case41 wrapper fix (rc=$rc)"; cat "$tmpdir/w41.log"; fi
 
 art42="$tmpdir/art42"; mkdir -p "$art42"
@@ -477,8 +459,8 @@ rows = [
 json.dump(rows, open(sys.argv[2], "w"))
 PYRT
 RUN_ARGS=(--spec "$STD" --issue 91 --runs-dir "$tmpdir/none52" --comments-json "$tmpdir/rt.json")
-run_case "case52 round trip: notify's real marker for a Flash failure -> next run start routes Pro rule 4" 0 \
-  "$PRO" "routed_rule=4" "retry_of=gha-777-1"
+run_case "case52 round trip: notify marker present -> still default Flash (#412)" 0 \
+  "$FLASH" "routed_rule=default" "retry_of=none"
 
 echo ""
 echo "Results: $passed passed, $failed failed"
