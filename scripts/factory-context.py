@@ -4,9 +4,9 @@
 Entry points (stable names for workflows and tests):
   opencode-build-context.py      — issue body + approved spec
   opencode-build-fix-context.py  — PR fix context
-  opencode-spec-seed-context.py  — spec worker pre-seed
+  factory-context.py seed        — spec worker pre-seed
 
-Implementation is consolidated here; the three names above are thin shims.
+Implementation is consolidated here; the build-context names above are thin shims.
 """
 from __future__ import annotations
 
@@ -24,32 +24,46 @@ from pathlib import Path
 from typing import Any
 
 MARKER = "<!-- factory-spec v1 -->"
-END = "=== END ISSUE CONTEXT ==="
+ISSUE_END = "=== END ISSUE CONTEXT ==="
+FIX_END = "=== END PR CONTEXT ==="
+END = ISSUE_END
 HERE = Path(__file__).resolve().parent
 
-
-def die(msg: str) -> None:
-    print(f"build-context: FAIL — {msg}", file=sys.stderr)
+def fail(msg: str, prog: str = "build-context") -> None:
+    print(f"{prog}: FAIL — {msg}", file=sys.stderr)
     sys.exit(1)
 
+def die(msg: str) -> None:
+    fail(msg)
 
-def read_fixture(path: str) -> dict:
+def read_fixture(path: str, *, prog: str = "build-context") -> dict:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as exc:
-        die(f"cannot read fixture {path}: {exc}")
+        fail(f"cannot read fixture {path}: {exc}", prog)
     try:
         data = json.loads(text)
     except json.JSONDecodeError as exc:
-        die(f"fixture {path} is not valid JSON ({exc.msg} at char {exc.pos})")
+        fail(f"fixture {path} is not valid JSON ({exc.msg} at char {exc.pos})", prog)
     if not isinstance(data, dict):
-        die(f"fixture {path} must be a JSON object")
+        fail(f"fixture {path} must be a JSON object", prog)
     return data
-
 
 def gh(*args: str) -> str:
     return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
 
+def clean_text(s: str | None) -> str:
+    text = (s or "").replace("\r\n", "\n")
+    for token in (ISSUE_END, FIX_END):
+        text = text.replace(token, "[removed delimiter]")
+    return text.strip()
+
+def clip_bytes(text: str, limit: int, *, reserve: int = 60) -> str:
+    raw = text.encode("utf-8")
+    if len(raw) <= limit:
+        return text
+    keep = max(limit - reserve, 0)
+    return raw[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(raw) - keep} bytes]"
 
 def load(args: argparse.Namespace) -> tuple[dict, list]:
     if args.from_json:
@@ -69,26 +83,21 @@ def load(args: argparse.Namespace) -> tuple[dict, list]:
     lines = gh("--paginate", "--jq", ".[]", f"repos/{repo}/issues/{n}/comments?per_page=100")
     return issue, [json.loads(line) for line in lines.splitlines() if line.strip()]
 
-
 def is_owner(c: dict) -> bool:
     return c.get("author_association") == "OWNER"
-
 
 def spec_text(body: str) -> str:
     """Spec from the marker on (text before the marker is tolerated and dropped)."""
     return body[body.index(MARKER):]
 
-
 def canonical_spec(body: str) -> str:
     """Exact spec file text: from the marker on, LF line ends, one trailing newline."""
     return spec_text(body.replace("\r\n", "\n")).rstrip() + "\n"
-
 
 def says_approved(text: str) -> bool:
     rest = text.replace("\r\n", "\n").split(MARKER, 1)[1].lstrip()
     m = re.match(r"---[ \t]*\n(.*?)\n---[ \t]*(\n|$)", rest, re.S)
     return bool(m and re.search(r"^status:\s*[\"']?approved[\"']?\s*$", m.group(1), re.M))
-
 
 def load_spec_check():
     """Load factory-spec-check.py via importlib (must register sys.modules before exec for dataclasses)."""
@@ -102,12 +111,10 @@ def load_spec_check():
         die(f"cannot load factory-spec-check.py ({exc}); install requirements-factory.txt")
     return mod
 
-
 def canonical_factory_spec_source(fm: dict[str, Any] | None, repo_root: Path) -> Path | None:
     if not fm or fm.get("issue") is None:
         return None
     return repo_root / "factory" / "specs" / f"issue-{fm.get('issue')}.md"
-
 
 def check_spec(text: str, repo_root: Path) -> None:
     mod = load_spec_check()
@@ -123,7 +130,6 @@ def check_spec(text: str, repo_root: Path) -> None:
         errors.append("front matter status is not approved")
     if errors:
         die("approved spec comment is malformed:\n  " + "\n  ".join(errors))
-
 
 def spec_files_read_list(spec: str) -> str:
     """Explicit read list from the approved spec's ## Files section (#363)."""
@@ -144,19 +150,6 @@ def spec_files_read_list(spec: str) -> str:
             seen.add(path)
             lines.append(f"- {intent}: `{path}`\n")
     return "".join(lines)
-
-
-def clean(s: str | None) -> str:
-    return (s or "").replace("\r\n", "\n").replace(END, "[removed delimiter]").strip()
-
-
-def clip(s: str, limit: int) -> str:
-    b = s.encode("utf-8")
-    if len(b) <= limit:
-        return s
-    keep = max(limit - 60, 0)
-    return b[:keep].decode("utf-8", "ignore") + f"\n[truncated {len(b) - keep} bytes]"
-
 
 def print_spec(args: argparse.Namespace, repo_root: Path) -> int:
     cid = str(args.print_spec)
@@ -190,7 +183,6 @@ def print_spec(args: argparse.Namespace, repo_root: Path) -> int:
     sys.stdout.write(text)
     return 0
 
-
 def check_spec_file(path: str, repo_root: Path) -> int:
     """Fallback for --print-spec: validate a saved canonical spec (job A's spec.md) and print it."""
     try:
@@ -205,7 +197,6 @@ def check_spec_file(path: str, repo_root: Path) -> int:
     sys.stdout.write(text)
     return 0
 
-
 def main_issue(argv: list[str] | None = None) -> int:
     saved_argv = None
     if argv is not None:
@@ -216,7 +207,6 @@ def main_issue(argv: list[str] | None = None) -> int:
     finally:
         if saved_argv is not None:
             sys.argv = saved_argv
-
 
 def _main_issue_body() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -252,10 +242,10 @@ def _main_issue_body() -> int:
     approved = [c for c in specs if says_approved(spec_text(c["body"]))]
     spec = approved[-1] if approved else None
 
-    parts = [f"## Issue #{issue.get('number', args.issue)}: {clean(issue.get('title'))}\n"]
+    parts = [f"## Issue #{issue.get('number', args.issue)}: {clean_text(issue.get('title'))}\n"]
     spec_block, spec_id, canonical = "", "none", None
     if spec:
-        text = spec_text(clean(spec["body"]))
+        text = spec_text(clean_text(spec["body"]))
         check_spec(text, repo_root)
         canonical = canonical_spec(spec["body"])
         check_spec(canonical, repo_root)
@@ -270,7 +260,7 @@ def _main_issue_body() -> int:
     budget = args.max_bytes - len(parts[0].encode()) - len(spec_block.encode()) - 200
     if budget < 500:
         die(f"approved spec alone exceeds the {args.max_bytes}-byte context cap")
-    body = clip(clean(issue.get("body")), budget)
+    body = clip_bytes(clean_text(issue.get("body")), budget)
     parts.append(f"\n### Issue body\n\n{body}\n")
     parts.append(spec_block)
     budget -= len(parts[1].encode())
@@ -279,7 +269,7 @@ def _main_issue_body() -> int:
               and not (c.get("body") or "").lstrip().startswith("/oc")][-args.max_comments:]
     shown = []
     for c in reversed(recent):  # newest first, so the cap drops the oldest
-        item = f"\n- comment {c.get('id')} ({c.get('created_at', '')}):\n\n{clip(clean(c.get('body')), args.comment_bytes)}\n"
+        item = f"\n- comment {c.get('id')} ({c.get('created_at', '')}):\n\n{clip_bytes(clean_text(c.get('body')), args.comment_bytes)}\n"
         if len(item.encode()) > budget:
             break
         shown.insert(0, item)
@@ -290,7 +280,7 @@ def _main_issue_body() -> int:
     out.mkdir(parents=True, exist_ok=True)
     ctx = "".join(parts)
     (out / "issue-context.md").write_text(ctx, encoding="utf-8")
-    names = [clean(lb.get("name") if isinstance(lb, dict) else lb).replace("\n", " ").strip()
+    names = [clean_text(lb.get("name") if isinstance(lb, dict) else lb).replace("\n", " ").strip()
              for lb in (issue.get("labels") or [])]
     (out / "issue-labels.txt").write_text("".join(f"{n}\n" for n in names if n), encoding="utf-8")
     spec_sha = "none"
@@ -321,43 +311,16 @@ def _main_issue_body() -> int:
             fh.write(f"- Issue context: {msg}\n")
     return 0
 
-
-
-
 # --- fix context ---
 BRANCH_RE = re.compile(r"^oc/issue-([1-9][0-9]{0,8})-([0-9]{1,20})$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-FIX_END = "=== END PR CONTEXT ==="
-FIX_ISSUE_END = "=== END ISSUE CONTEXT ==="
-
 
 def die_fix(msg: str) -> None:
-    print(f"build-fix-context: FAIL — {msg}", file=sys.stderr)
-    sys.exit(1)
-
-
-def read_fixture(path: str) -> dict:
-    try:
-        text = Path(path).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        die_fix(f"cannot read fixture {path}: {exc}")
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        die_fix(f"fixture {path} is not valid JSON ({exc.msg} at char {exc.pos})")
-    if not isinstance(data, dict):
-        die_fix(f"fixture {path} must be a JSON object")
-    return data
-
-
-def gh(*args: str) -> str:
-    return subprocess.run(["gh", "api", *args], check=True, capture_output=True, text=True).stdout
-
+    fail(msg, "build-fix-context")
 
 def gh_list(path: str) -> list:
     out = gh("--paginate", "--jq", ".[]", path)
     return [json.loads(line) for line in out.splitlines() if line.strip()]
-
 
 def when(s: str | None) -> datetime | None:
     if not s:
@@ -366,7 +329,6 @@ def when(s: str | None) -> datetime | None:
         return datetime.fromisoformat(s.replace("Z", "+00:00"))
     except ValueError:
         return None
-
 
 def guard(pr: dict, repo: str, expect_head: str | None) -> dict:
     """Refuse anything but an open same-repo oc/issue-<N>-<run_id> PR into the default branch."""
@@ -397,20 +359,6 @@ def guard(pr: dict, repo: str, expect_head: str | None) -> dict:
     return {"pr_number": str(pr["number"]), "issue_number": m.group(1), "head_ref": ref,
             "head_sha": sha, "base_ref": default}
 
-
-def clean(s: str | None) -> str:
-    return ((s or "").replace("\r\n", "\n").replace(FIX_END, "[removed delimiter]")
-            .replace(FIX_ISSUE_END, "[removed delimiter]").strip())
-
-
-def clip(s: str, limit: int) -> str:
-    b = s.encode("utf-8")
-    if len(b) <= limit:
-        return s
-    keep = max(limit - 60, 0)
-    return b[:keep].decode("utf-8", "ignore") + f"\n[truncated {len(b) - keep} bytes]"
-
-
 def owner_items(data: dict, owner: str, since: datetime | None) -> list[tuple[datetime, str, str]]:
     """(time, label, body) for owner comments/reviews after `since`, oldest first."""
     def counts(c: dict, stamp: str | None) -> bool:
@@ -434,9 +382,8 @@ def owner_items(data: dict, owner: str, since: datetime | None) -> list[tuple[da
     items.sort(key=lambda x: x[0])
     return items
 
-
 def issue_context(args: argparse.Namespace, data: dict, issue: str, tmp: Path) -> tuple[str, str, bytes | None]:
-    """Reuse opencode-build-context.py for the linked issue (body + approved spec)."""
+    """Build linked issue context via main_issue() (body + approved spec)."""
     out = tmp / "issue"
     fx = tmp / "issue-fixture.json"
     if args.from_json:
@@ -459,7 +406,6 @@ def issue_context(args: argparse.Namespace, data: dict, issue: str, tmp: Path) -
     return ((out / "issue-context.md").read_text(encoding="utf-8"), (m.group(1) if m else "none"),
             spec.read_bytes() if spec.is_file() else None)
 
-
 def main_fix() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
@@ -481,7 +427,7 @@ def main_fix() -> int:
     owner = args.repo.split("/")[0]
 
     if args.from_json:
-        data = read_fixture(args.from_json)
+        data = read_fixture(args.from_json, prog="build-fix-context")
         if not isinstance(data.get("pr"), dict):
             die_fix('fixture is missing a JSON object "pr"')
         if not args.check_pr and not isinstance(data.get("issue"), dict):
@@ -510,22 +456,22 @@ def main_fix() -> int:
         die_fix("cannot read the head commit date (needed for 'since the last push')")
 
     pr = data["pr"]
-    head = (f"## Pull request #{n}: {clean(pr.get('title'))}\n\n"
+    head = (f"## Pull request #{n}: {clean_text(pr.get('title'))}\n\n"
             f"Branch {facts['head_ref']} at {sha} (base {facts['base_ref']}); "
             f"linked issue #{facts['issue_number']}. Your working tree is this PR head.\n")
     files = data.get("files") or []
-    lines = [f"- {clean(f.get('filename'))} ({f.get('status', '?')}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})"
+    lines = [f"- {clean_text(f.get('filename'))} ({f.get('status', '?')}, +{f.get('additions', 0)}/-{f.get('deletions', 0)})"
              for f in files[:args.max_files]]
     more = f"\n- ... {len(files) - args.max_files} more file(s) not shown" if len(files) > args.max_files else ""
     files_block = f"\n### Files changed in this PR ({len(files)})\n\n" + "\n".join(lines) + more + "\n"
     budget = args.max_bytes - len(head.encode()) - 300
-    files_block = clip(files_block, max(budget // 3, 500))
+    files_block = clip_bytes(files_block, max(budget // 3, 500))
     budget -= len(files_block.encode())
 
     items = owner_items(data, owner, since)[-args.max_comments:]
     shown: list[str] = []
     for _, label, body in reversed(items):  # newest first, so the cap drops the oldest
-        item = f"\n- {label}:\n\n{clip(clean(body), args.comment_bytes)}\n"
+        item = f"\n- {label}:\n\n{clip_bytes(clean_text(body), args.comment_bytes)}\n"
         if len(item.encode()) > budget:
             break
         shown.insert(0, item)
@@ -557,9 +503,6 @@ def main_fix() -> int:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as fh:
             fh.write(f"- Fix context: PR #{n}, {len(shown)} owner comment(s), spec {spec_id}\n")
     return 0
-
-
-
 
 # --- spec seed ---
 DEFAULT_MAX_BYTES = 15_000
@@ -614,19 +557,9 @@ SKIP_TOP = frozenset(
     }
 )
 
-
 def die_seed(msg: str, code: int = 1) -> None:
     print(f"spec-seed: {msg}", file=sys.stderr)
     sys.exit(code)
-
-
-def clip_bytes(text: str, limit: int) -> str:
-    raw = text.encode("utf-8")
-    if len(raw) <= limit:
-        return text
-    keep = max(limit - 48, 0)
-    return raw[:keep].decode("utf-8", errors="ignore") + f"\n[truncated {len(raw) - keep} bytes]"
-
 
 def root_doc_basename(name: str) -> bool:
     if name == "FILES.md":
@@ -635,7 +568,6 @@ def root_doc_basename(name: str) -> bool:
         if name == prefix or name.startswith(prefix + ".") or name.startswith(prefix + "_"):
             return True
     return False
-
 
 def excluded_path(path: str) -> bool:
     path = path.lstrip("./")
@@ -647,7 +579,6 @@ def excluded_path(path: str) -> bool:
         return True
     return any(path.startswith(p) for p in EXCLUDE_PREFIXES)
 
-
 def agents_md_too_large(repo: Path, path: str) -> bool:
     base = path.rsplit("/", 1)[-1]
     if base != "AGENTS.md":
@@ -657,7 +588,6 @@ def agents_md_too_large(repo: Path, path: str) -> bool:
         return full.is_file() and full.stat().st_size > AGENTS_MD_MAX_BYTES
     except OSError:
         return True
-
 
 def list_tracked(repo: Path) -> list[str]:
     try:
@@ -676,7 +606,6 @@ def list_tracked(repo: Path) -> list[str]:
             continue
         rows.append(ln)
     return rows
-
 
 def repo_tree(repo: Path, focus_dirs: list[str]) -> str:
     lines = list_tracked(repo)
@@ -700,8 +629,7 @@ def repo_tree(repo: Path, focus_dirs: list[str]) -> str:
     body = "\n".join(lines[:TREE_MAX_LINES])
     if len(lines) > TREE_MAX_LINES:
         body += f"\n... ({len(lines) - TREE_MAX_LINES} more paths omitted)\n"
-    return clip_bytes(body + "\n", TREE_MAX_BYTES)
-
+    return clip_bytes(body + "\n", TREE_MAX_BYTES, reserve=48)
 
 def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
     paths: list[str] = []
@@ -730,7 +658,6 @@ def collect_paths_and_terms(text: str) -> tuple[list[str], list[str]]:
     terms.sort(key=len, reverse=True)
     return paths[:24], terms[:18]
 
-
 def git_grep_hits(repo: Path, pattern: str) -> list[str]:
     if not pattern or len(pattern) > 80:
         return []
@@ -756,7 +683,6 @@ def git_grep_hits(repo: Path, pattern: str) -> list[str]:
             lines.append(ln)
     return lines[:12]
 
-
 def score_candidates(repo: Path, paths: list[str], terms: list[str]) -> list[str]:
     ranked: list[tuple[int, str]] = []
     seen: set[str] = set()
@@ -781,7 +707,6 @@ def score_candidates(repo: Path, paths: list[str], terms: list[str]) -> list[str
     ranked.sort(key=lambda x: (-x[0], x[1]))
     return [p for _, p in ranked[:MAX_FILES]]
 
-
 def excerpt_file(path: Path) -> str:
     try:
         data = path.read_bytes()
@@ -793,8 +718,7 @@ def excerpt_file(path: Path) -> str:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
         return "(binary file omitted)\n"
-    return clip_bytes(text, PER_FILE_BYTES)
-
+    return clip_bytes(text, PER_FILE_BYTES, reserve=48)
 
 def focus_dirs_from(paths: list[str]) -> list[str]:
     dirs: list[str] = []
@@ -807,7 +731,6 @@ def focus_dirs_from(paths: list[str]) -> list[str]:
             seen.add(d)
             dirs.append(d)
     return dirs
-
 
 def build_seed(repo: Path, context: str, max_bytes: int) -> tuple[str, list[str]]:
     paths, terms = collect_paths_and_terms(context)
@@ -838,9 +761,8 @@ def build_seed(repo: Path, context: str, max_bytes: int) -> tuple[str, list[str]
 
     body = "".join(parts)
     if len(body.encode()) > max_bytes:
-        body = clip_bytes(body, max_bytes)
+        body = clip_bytes(body, max_bytes, reserve=48)
     return body, excerpt_paths
-
 
 def main_seed() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -862,16 +784,11 @@ def main_seed() -> int:
     print(f"spec-seed: {meta['bytes']} bytes, {meta['files']} excerpt(s)")
     return 0
 
-
-
-
 def dispatch_entry(mode: str | None = None) -> int:
     if mode is None:
         name = Path(sys.argv[0]).name
         if "build-fix-context" in name:
             mode = "fix"
-        elif "spec-seed-context" in name:
-            mode = "seed"
         else:
             mode = "issue"
     if mode == "fix":
@@ -880,6 +797,8 @@ def dispatch_entry(mode: str | None = None) -> int:
         return main_seed()
     return main_issue()
 
-
 if __name__ == "__main__":
-    sys.exit(dispatch_entry())
+    sub = None
+    if len(sys.argv) > 1 and sys.argv[1] in ("issue", "fix", "seed"):
+        sub = sys.argv.pop(1)
+    sys.exit(dispatch_entry(sub))
