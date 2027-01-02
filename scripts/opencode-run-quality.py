@@ -16,7 +16,7 @@ Live harness (after meter end):
 
 Offline review:
   python3 scripts/opencode-run-quality.py --record factory/runs/gha-....json
-  python3 scripts/opencode-run-quality.py --runs-dir factory/runs --streak 10
+  python3 scripts/opencode-run-quality.py --runs-dir factory/runs --json
 """
 from __future__ import annotations
 
@@ -25,8 +25,9 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,13 @@ SPEC_JOB_SECONDS = 120
 BUILD_JOB_SECONDS = 240
 NARRATION_TEXT_CHARS = 2000
 STREAK_TARGET = 10
+ROLLING_BUILD_WINDOW = 20
+MERGEABLE_PR_RATE_TARGET = 0.80
+MEDIAN_MERGED_COST_TARGET_USD = 0.10
+STAY_MERGED_DAYS = 30
+STAY_MERGED_RATE_TARGET = 0.95
+PR_OUTCOMES = frozenset({"pr_opened", "pr_updated"})
+REVERT_PR_RE = re.compile(r"revert.*#\s*(\d+)\b", re.IGNORECASE)
 EDIT_TOOLS = frozenset({"edit", "write", "apply_patch"})
 HIGH_OUTPUT_TOKENS = 8000
 REPAIR_USER_MARKERS = (
@@ -868,24 +876,193 @@ def load_records(runs_dir: Path) -> list[dict[str, Any]]:
     return records
 
 
-def streak_report(records: list[dict[str, Any]], target: int) -> dict[str, Any]:
-    scored = [score_record(r) for r in records]
+def in_run_repair_attempts(record: dict[str, Any]) -> int:
+    return max(_int(record.get("verify_repair_attempts")), _int(record.get("spec_repair_attempts")))
+
+
+def is_mergeable_pr_run(record: dict[str, Any]) -> bool:
+    """Merge-ready or merged: green required checks, PR outcome, ≤1 in-run repair."""
+    if str(record.get("work_type") or "") == "spec":
+        return False
+    if record.get("outcome") not in PR_OUTCOMES:
+        return False
+    if not record.get("gate_passed"):
+        return False
+    if in_run_repair_attempts(record) > 1:
+        return False
+    return True
+
+
+def build_line_records(records: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in records if str(r.get("work_type") or "") != "spec"]
+
+
+def _median(values: list[float]) -> float | None:
+    if not values:
+        return None
+    ordered = sorted(values)
+    mid = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[mid]
+    return (ordered[mid - 1] + ordered[mid]) / 2.0
+
+
+def _record_truthy(value: Any) -> bool:
+    if value is True:
+        return True
+    if isinstance(value, str) and value.lower() in {"true", "yes", "1"}:
+        return True
+    return False
+
+
+def _pr_reverted(
+    record: dict[str, Any],
+    *,
+    repo_root: Path | None,
+    revert_cache: dict[int, bool],
+) -> bool:
+    if record.get("pr_reverted") is True:
+        return True
+    if record.get("pr_reverted") is False:
+        return False
+    pr = record.get("pr")
+    if not isinstance(pr, int) or pr <= 0 or repo_root is None:
+        return False
+    if pr not in revert_cache:
+        revert_cache[pr] = pr_reverted_in_git(repo_root, pr)
+    return revert_cache[pr]
+
+
+def pr_reverted_in_git(repo_root: Path, pr_number: int) -> bool:
+    """Approximate revert detection: oneline subjects matching Revert … #N."""
+    if not repo_root.is_dir():
+        return False
+    try:
+        proc = subprocess.run(
+            ["git", "log", "--oneline", "--regexp-ignore-case", "--extended-regexp", "--all"],
+            cwd=repo_root,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    if proc.returncode != 0:
+        return False
+    needle = str(pr_number)
+    for line in proc.stdout.splitlines():
+        match = REVERT_PR_RE.search(line)
+        if match and match.group(1) == needle:
+            return True
+    return False
+
+
+def merged_issue_spend(records: list[dict[str, Any]]) -> list[float]:
+    """Total spend per merged issue (latest issue_spend_to_date_usd when present)."""
+    by_issue: dict[int, tuple[str, float]] = {}
+    for record in records:
+        if not _record_truthy(record.get("pr_merged")):
+            continue
+        issue = _int(record.get("issue"))
+        if issue <= 0:
+            continue
+        ended = str(record.get("ended_at") or "")
+        spend = _float(record.get("issue_spend_to_date_usd"))
+        if spend <= 0:
+            spend = _float(record.get("actual_cost_usd"))
+        prev = by_issue.get(issue)
+        if prev is None or ended >= prev[0]:
+            by_issue[issue] = (ended, spend)
+    return [pair[1] for pair in by_issue.values()]
+
+
+def stay_merged_rate(
+    records: list[dict[str, Any]],
+    *,
+    as_of: datetime,
+    repo_root: Path | None,
+) -> tuple[int, int, float | None]:
+    """Merged PRs at least STAY_MERGED_DAYS before as_of that were not reverted."""
+    cutoff = as_of - timedelta(days=STAY_MERGED_DAYS)
+    revert_cache: dict[int, bool] = {}
+    cohort = 0
+    stayed = 0
+    for record in records:
+        if not _record_truthy(record.get("pr_merged")):
+            continue
+        merged_at = parse_iso(record.get("pr_merged_at"))
+        if merged_at is None:
+            merged_at = parse_iso(record.get("ended_at"))
+        if merged_at is None or merged_at > cutoff:
+            continue
+        cohort += 1
+        if not _pr_reverted(record, repo_root=repo_root, revert_cache=revert_cache):
+            stayed += 1
+    rate = (stayed / cohort) if cohort else None
+    return cohort, stayed, rate
+
+
+def legacy_streak_fields(scored: list[dict[str, Any]], target: int) -> dict[str, Any]:
     streak = 0
     for item in reversed(scored):
-        if item["good"]:
+        if item.get("good"):
             streak += 1
         else:
             break
-    good_n = sum(1 for item in scored if item["good"])
+    good_n = sum(1 for item in scored if item.get("good"))
     return {
-        "runs": len(scored),
         "good": good_n,
         "good_rate": (good_n / len(scored)) if scored else None,
         "current_streak": streak,
         "streak_target": target,
         "streak_met": streak >= target,
+    }
+
+
+def production_line_report(
+    records: list[dict[str, Any]],
+    *,
+    streak_target: int = STREAK_TARGET,
+    repo_root: Path | None = None,
+    as_of: datetime | None = None,
+    rolling_window: int = ROLLING_BUILD_WINDOW,
+) -> dict[str, Any]:
+    scored = [score_record(r) for r in records]
+    build_rows = build_line_records(records)
+    window = build_rows[-rolling_window:] if rolling_window > 0 else build_rows
+    mergeable = sum(1 for r in window if is_mergeable_pr_run(r))
+    window_n = len(window)
+    mergeable_rate = (mergeable / window_n) if window_n else None
+
+    merged_costs = merged_issue_spend(records)
+    median_merged = _median(merged_costs)
+    as_of_dt = as_of or datetime.now(timezone.utc)
+    stay_cohort, stay_ok, stay_rate = stay_merged_rate(records, as_of=as_of_dt, repo_root=repo_root)
+
+    report: dict[str, Any] = {
+        "runs_scored": len(scored),
+        "rolling_window": rolling_window,
+        "rolling_build_runs": window_n,
+        "mergeable_pr_count": mergeable,
+        "mergeable_pr_rate": mergeable_rate,
+        "mergeable_pr_target": MERGEABLE_PR_RATE_TARGET,
+        "mergeable_pr_target_met": mergeable_rate is not None and mergeable_rate >= MERGEABLE_PR_RATE_TARGET,
+        "median_cost_merged_issue_usd": round(median_merged, 6) if median_merged is not None else None,
+        "merged_issue_count": len(merged_costs),
+        "median_cost_target_usd": MEDIAN_MERGED_COST_TARGET_USD,
+        "median_cost_target_met": median_merged is not None and median_merged <= MEDIAN_MERGED_COST_TARGET_USD,
+        "stay_merged_window_days": STAY_MERGED_DAYS,
+        "stay_merged_cohort_count": stay_cohort,
+        "stay_merged_count": stay_ok,
+        "stay_merged_rate": stay_rate,
+        "stay_merged_target": STAY_MERGED_RATE_TARGET,
+        "stay_merged_target_met": stay_rate is not None and stay_rate >= STAY_MERGED_RATE_TARGET,
+        "revert_detection": "git_log_oneline_revert_pr_reference",
         "latest": scored[-1] if scored else None,
     }
+    report.update(legacy_streak_fields(scored, streak_target))
+    return report
 
 
 def _check_lines(checks: dict[str, bool]) -> list[str]:
@@ -946,16 +1123,27 @@ def markdown_record(score: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def markdown_streak(report: dict[str, Any]) -> str:
-    rate = report.get("good_rate")
-    rate_s = f"{rate:.0%}" if isinstance(rate, float) else "n/a"
+def _pct(rate: Any) -> str:
+    return f"{rate:.0%}" if isinstance(rate, (float, int)) else "n/a"
+
+
+def markdown_production_line(report: dict[str, Any]) -> str:
+    mergeable_rate = report.get("mergeable_pr_rate")
+    median_cost = report.get("median_cost_merged_issue_usd")
+    median_s = f"${median_cost:.4f}" if isinstance(median_cost, (float, int)) else "n/a"
+    stay_rate = report.get("stay_merged_rate")
     lines = [
-        "## Good-run streak",
+        "## Production line (run records)",
         "",
-        f"- Runs scored: {report.get('runs')}",
-        f"- Good runs: {report.get('good')} ({rate_s})",
-        f"- Current streak: {report.get('current_streak')} / {report.get('streak_target')}",
-        f"- Streak target met: {'yes' if report.get('streak_met') else 'no'}",
+        f"- Rolling {report.get('rolling_window')} build runs: {report.get('rolling_build_runs')}",
+        f"- Mergeable PR rate: {_pct(mergeable_rate)} "
+        f"({report.get('mergeable_pr_count')} mergeable; target ≥ {_pct(report.get('mergeable_pr_target'))})",
+        f"- Median cost per merged issue: {median_s} "
+        f"({report.get('merged_issue_count')} issues; target ≤ ${report.get('median_cost_target_usd')})",
+        f"- {report.get('stay_merged_window_days')}-day stay-merged rate: {_pct(stay_rate)} "
+        f"({report.get('stay_merged_count')}/{report.get('stay_merged_cohort_count')} in cohort; "
+        f"target ≥ {_pct(report.get('stay_merged_target'))})",
+        f"- Revert detection: {report.get('revert_detection')}",
         "",
     ]
     return "\n".join(lines)
@@ -989,7 +1177,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--patch", type=Path)
     parser.add_argument("--role", choices=sorted(ROLE_AGENTS))
     parser.add_argument("--opencode-json", type=Path, default=DEFAULT_OPENCODE_JSON)
-    parser.add_argument("--streak", type=int, default=STREAK_TARGET)
+    parser.add_argument(
+        "--streak",
+        type=int,
+        default=STREAK_TARGET,
+        help="Legacy streak_target field in production_line JSON only",
+    )
+    parser.add_argument("--rolling-window", type=int, default=ROLLING_BUILD_WINDOW)
+    parser.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Git repo root for revert detection on stay-merged rate",
+    )
+    parser.add_argument(
+        "--as-of",
+        type=str,
+        default=None,
+        help="UTC ISO timestamp for stay-merged cohort cutoff (default: now)",
+    )
     parser.add_argument("--out-md", type=Path)
     parser.add_argument("--out-json", type=Path)
     parser.add_argument("--json", action="store_true")
@@ -1051,9 +1257,16 @@ def main(argv: list[str] | None = None) -> int:
         markdown += markdown_record(record_score)
 
     if args.runs_dir:
-        report = streak_report(load_records(args.runs_dir), args.streak)
-        payload["streak"] = report
-        markdown += markdown_streak(report)
+        as_of = parse_iso(args.as_of) if args.as_of else None
+        report = production_line_report(
+            load_records(args.runs_dir),
+            streak_target=args.streak,
+            repo_root=args.repo_root,
+            as_of=as_of,
+            rolling_window=args.rolling_window,
+        )
+        payload["production_line"] = report
+        markdown += markdown_production_line(report)
 
     if not payload:
         parser.print_help()

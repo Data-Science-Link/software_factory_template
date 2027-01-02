@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import importlib.util
 import json
 import math
 import sys
@@ -60,6 +61,10 @@ COPY_IF_PRESENT = (
     "fct_planned_work_forecast",
     "rpt_forecast_summary",
 )
+
+PRODUCTION_LINE_MART = "rpt_production_line"
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_BUDGET = {
     "monthly_usd": 10.0,
@@ -1010,6 +1015,27 @@ def build_rpt_issue_target_compliance(agent_rows: list[dict], budget: dict[str, 
     return rows
 
 
+def _load_run_quality_module():
+    path = Path(__file__).resolve().parent / "opencode-run-quality.py"
+    spec = importlib.util.spec_from_file_location("opencode_run_quality", path)
+    if spec is None or spec.loader is None:
+        raise ImportError("cannot load opencode-run-quality.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build_rpt_production_line(
+    records: list[dict[str, Any]],
+    as_of: date,
+    repo_root: Path | None,
+) -> list[dict[str, Any]]:
+    mod = _load_run_quality_module()
+    as_of_dt = datetime.combine(as_of, datetime.min.time(), tzinfo=timezone.utc)
+    report = mod.production_line_report(records, repo_root=repo_root, as_of=as_of_dt)
+    return [sort_value(report)]
+
+
 def synthesize_marts_from_runs(
     runs_dir: Path,
     out: Path,
@@ -1050,6 +1076,10 @@ def synthesize_marts_from_runs(
         rows = [sort_value(r) for r in rows]
         rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
         _write_mart_payload(out, model, rows)
+
+    prod_rows = build_rpt_production_line(records, as_of, REPO_ROOT if REPO_ROOT.is_dir() else None)
+    prod_rows.sort(key=lambda r: json.dumps(r, sort_keys=True))
+    _write_mart_payload(out, PRODUCTION_LINE_MART, prod_rows)
 
     if skipped:
         sys.stderr.write(

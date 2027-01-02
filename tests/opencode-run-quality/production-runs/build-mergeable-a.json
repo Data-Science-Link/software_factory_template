@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "run_id": "gha-92000000001-1",
+  "repo": "Data-Science-Link/software_factory_template",
+  "issue": 501,
+  "issues": [501],
+  "pr": 901,
+  "work_type": "code",
+  "started_at": "2026-12-01T10:00:00Z",
+  "ended_at": "2026-12-01T10:05:00Z",
+  "outcome": "pr_opened",
+  "gate_passed": true,
+  "verify_repair_attempts": 0,
+  "spec_repair_attempts": 0,
+  "actual_cost_usd": 0.05,
+  "issue_spend_to_date_usd": 0.05,
+  "cost_method": "usage_x_price_table",
+  "pr_merged": true,
+  "pr_merged_at": "2026-12-02T12:00:00Z",
+  "notes": "Fixture: mergeable build, merged"
+}

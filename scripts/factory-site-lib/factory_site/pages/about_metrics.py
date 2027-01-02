@@ -20,6 +20,7 @@ _MARTS = (
     "rpt_issue_target_compliance",
     "rpt_run_rate",
     "agg_spend_weekly",
+    "rpt_production_line",
 )
 
 
@@ -70,6 +71,27 @@ def load_marts(data_dir):
     for name in _MARTS:
         found[name] = _read_rows(directory / "{}.json".format(name))
     return found
+
+
+def production_line_summary(marts):
+    """Single-row mart from opencode-run-quality production_line_report."""
+    rows = marts.get("rpt_production_line") or []
+    if not rows:
+        return None
+    row = rows[0]
+    if not isinstance(row, dict):
+        return None
+    mergeable = as_float(row.get("mergeable_pr_rate"))
+    median_cost = as_float(row.get("median_cost_merged_issue_usd"))
+    stay = as_float(row.get("stay_merged_rate"))
+    if mergeable is None and median_cost is None and stay is None:
+        return None
+    return {
+        "mergeable_rate": mergeable,
+        "median_merged_cost": median_cost,
+        "stay_merged_rate": stay,
+        "rolling_window": row.get("rolling_window"),
+    }
 
 
 def proof_metrics(marts):
