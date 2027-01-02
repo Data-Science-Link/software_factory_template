@@ -159,8 +159,6 @@ def classify_verify_main(
         return "false", (
             "Verification passed on current main (exit 0); it must fail before the fix and pass after"
         )
-    if planned_missing_pytest_ok(spec, base, evidence):
-        return "true", ""
     bad = _invalid_reason(evidence, spec, base)
     if bad:
         excerpt = evidence.strip()[:2400]
@@ -168,6 +166,8 @@ def classify_verify_main(
             f"Verification on main failed for a harness reason (not a failing assertion), "
             f"e.g. {bad}. Fix the bash block or tests. Harness output:\n{excerpt}"
         )
+    if planned_missing_pytest_ok(spec, base, evidence):
+        return "true", ""
     if "FAIL:" in evidence or "FAILED line" in evidence:
         return "true", ""
     return "false", "Could not classify Verification on main; treat as invalid. Output:\n" + evidence.strip()[:2000]
