@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "run_id": "gha-92000000003-1",
+  "repo": "Data-Science-Link/software_factory_template",
+  "issue": 503,
+  "issues": [503],
+  "pr": 903,
+  "work_type": "code",
+  "started_at": "2026-12-10T10:00:00Z",
+  "ended_at": "2026-12-10T10:04:00Z",
+  "outcome": "pr_opened",
+  "gate_passed": false,
+  "actual_cost_usd": 0.04,
+  "issue_spend_to_date_usd": 0.04,
+  "cost_method": "usage_x_price_table",
+  "notes": "Fixture: PR opened but gate failed"
+}

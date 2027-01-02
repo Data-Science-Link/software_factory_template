@@ -436,25 +436,40 @@ else
   cat "$work/out" "$work/err" || true
 fi
 
-# Streak over a mixed directory
-mkdir -p "$work/runs"
-cp "$fix/record-good-build.json" "$work/runs/gha-90000000011-1.json"
-cp tests/run-records/pass-failed-no-pr.json "$work/runs/gha-90000000002-1.json"
-run --runs-dir "$work/runs" --streak 10 --json
+# Production line metrics from fixture run records
+mkdir -p "$work/prod"
+cp "$fix/production-runs/"*.json "$work/prod/"
+run --runs-dir "$work/prod" --rolling-window 20 --as-of 2027-01-02T00:00:00Z --json
 if [ "$(cat "$work/rc")" -eq 0 ] && "$py" - "$work/out" <<'PY'
 import json, sys
-s = json.load(open(sys.argv[1]))["streak"]
-assert s["runs"] == 2
-assert s["good"] == 1
-assert s["current_streak"] == 0  # latest fixture ended later and failed
-assert s["streak_met"] is False
+p = json.load(open(sys.argv[1]))["production_line"]
+assert p["rolling_build_runs"] == 5
+assert p["mergeable_pr_count"] == 4
+assert abs(p["mergeable_pr_rate"] - 0.8) < 1e-9
+assert p["mergeable_pr_target_met"] is True
+assert p["merged_issue_count"] == 4
+assert abs(p["median_cost_merged_issue_usd"] - 0.07) < 1e-9
+assert p["median_cost_target_met"] is True
+assert p["stay_merged_cohort_count"] == 3
+assert p["stay_merged_count"] == 2
+assert abs(p["stay_merged_rate"] - (2 / 3)) < 1e-9
+assert "current_streak" in p  # legacy JSON only
 print("ok")
 PY
 then
-  ok "streak resets after a failed latest run"
+  ok "production_line metrics from fixture run records"
 else
-  bad "streak resets after a failed latest run"
+  bad "production_line metrics from fixture run records"
   cat "$work/out" "$work/err" || true
+fi
+
+run --runs-dir "$work/prod" --json --out-md "$work/pl.md"
+if [ "$(cat "$work/rc")" -eq 0 ] && grep -q "Production line (run records)" "$work/pl.md" \
+  && ! grep -qi "streak target" "$work/pl.md"; then
+  ok "production_line markdown omits streak language"
+else
+  bad "production_line markdown omits streak language"
+  cat "$work/pl.md" "$work/err" || true
 fi
 
 # Markdown output does not include session text
