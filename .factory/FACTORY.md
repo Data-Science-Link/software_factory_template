@@ -2,13 +2,11 @@
 
 Copy this whole folder into a repo as `.factory/`. Works with any model or chat product. System of record: **GitHub**.
 
-## 20-second pitch
+## Quick loop
 
-Work enters as a GitHub issue. Michael **selects** what gets worked (`factory:selected`). The **Factory Manager** writes a spec; a **GitHub Actions** run on **DeepInfra** does the build; humans gate normal/high risk. Skills and decisions live here so the next agent can continue without the chat.
+The ~20-second path (ideas → triage → short spec → human review → build → review → verify → ship → monitor → feedback) lives in [`README.md`](../README.md). Operators: [`ADOPTING.md`](../ADOPTING.md). New-repo checklist: [`docs/SETUP.md`](../docs/SETUP.md).
 
 **Words:** **Complexity** is `simple | standard | complex` (picks the model). **Risk class** is `trivial | normal | high` (sets the merge gate). When Michael says "medium or high complexity" that means **standard or complex**; "medium or high risk" means **normal or high**.
-
-For a short "how do I use this?" path (person or agent) and the new-repo setup checklist, see [`ADOPTING.md`](../ADOPTING.md) and [`docs/SETUP.md`](../docs/SETUP.md). Pinning a product repo to a release tag is planned (#156).
 
 ## Triggers
 
