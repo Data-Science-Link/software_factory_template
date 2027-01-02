@@ -94,6 +94,8 @@ PROTECTED_SCRIPTS=(
   scripts/opencode-artifact-scan.sh
   scripts/opencode-capture-usage.sh
   scripts/factory-git-push.sh
+  scripts/opencode-git-push-lease.sh
+  scripts/opencode-git-push-scoped.sh
   scripts/opencode-install.sh
   scripts/opencode-publish-fix.sh
   scripts/opencode-publish-pr.sh
