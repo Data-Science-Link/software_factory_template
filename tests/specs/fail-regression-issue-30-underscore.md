@@ -4,7 +4,7 @@
 spec_version: 1
 issue: 30
 title: 'Run end: deterministic cost capture (usage × price table) into the run record and PR'
-status: approved
+status: draft
 complexity: complex
 complexity_reason: new end-of-run script plus a Python usage parser, cross-check of key spend, PR-body substitution, and a full fixture-driven test suite over several scripts
 risk: high

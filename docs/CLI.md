@@ -22,7 +22,6 @@ Run `python3 scripts/factory-cli.py --help` for a grouped command list with scri
 | Command | Example |
 |---------|---------|
 | `triage` | `python3 scripts/factory-cli.py triage --issues-json tests/factory-triage/backlog.json` |
-| `spec-lint` | `python3 scripts/factory-cli.py spec-lint factory/specs/issue-1.md` |
 | `spec-check` | `python3 scripts/factory-cli.py spec-check factory/specs/issue-1.md` |
 | `backlog` | `python3 scripts/factory-cli.py backlog --from-json tests/factory-triage/backlog.json --out /tmp/backlog.json` |
 | `decision-log` | `python3 scripts/factory-cli.py decision-log check --file .factory/DECISIONS.md` |

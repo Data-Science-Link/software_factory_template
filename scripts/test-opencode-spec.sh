@@ -192,7 +192,7 @@ for msg in data.get("messages") or []:
 json.dump(data, open(sys.argv[2], "w"), indent=2)
 PY
 wrap() { { echo "Here is the spec."; cat "$1"; echo "<!-- end factory-spec -->"; } >"$2"; }
-specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name>
+specrun() { # name out-file [cost] [instruction] [labels-line] -> rc; artifacts in $work/<name>
   local art="$work/$1"; rm -rf "$art"; mkdir -p "$art"
   local export_fix="$fake_export" session_list=""
   case "${3:-}" in
@@ -201,6 +201,7 @@ specrun() { # name out-file [cost] [instruction] -> rc; artifacts in $work/<name
   esac
   printf '# Issue #7\n\nBuild the hello doc.\n' >"$art/issue-context.md"
   : >"$art/issue-labels.txt"
+  if [ -n "${5:-}" ]; then printf '%s\n' "$5" >"$art/issue-labels.txt"; fi
   set +e
   (cd "$repo" && env PATH="$work/bin:$PATH" DEEPINFRA_API_KEY=fake-key-123 GH_TOKEN= GITHUB_TOKEN= \
     OC_INSTRUCTION="${4:-/oc spec keep it tiny}" OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" FAKE_OC_OUT="$2" \
@@ -235,23 +236,27 @@ if grep -qF 'already embedded below in <template>' <<<"$pp" && grep -qF 'do not 
 else bad "prompt: embedded template / preseed rules (#125)"; fi
 if ! grep -qF 'factory/specs/README.md,' <<<"$pp"; then ok "prompt: does not mandate factory/specs/README.md"
 else bad "prompt: still mandates README path"; fi
-if grep -qF 'No exclusion' <<<"$pp" && grep -qF 'under "## Out of scope", in plain words' <<<"$pp"; then
-  ok "prompt: Files lists exact paths only; exclusions go under Out of scope (#64)"
+if ! grep -qF '```yaml block' <<<"$pp" && grep -qF 'harness sets risk' <<<"$pp"; then
+  ok "prompt: no optional yaml risk block; harness owns risk (#393)"
+else bad "prompt: yaml risk block or harness risk rule (#393)"; fi
+if grep -qF '```spec-meta fence' <<<"$pp" && grep -qF 'work_type: code|docs' <<<"$pp"; then
+  ok "prompt: spec-meta fence for complexity and work_type (#393 routing)"
+else bad "prompt: spec-meta routing rule (#393)"; fi
+if grep -qF 'Put boundaries in' <<<"$pp" && grep -qF '## Out of Scope' <<<"$pp"; then
+  ok "prompt: Files lists exact paths only; exclusions go under Out of Scope (#64)"
 else bad "prompt: Files exact-paths rule (#64)"; fi
-# #149: required headings (incl. risk-high Test plan detail), HTML ban + code-span markers, no failure-hiding pipes.
-if grep -qF 'Read these harness rules FIRST' <<<"$pp" \
-  && grep -qF 'Test plan detail (broken case shown blocked)' <<<"$pp" \
-  && grep -qF 'risk high alone is enough' <<<"$pp" \
+# #393: five sections, HTML ban + code-span markers, no failure-hiding pipes.
+if grep -qF 'exactly five "## " sections' <<<"$pp" \
   && grep -qF 'No HTML comments in prose' <<<"$pp" \
-  && grep -qF 'backtick code span or a fenced code block' <<<"$pp" \
-  && grep -qF 'never pipe a checked command into head, tail, or grep -q' <<<"$pp"; then
-  ok "prompt: #149 required sections, HTML/code-span markers, no failure-hiding pipes"
-else bad "prompt: #149 rules"; fi
-# #358: final message must start with the spec marker; no planning monologue.
-if grep -qF 'ZERO planning narration, preamble, or self-talk' <<<"$pp" \
-  && grep -qF 'Begin immediately with the exact line' <<<"$pp" \
-  && grep -qF 'Nothing before the start marker and nothing after the end marker' <<<"$pp"; then
-  ok "prompt: no planning narration; final message begins with factory-spec marker (#358)"
+  && grep -qF 'backtick span or fence' <<<"$pp" \
+  && grep -qF 'Never pipe into head/tail/grep -q without' <<<"$pp"; then
+  ok "prompt: five-section contract, HTML/code-span markers, no failure-hiding pipes (#393)"
+else bad "prompt: #393 harness rules"; fi
+# #358: final message must use factory-spec markers; no planning monologue.
+if grep -qF 'no planning narration' <<<"$pp" \
+  && grep -qF '<!-- factory-spec v1 -->' <<<"$pp" \
+  && grep -qF '<!-- end factory-spec -->' <<<"$pp"; then
+  ok "prompt: no planning narration; final message uses factory-spec markers (#358)"
 else bad "prompt: #358 no-preamble rule"; fi
 
 # Good draft: normalized to a draft, prediction filled by script, reviewer from risk.
@@ -300,19 +305,152 @@ PY
 if grep -qx 'spec_comment_id=none' "$work/ctxout/context-meta.txt"; then ok "context step ignores the draft (bot author; status draft even from the owner)"
 else bad "context step picked up a draft"; cat "$work/ctxout/context-meta.txt"; fi
 
-# High risk: review goes to Michael.
-sed 's/^risk: normal$/risk: high/' tests/oc-spec/good-spec.md >"$work/high.md"
-printf '\n## Alternatives considered\nx\n\n## Test plan detail (broken case shown blocked)\nx\n\n## Security and liability review\nx\n\n## Milestones / split plan\nx\n' >>"$work/high.md"
+# #393: body-only draft + risk:high label -> harness sets risk high and Michael approval.
+cat >"$work/body-only-high.md" <<'EOF'
+<!-- factory-spec v1 -->
+```spec-meta
+complexity: simple
+work_type: docs
+```
+
+## Goal
+Hello doc for #7.
+
+## Files
+- Create: `factory/x/hello.md`
+
+## Acceptance Criteria
+- [ ] File says hello.
+
+## Verification
+```bash
+cat factory/x/hello.md
+```
+Expected: hello.
+
+## Out of Scope
+Nothing else.
+EOF
+wrap "$work/body-only-high.md" "$work/out-body-high.txt"
+specrun bodyhigh "$work/out-body-high.txt" "" "/oc spec tiny" "risk:high"
+bh="$work/bodyhigh/spec-comment.md"
+if grep -q '^- Review: Michael (risk high)' "$bh" && grep -q '^- Approval: Michael only (risk high' "$bh" \
+  && grep -q '^risk: high$' "$work/bodyhigh/spec-draft.md"; then
+  ok "build: harness sets risk high from label on body-only draft -> Michael (#393)"
+else bad "build: harness risk from label (#393)"; head -12 "$bh"; grep '^risk:' "$work/bodyhigh/spec-draft.md" 2>/dev/null || true; fi
+
+# Body-only worker routing: complex + code -> Qwen build prediction over $0.15 (not Flash defaults).
+cat >"$work/body-only-complex.md" <<'EOF'
+<!-- factory-spec v1 -->
+```spec-meta
+complexity: complex
+work_type: code
+```
+
+## Goal
+Nontrivial code change for #7.
+
+## Files
+- Create: `factory/x/work.md`
+
+## Acceptance Criteria
+- [ ] Done.
+
+## Verification
+```bash
+cat factory/x/work.md
+```
+Expected: ok
+
+## Out of Scope
+Nothing else.
+EOF
+wrap "$work/body-only-complex.md" "$work/out-body-complex.txt"
+specrun bodycomplex "$work/out-body-complex.txt" "" "/oc spec tiny"
+bc="$work/bodycomplex/spec-comment.md"
+if grep -qx 'complexity: complex' "$work/bodycomplex/spec-draft.md" \
+  && grep -qx 'work_type: code' "$work/bodycomplex/spec-draft.md" \
+  && grep -qx 'predicted_cost_usd: 0.1780' "$work/bodycomplex/spec-draft.md" \
+  && grep -q 'Build run prediction.*Qwen/Qwen3-Coder' "$bc" \
+  && sed -n '2p' "$bc" | grep -q "^\*\*Over \$0\.15 target"; then
+  ok "build: body-only complex routes to Qwen and predicts over \$0.15 (#393 routing)"
+else bad "build: body-only complex routing"; grep -E '^(complexity|work_type|predicted_cost)' "$work/bodycomplex/spec-draft.md" 2>/dev/null; head -8 "$bc"; fi
+
+# Docs work_type skips verify-on-main (harness does not run code verification).
+if grep -qx 'verification_fails_on_main: skipped' "$work/good/spec-draft.md" \
+  && grep -qx 'verification_fails_on_main: skipped' "$work/bodyhigh/spec-draft.md"; then
+  ok "build: docs spec skips verify-on-main (good-spec and body-only docs)"
+else bad "build: docs verify-on-main skip"; grep verification_fails_on_main "$work/good/spec-draft.md" "$work/bodyhigh/spec-draft.md" 2>/dev/null; fi
+
+# Missing spec-meta on a body-only draft is refused.
+cat >"$work/body-no-meta.md" <<'EOF'
+<!-- factory-spec v1 -->
+## Goal
+Missing meta.
+
+## Files
+- Create: `factory/x/x.md`
+
+## Acceptance Criteria
+- [ ] x
+
+## Verification
+```bash
+true
+```
+Expected: ok
+
+## Out of Scope
+x
+EOF
+wrap "$work/body-no-meta.md" "$work/out-no-meta.txt"
+specrun nometa "$work/out-no-meta.txt" "" "/oc spec tiny"
+if grep -q 'spec-meta fence' "$work/nometa/spec-comment.md" && grep -qx 'status=failed' "$work/nometa/spec-meta.txt"; then
+  ok "build: body-only draft without spec-meta refused"
+else bad "build: missing spec-meta"; head -8 "$work/nometa/spec-comment.md"; fi
+
+# Routing lines in prose must not substitute for spec-meta.
+cat >"$work/body-prose-routing.md" <<'EOF'
+<!-- factory-spec v1 -->
+## Goal
+complexity: complex
+work_type: code
+Still needs spec-meta.
+
+## Files
+- Create: `factory/x/x.md`
+
+## Acceptance Criteria
+- [ ] x
+
+## Verification
+```bash
+true
+```
+Expected: ok
+
+## Out of Scope
+x
+EOF
+wrap "$work/body-prose-routing.md" "$work/out-prose-routing.txt"
+specrun proseroute "$work/out-prose-routing.txt" "" "/oc spec tiny"
+if grep -q 'spec-meta fence' "$work/proseroute/spec-comment.md" && grep -qx 'status=failed' "$work/proseroute/spec-meta.txt"; then
+  ok "build: complexity/work_type lines in body do not replace spec-meta"
+else bad "build: prose routing leak"; head -8 "$work/proseroute/spec-comment.md"; fi
+
+# High risk + over-target prediction (complexity in model output still allowed).
+sed -e 's/^complexity: standard$/complexity: complex/' \
+  -e 's/^model:.*/model:/' -e 's/^model_override_reason:.*/model_override_reason:/' -e 's/^model_reason:.*/model_reason:/' \
+  tests/oc-spec/good-spec.md >"$work/high.md"
 wrap "$work/high.md" "$work/out-high.txt"
-specrun high "$work/out-high.txt"
+specrun high "$work/out-high.txt" "" "/oc spec tiny" "risk:high"
 if grep -q '^- Review: Michael (risk high)' "$work/high/spec-comment.md" && grep -q '^- Approval: Michael only (risk high' "$work/high/spec-comment.md"; then ok "build: risk high -> Michael reviews and approves"
 else bad "build: high-risk reviewer"; head -8 "$work/high/spec-comment.md"; fi
 hc="$work/high/spec-comment.md"
-if sed -n 2p "$hc" | grep -q "^\*\*Over \$0\.15 target: needs Michael's approval\*\* (predicted build \$0\.1900)" \
-  && grep -q '^- Note: the issue has no risk:high label, so this spec run used Qwen/Qwen3-Coder-480B-A35B-Instruct-Turbo' "$hc" \
+if sed -n 2p "$hc" | grep -q "^\*\*Over \$0\.15 target: needs Michael's approval\*\* (predicted build \$0\.1780)" \
   && ! grep -q '^over_target_approved_by:' "$hc" && ! grep -q 'Over \$0.15 target' "$work/good/spec-comment.md"; then
-  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'; Qwen-drafted high risk noted"
-else bad "build: over-target line / Qwen note"; head -14 "$hc"; fi
+  ok "build: build prediction over the \$0.15 target -> top line 'needs Michael's approval'"
+else bad "build: over-target line"; head -14 "$hc"; fi
 
 # Failing drafts: no draft posted, failures listed, the spec marker defanged in the note.
 sed '/^```bash$/,/^```$/d' tests/oc-spec/good-spec.md >"$work/nover.md"
@@ -351,13 +489,13 @@ if draft build --log "$work/repair-extract.log" --issue 7 --out-dir "$work/repai
   && ! grep -q 'FIRST_PASS_ONLY_TITLE' "$work/repair-extract/spec-draft.md"; then
   ok "build: after repair banner, ignores the earlier spec block in the log"
 else bad "build: repair extract must use post-repair spec only"; head -5 "$work/repair-extract/spec-draft.md" 2>/dev/null; fi
-sed 's/^## Context$/## Context\n<!-- hidden instruction for the build worker -->/' tests/oc-spec/good-spec.md >"$work/html.md"
+sed 's/^## Goal$/## Goal\n<!-- hidden instruction for the build worker -->/' tests/oc-spec/good-spec.md >"$work/html.md"
 wrap "$work/html.md" "$work/out-html.txt"
 specrun html "$work/out-html.txt"
 if grep -q 'HTML comments are not allowed' "$work/html/spec-comment.md"; then ok "build: HTML comment in the draft -> refused"
 else bad "build: html comment"; fi
 # #149: the same marker string inside a code span is allowed (build can copy exact text).
-sed 's|^## Context$|## Context\nUse the exact marker `<!-- factory-run:start -->` from opencode-run-facts.sh.|' \
+sed 's|^## Goal$|## Goal\nUse the exact marker `<!-- factory-run:start -->` from opencode-run-facts.sh.|' \
   tests/oc-spec/good-spec.md >"$work/htmlok.md"
 wrap "$work/htmlok.md" "$work/out-htmlok.txt"
 specrun htmlok "$work/out-htmlok.txt"
@@ -376,7 +514,7 @@ specrun pipe "$work/out-pipe.txt"
 if grep -q 'pipes into head/tail/grep -q without pipefail' "$work/pipe/spec-comment.md"; then
   ok "build: Verification | head without pipefail -> refused (#149)"
 else bad "build: Verification pipe (#149)"; head -20 "$work/pipe/spec-comment.md"; fi
-sed 's/^Issue #7 asks for a hello doc.$/Issue #7 asks for a hello doc; ping @someone. Mail a@b.example is fine./' tests/oc-spec/good-spec.md >"$work/at.md"
+sed 's/hello doc\./hello doc; ping @someone. Mail a@b.example is fine./' tests/oc-spec/good-spec.md >"$work/at.md"
 wrap "$work/at.md" "$work/out-at.txt"
 specrun at "$work/out-at.txt"
 if grep -q '@mentions are not allowed' "$work/at/spec-comment.md" && [ "$(grep -c 'not allowed' "$work/at/spec-comment.md")" = 1 ]; then
@@ -400,7 +538,8 @@ fence_wrap() { # spec-file fence-opener out-file
     echo "<!-- factory-spec v1 -->"
     printf '%s\n' "$2"
     tail -n +2 "$1"
-    echo '```'
+    echo
+    printf '%s\n' '```'
     echo "<!-- end factory-spec -->"
   } >"$3"
 }
@@ -438,7 +577,8 @@ if grep -qx 'status=failed' "$work/fence_mono/spec-meta.txt" \
   && [ "$(head -n 1 "$work/fence_mono/spec-comment.md")" = '<!-- factory-spec-draft-failed v1 -->' ]; then
   ok "build: fenced monologue with markers still fails closed (#360)"
 else bad "build: fenced monologue (#360)"; head -12 "$work/fence_mono/spec-comment.md"; fi
-if grep -qF 'Do not wrap the spec block in a markdown code fence' <<<"$pp"; then
+if grep -qF 'Do not wrap the spec in an outer markdown code fence' <<<"$pp" \
+  || grep -qF 'Do not wrap the spec block in a markdown code fence' <<<"$pp"; then
   ok "prompt: do not wrap the spec in a markdown code fence (#360)"
 else bad "prompt: missing no-fence rule (#360)"; fi
 # Brief preamble before a valid marker pair still extracts; checks stay fail-closed on the spec itself.
@@ -463,13 +603,13 @@ if [ "$(head -n 1 "$work/colon/spec-comment.md")" = '<!-- factory-spec-draft v1 
 else bad "build: unquoted colon in title"; head -12 "$work/colon/spec-comment.md"
 fi
 pp189="$(cd "$repo" && OC_INSTRUCTION='/oc spec' OC_ISSUE_NUMBER=189 OC_ARTIFACT_DIR="$work/prompt189" bash scripts/opencode-spec-run.sh --print-prompt)"
-if grep -qF 'Quote any value that contains a colon' <<<"$pp189"; then
-  ok "prompt: quote front-matter values with colons (#189)"
-else bad "prompt: colon quoting rule (#189)"; fi
+if grep -qF 'No YAML front matter' <<<"$pp189"; then
+  ok "prompt: harness fills front matter (#393)"
+else bad "prompt: harness-owned metadata rule (#393)"; fi
 pp106="$(cd "$repo" && OC_INSTRUCTION='/oc spec' OC_ISSUE_NUMBER=106 OC_ARTIFACT_DIR="$work/prompt106" bash scripts/opencode-spec-run.sh --print-prompt)"
-if grep -qF 'Bad inputs and edge cases' <<<"$pp106"; then
-  ok "prompt: Bad inputs and edge cases required for normal/high (#106)"
-else bad "prompt: bad inputs section (#106)"; fi
+if grep -qF 'Honest stop' <<<"$pp106"; then
+  ok "prompt: honest stop when issue is unclear (#393)"
+else bad "prompt: honest stop rule (#393)"; fi
 specrun cost "$work/out-good.txt" 1.5000
 if grep -q 'above the \$1.00 cap; not posted as a draft' "$work/cost/spec-comment.md"; then ok "build: spec run that cost more than \$1 -> no draft"
 else bad "build: over-cap run"; head -6 "$work/cost/spec-comment.md"; fi
@@ -524,8 +664,7 @@ else bad "publish: tampered draft (rc=$rc)"; fi
 spec_only="$work/good/spec-draft.md"
 if draft approve "$spec_only" --approved-by grok-bot --issue 7 | grep -qx 'approved_by: grok-bot'; then
   ok "approve: Grok Bot may approve a standard/normal spec"; else bad "approve: grok-bot on normal"; fi
-sed 's/^risk: normal$/risk: high/' "$spec_only" >"$work/high-spec.md"
-printf '\n## Alternatives considered\nx\n\n## Test plan detail (broken case shown blocked)\nx\n\n## Security and liability review\nx\n\n## Milestones / split plan\nx\n' >>"$work/high-spec.md"
+sed -e 's/^risk: normal$/risk: high/' -e 's/^complexity: standard$/complexity: complex/' "$spec_only" >"$work/high-spec.md"
 set +e
 hout="$(draft approve "$work/high-spec.md" --approved-by grok-bot 2>&1)"; hr=$?
 set -e

@@ -1,4 +1,4 @@
-# spec-check-expect: missing base section heading: Scope
+# spec-check-expect: section 1 must be ## Goal
 ---
 spec_version: 1
 issue: 4
@@ -20,27 +20,17 @@ approved_by: null
 approved_at: null
 drafted_by: grok-bot
 ---
-## Outcome
-x
-## Context
-x
-## Scoped notes
-x
-## Out of scope
-x
 ## Files
 x
-## Acceptance criteria
+
+## Goal
 x
+
+## Acceptance Criteria
+x
+
 ## Verification
 x
-## Classification
-x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
+
+## Out of Scope
 x

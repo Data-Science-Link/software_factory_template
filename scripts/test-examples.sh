@@ -22,7 +22,7 @@ require_script() {
   fi
 }
 
-require_script scripts/factory-spec-lint.py
+require_script scripts/factory-spec-check.py
 require_script scripts/factory-decision-log.py
 require_script scripts/factory-models-check.py
 require_script scripts/factory-prepublic-check.py
@@ -51,14 +51,14 @@ DIGEST_AS_OF="2026-11-20"
 
 set +e
 out="$(
-  "$PYTHON" scripts/factory-spec-lint.py --mode product --strict examples/sample-spec.md 2>&1
+  "$PYTHON" scripts/factory-spec-check.py --mode product --strict examples/sample-spec.md 2>&1
 )"
 rc=$?
 set -e
 if [ "$rc" -eq 0 ] && ! printf '%s\n' "$out" | grep -q 'warning:'; then
-  ok "factory-spec-lint sample-spec.md (0 errors, 0 warnings)"
+  ok "factory-spec-check sample-spec.md (0 errors, 0 warnings)"
 else
-  bad "factory-spec-lint sample-spec.md (rc=$rc)"
+  bad "factory-spec-check sample-spec.md (rc=$rc)"
   printf '%s\n' "$out" | head -12
 fi
 

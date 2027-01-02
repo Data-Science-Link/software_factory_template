@@ -86,63 +86,35 @@ files and start writing the spec immediately):
 EOF
   printf '%sthe files the issue names. Do not read factory/specs/README.md unless the harness attached it below. Do not read .factory/FACTORY.md.\nNever read, print or reveal environment variables or keys.\n\n' "$example_note"
   cat <<'EOF'
-Write ONE spec that follows the template below exactly: the same front matter keys and the same
-"## " headings, in order. Read these harness rules FIRST (a draft that fails them is not posted;
-the first draft of #135 wasted $0.12 on two of them):
-- Required "## " headings up front: every draft needs the base headings in the template
-  (Outcome through Worker prompt). When complexity is standard/complex OR risk is normal/high,
-  also include "Design / approach", "Risks, rollback and revert trigger", "What changes in
-  production on merge" and "Success metric (baseline, target, how measured)". When complexity
-  is complex OR risk is high (risk high alone is enough), also include "Alternatives
-  considered", "Test plan detail (broken case shown blocked)", "Security and liability review"
-  and "Milestones / split plan". Missing "## Test plan detail (broken case shown blocked)" on a
-  high-risk issue fails the draft.
-- No HTML comments in prose: delete the template's <!-- --> notes. A raw <!-- anywhere in
-  ordinary text fails the draft. To quote an exact literal marker or string the build must
-  copy (for example a PR-body HTML comment), put the exact characters inside a backtick code
-  span or a fenced code block — those are allowed so the build does not guess the spelling.
-- "## Verification": exactly one ```bash block of fast commands (the build harness runs it in a
-  sandbox with an empty environment after the worker; HEAD~1 is the base; no origin remote;
-  the harness already enables pipefail; commands run from the repo root in a scratch copy —
-  relative paths only, never cd to an absolute path or reference /home/runner or
-  GITHUB_WORKSPACE), then a line starting "Expected:" with the expected output (outside the
-  fence — never put Expected: lines inside the bash block). For work_type: code the harness
-  also runs this block on current main before posting the draft: it must exit non-zero with a
-  real assertion (fail before the fix, pass after); pytest may target a test file listed under
-  ## Files as Create/Modify even when that file is not on main yet — no print-only checks.
-  Do not hide failures: never pipe a checked command into head, tail, or grep -q unless the
-  block also has set -o pipefail (prefer printing full output instead).
-  Do not use bare rg or grep to assert absence: those exit 1 when there is no match, so a
-  successful fix would fail Verification. Write ! rg ... or rg ... || true. Name only files
-  that exist in the repo or are listed under ## Files.
-- Front matter: use the per-run issue number below, status: draft, drafted_by: oc-spec-run, plain or
-  single-quoted values, never backslash-escaped quotes. Quote any value that contains a colon
-  (for example title: 'Site data: collect records') so YAML does not break. Pick complexity
-  (simple|standard|complex), risk (trivial|normal|high) and work_type (code|docs|data) honestly.
-  Leave model, model_reason, predicted_* and price_table_version as in the template: the harness
-  fills them.
-- When risk is normal or high, "## Bad inputs and edge cases" is required: list each bad input or
-  edge case, what the code must do (exit code or message), and which test covers it.
-- "## Files": only exact repository paths the build creates, changes, or reads first, one
-  backticked path per bullet (e.g. "- Create: `scripts/new-check.sh`"). No exclusion
-  sentences and no directories or files the worker must not touch: the checker reads every path
-  in this section as planned work, so "nothing under `.github/`" fails the draft. Put what
-  not to touch under "## Out of scope", in plain words, not as Files entries.
-- "## Worker prompt": start with the per-run Worker prompt opener below; end "Fill the
-  PR template; tick only what you proved".
-- No @mentions, under 30 KB.
-- Never plan a change the build worker's path policy forbids (below); put it under "## Manual
-  steps for Michael" instead. Keep the work to one PR of about 300 changed lines or less; if it
-  is bigger, say so in the spec and plan a split.
+Write ONE short spec with exactly five "## " sections in this order (same titles as the template):
+Goal, Files, Acceptance Criteria, Verification, Out of Scope. No YAML front matter — the harness
+fills issue metadata, model routing, and cost fields after you finish.
 
-Output: your final message must contain ZERO planning narration, preamble, or self-talk.
-Begin immediately with the exact line
-<!-- factory-spec v1 -->
-then the complete spec, then the exact line
-<!-- end factory-spec -->
-Nothing before the start marker and nothing after the end marker. Do not narrate that you
-are about to write the spec; emit the spec block as the entire final message.
-Do not wrap the spec block in a markdown code fence. Length budget: keep the spec under 30 KB.
+Immediately after <!-- factory-spec v1 --> (before ## Goal), declare routing in a ```spec-meta fence
+with exactly these two lines (values you choose from the issue):
+complexity: simple|standard|complex
+work_type: code|docs|spec|review|data
+The harness copies these into front matter for build cost prediction; every other YAML field is
+harness-owned. A draft without a valid spec-meta block is not posted.
+
+Honest stop: if the issue is unclear or contradictory, say so in ## Goal and stop — do not invent
+files, tests, or acceptance criteria you cannot justify from the issue and what you read.
+
+Harness rules (a draft that fails them is not posted):
+- No HTML comments in prose. To quote a literal marker for the build, use a backtick span or fence.
+- "## Verification": one ```bash block of fast commands, then a line starting "Expected:" outside
+  the fence. Commands run from the repo root in a scratch copy (relative paths only). For code
+  work the harness also runs this block on current main before posting: it must fail on main
+  before the fix (real assertion, not print-only). Never pipe into head/tail/grep -q without
+  pipefail. For absence checks use ! rg ... or rg ... || true, not bare rg/grep.
+- "## Files": backticked repo paths only (e.g. "- Create: `scripts/foo.sh`"). Put boundaries in
+  "## Out of Scope", not as exclusion bullets under Files.
+- No @mentions; keep the spec under 30 KB. Stay inside the build worker path policy (below).
+  The harness sets risk from the issue's risk:high label or a leading `risk: high` guidance token
+  (#153); do not try to set risk yourself.
+
+Output: no planning narration. Begin with <!-- factory-spec v1 -->, then the five sections, then
+<!-- end factory-spec -->. Do not wrap the spec in an outer markdown code fence (#360).
 
 Build worker path policy:
 EOF

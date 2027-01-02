@@ -20,8 +20,6 @@ approved_body="$work/approved.md"
 {
   echo '<!-- factory-spec v1 -->'
   sed 's/^issue: 91/issue: 111/' "$root/tests/run-start/spec-approved-simple-normal.md"
-  echo '## Bad inputs and edge cases'
-  echo 'fixture edges'
 } >"$approved_body"
 
 draft_body="$work/draft.md"

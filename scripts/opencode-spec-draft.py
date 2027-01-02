@@ -58,6 +58,11 @@ SPEC_MODEL_RULE_HIGH = {"work_type": "spec", "risk": "high"}
 # Fails closed: no issue context, or no label list to check -> high (V4 Pro).
 RISK_HIGH_LABEL = "risk:high"
 GUIDANCE_HIGH_RE = re.compile(r"\Arisk:[ \t]*high(?![\w-])", re.I)
+WORKER_COMPLEXITY = frozenset({"simple", "standard", "complex"})
+WORKER_WORK_TYPE = frozenset({"code", "docs", "spec", "review", "data"})
+LABEL_COMPLEXITY_RE = re.compile(r"^complexity:(simple|standard|complex)$", re.I)
+LABEL_WORK_TYPE_RE = re.compile(r"^work_type:(code|docs|spec|review|data)$", re.I)
+SPEC_META_BLOCK = re.compile(r"^```spec-meta\s*\n(.*?)^```[ \t]*$", re.M | re.S)
 # Spec-run token prior when models.yaml has no token_priors.spec (owner-only file).
 DEFAULT_SPEC_PRIOR = {"tokens_in": 150000, "tokens_cached_fraction": 0.80, "tokens_out": 12000}
 DEFAULT_TARGET_USD = 0.15
@@ -77,6 +82,7 @@ def die(msg: str, code: int = 1) -> None:
 def load(name: str, file: str):
     spec = importlib.util.spec_from_file_location(name, HERE / file)
     mod = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
     sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
@@ -158,12 +164,17 @@ def spec_run_prediction(data: dict, high: bool = True) -> tuple[str, float, floa
 # --- front matter, edited line by line (never a YAML dump: the worker's text stays as written)
 def split_spec(spec: str) -> tuple[list[str], list[str], list[str]]:
     lines = spec.split("\n")
-    if not lines or lines[0] != MARKER or len(lines) < 3 or lines[1].strip() != "---":
-        raise ValueError("the spec must start with the marker line, then a --- front matter line")
-    for i in range(2, len(lines)):
-        if lines[i].strip() == "---":
-            return lines[:2], lines[2:i], lines[i:]
-    raise ValueError("front matter has no closing --- line")
+    if not lines or lines[0] != MARKER:
+        raise ValueError("the spec must start with the factory-spec marker line")
+    rest = lines[1:]
+    while rest and not rest[0].strip():
+        rest.pop(0)
+    if rest and rest[0].strip() == "---":
+        for i in range(1, len(rest)):
+            if rest[i].strip() == "---":
+                return [MARKER], rest[1:i], rest[i:]
+        raise ValueError("front matter has no closing --- line")
+    return [MARKER], [], rest
 
 
 def set_field(fm: list[str], key: str, value: str) -> list[str]:
@@ -203,6 +214,78 @@ def get_field(fm: list[str], key: str) -> str:
     return ""
 
 
+def read_label_list(path: str | None) -> list[str]:
+    if not path or not Path(path).is_file():
+        return []
+    return [ln.strip() for ln in Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+            if ln.strip()]
+
+
+def routing_hints_from_labels(labels: list[str]) -> tuple[str | None, str | None]:
+    complexity: str | None = None
+    work_type: str | None = None
+    for label in labels:
+        m = LABEL_COMPLEXITY_RE.match(label.strip())
+        if m:
+            complexity = m.group(1).lower()
+        m = LABEL_WORK_TYPE_RE.match(label.strip())
+        if m:
+            work_type = m.group(1).lower()
+    return complexity, work_type
+
+
+def parse_spec_meta_block(tail: list[str]) -> tuple[dict[str, str], list[str]]:
+    text = "\n".join(tail).lstrip("\n")
+    if not text:
+        return {}, tail
+    m = SPEC_META_BLOCK.search(text)
+    if not m:
+        return {}, tail
+    meta: dict[str, str] = {}
+    for line in m.group(1).splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if ":" in line:
+            key, _, val = line.partition(":")
+            meta[key.strip()] = val.strip()
+    rest = (text[: m.start()] + text[m.end() :]).strip("\n")
+    return meta, (rest.split("\n") if rest else [])
+
+
+def resolve_worker_routing(
+    fm: list[str],
+    meta_block: dict[str, str],
+    labels: list[str],
+) -> tuple[str | None, str | None, str | None]:
+    """Return (complexity, work_type, error_message). Issue labels override the worker."""
+    complexity = get_field(fm, "complexity") if fm else ""
+    work_type = get_field(fm, "work_type") if fm else ""
+    if not complexity and meta_block.get("complexity"):
+        complexity = meta_block["complexity"].strip()
+    if not work_type and meta_block.get("work_type"):
+        work_type = meta_block["work_type"].strip()
+    lc, lw = routing_hints_from_labels(labels)
+    if lc:
+        complexity = lc
+    if lw:
+        work_type = lw
+    problems: list[str] = []
+    if complexity not in WORKER_COMPLEXITY:
+        problems.append(
+            "the worker must declare complexity (simple|standard|complex) in YAML front matter "
+            "or a ```spec-meta fence after the marker"
+        )
+    if work_type not in WORKER_WORK_TYPE:
+        problems.append(
+            "the worker must declare work_type (code|docs|spec|review|data) in YAML front matter "
+            "or a ```spec-meta fence after the marker"
+        )
+    if problems:
+        return None, None, "; ".join(problems)
+    return complexity, work_type, None
+
+
 def yq(text: str) -> str:
     return "'" + str(text).replace("'", "''") + "'"
 
@@ -227,31 +310,41 @@ def predict_build(spec: str, models: Path) -> tuple[dict | None, str]:
     return json.loads(r.stdout), ""
 
 
-def fill_cost_forecast_section(tail: list[str], pred: dict) -> list[str]:
-    """Replace ## Cost forecast body with the same numbers written into front matter."""
-    lines = list(tail)
-    heading = "## Cost forecast"
-    start = None
-    for i, line in enumerate(lines):
-        if line.strip() == heading:
-            start = i
-            break
-    if start is None:
-        return lines
-    end = len(lines)
-    for j in range(start + 1, len(lines)):
-        if lines[j].startswith("## "):
-            end = j
-            break
-    forecast = [
-        "",
-        f"Predicted tokens in / cached / out: {pred['predicted_tokens_in']} / "
-        f"{pred['predicted_tokens_cached']} / {pred['predicted_tokens_out']}.",
-        f"Predicted build cost (factory-predict-cost.py): ${pred['predicted_cost_usd']:.4f}.",
-        f"Per-issue cap (models.yaml): ${float(pred['budget_cap_usd']):.2f}.",
-        "",
+def title_from_context(context_path: str | None, issue: str) -> str:
+    if context_path and Path(context_path).is_file():
+        text = Path(context_path).read_text(encoding="utf-8", errors="replace")
+        m = re.search(rf"^## Issue #{re.escape(str(issue))}:\s*(.+)$", text, re.M)
+        if m and m.group(1).strip():
+            return m.group(1).strip()
+    return f"Issue #{issue}"
+
+
+def assemble_spec(head: list[str], fm: list[str], tail: list[str]) -> str:
+    return "\n".join(head + ["---"] + fm + tail)
+
+
+def default_front_matter(issue: str, context_path: str | None, *, harness_risk: str) -> list[str]:
+    title = title_from_context(context_path, issue)
+    return [
+        f"spec_version: 1",
+        f"issue: {issue}",
+        f"title: {yq(title)}",
+        "status: draft",
+        "complexity_reason: classified by the spec worker",
+        f"risk: {harness_risk}",
+        "model:",
+        "model_override_reason:",
+        "model_reason:",
+        "predicted_tokens_in:",
+        "predicted_tokens_cached:",
+        "predicted_tokens_out:",
+        "predicted_cost_usd:",
+        "budget_cap_usd: 1.00",
+        "price_table_version:",
+        "approved_by: null",
+        "approved_at: null",
+        "drafted_by: oc-spec-run",
     ]
-    return lines[: start + 1] + forecast + lines[end:]
 
 
 def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Path) -> tuple[list[str], list[str], dict | None, str]:
@@ -259,7 +352,7 @@ def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Pat
     fields into the front matter by line edits. Returns (fm, prediction or None, error)."""
     if any(re.match(r"^model_override_reason:", ln) for ln in fm):
         fm = set_field(fm, "model_override_reason", "")
-    pred, err = predict_build("\n".join(head + fm + tail), models)
+    pred, err = predict_build(assemble_spec(head, fm, tail), models)
     if pred is None:
         return fm, tail, None, err
     for key, val in (("model", pred["model"]), ("model_reason", yq(pred["model_reason"])),
@@ -270,7 +363,6 @@ def fill_prediction(head: list[str], fm: list[str], tail: list[str], models: Pat
                      ("budget_cap_usd", f"{float(pred['budget_cap_usd']):.2f}"),
                      ("price_table_version", yq(pred["price_table_version"]))):
         fm = set_field(fm, key, val)
-    tail = fill_cost_forecast_section(tail, pred)
     return fm, tail, pred, ""
 
 
@@ -285,20 +377,11 @@ def prose_without_code(text: str) -> str:
 def checks(spec: str, issue: str, repo_root: Path | None = None) -> list[str]:
     """Problems that stop a draft from being posted. Empty list = all checks passed."""
     sc = load("spec_check", "factory-spec-check.py")
-    errors = list(sc.validate_text(sc.strip_comment_wrapper(spec)))
-    lint = load("spec_lint", "factory-spec-lint.py")
-    lint_result = lint.lint_text(
-        spec,
-        source=None,
-        mode=lint.resolve_mode("auto"),
-        base_scripts=None,
-        protected=lint.load_protected_scripts(),
-        repo_root=repo_root or ROOT,
-    )
-    # #189: factory-spec-check.py normalizes an unquoted colon in title; keep that draft path.
-    errors.extend(
-        e for e in lint_result.errors
-        if "title contains ': ' without quotes" not in e
+    errors = list(
+        sc.validate_text(
+            sc.strip_comment_wrapper(spec),
+            repo_root=repo_root or ROOT,
+        )
     )
     if len(spec.encode()) > MAX_SPEC_BYTES:
         errors.append(f"spec is {len(spec.encode())} bytes (limit {MAX_SPEC_BYTES})")
@@ -331,15 +414,8 @@ def checks(spec: str, issue: str, repo_root: Path | None = None) -> list[str]:
     files = re.sub(r"\s+", "", section(spec, "Files"))
     if len(files) < 5:
         errors.append("## Files is empty")
-    if not re.search(r"\S", section(spec, "Worker prompt")):
-        errors.append("## Worker prompt is empty")
-    try:
-        _, fm_lines, _ = split_spec(spec)
-        risk = get_field(fm_lines, "risk")
-    except ValueError:
-        risk = ""
-    if risk in ("normal", "high") and not re.search(r"\S", section(spec, "Bad inputs and edge cases")):
-        errors.append("## Bad inputs and edge cases is missing or empty (required for normal or high risk)")
+    if not re.search(r"\S", section(spec, "Goal")):
+        errors.append("## Goal is empty")
     return errors
 
 
@@ -395,6 +471,19 @@ def extract(log_text: str) -> str | None:
 # Strip that single fence only. Monologue-only output with no marker pair still returns None.
 OUTER_FENCE_OPEN = re.compile(r"^```(?:markdown|md|yaml)?[ \t]*$", re.I)
 OUTER_FENCE_CLOSE = re.compile(r"^```[ \t]*$")
+
+
+def normalize_body_only_yaml(head: list[str], fm: list[str], tail: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """If YAML front matter sits behind a stray outer fence (#360), re-split."""
+    if fm:
+        return head, fm, tail
+    joined = "\n".join(tail).lstrip("\n")
+    if not joined:
+        return head, fm, tail
+    stripped = strip_outer_fence(joined)
+    if stripped.lstrip().startswith("---"):
+        return split_spec(MARKER + "\n" + stripped.lstrip() + "\n")
+    return head, fm, tail
 
 
 def strip_outer_fence(inner: str) -> str:
@@ -482,22 +571,51 @@ def cmd_build(a: argparse.Namespace) -> int:
             problems.append(str(exc))
             spec = None
     if spec is not None:
+        head, fm, tail = split_spec(spec)
+        head, fm, tail = normalize_body_only_yaml(head, fm, tail)
+        tail_text = "\n".join(tail)
+        meta_block, tail = parse_spec_meta_block(tail)
+        label_path = getattr(a, "labels", None)
+        if not label_path:
+            ctx = getattr(a, "context", None)
+            if ctx:
+                label_path = str(Path(ctx).parent / "issue-labels.txt")
+        labels = read_label_list(label_path)
+        complexity, work_type, routing_err = resolve_worker_routing(fm, meta_block, labels)
+        harness_risk = "high" if high else "normal"
+        if not fm:
+            fm = default_front_matter(
+                str(a.issue), getattr(a, "context", None), harness_risk=harness_risk
+            )
+        if routing_err:
+            problems.append(routing_err)
+        else:
+            fm = set_field(fm, "complexity", complexity or "")
+            fm = set_field(fm, "work_type", work_type or "")
+            if not get_field(fm, "complexity_reason"):
+                fm = set_field(fm, "complexity_reason", "classified by the spec worker")
+        spec = "\n".join(head + ["---"] + fm + ["---"] + tail)
+        head, fm, tail = split_spec(spec)
         for key, val in (("issue", a.issue), ("status", "draft"), ("approved_by", "null"),
                          ("approved_at", "null"), ("drafted_by", "oc-spec-run")):
             fm = set_field(fm, key, val)
+        fm = set_field(fm, "risk", harness_risk)
         fm = del_field(fm, "over_target_approved_by")  # only Michael's approval sets it
-        fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
-        if pred is None:
-            problems.append(f"factory-predict-cost.py refused the spec: {err}")
-        spec = "\n".join(head + fm + tail)
-        problems += checks(spec, a.issue)
-        work_type = get_field(fm, "work_type")
-        verify_flag, verr, verify_warn = verify_main.check_verify_main(
-            spec, work_type, base_dir, timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
-        fm = set_field(fm, "verification_fails_on_main", verify_flag)
-        spec = "\n".join(head + fm + tail)
-        if verr:
-            problems.append(verr)
+        if not routing_err:
+            fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
+            if pred is None:
+                problems.append(f"factory-predict-cost.py refused the spec: {err}")
+            spec = assemble_spec(head, fm, tail)
+            build_root = Path(getattr(a, "base", str(ROOT))).resolve()
+            problems += checks(spec, a.issue, repo_root=build_root)
+            work_type_val = get_field(fm, "work_type")
+            verify_flag, verr, verify_warn = verify_main.check_verify_main(
+                spec, work_type_val, base_dir,
+                timeout_s=int(getattr(a, "verify_timeout", 180) or 180))
+            fm = set_field(fm, "verification_fails_on_main", verify_flag)
+            spec = assemble_spec(head, fm, tail)
+            if verr:
+                problems.append(verr)
     if run_cost is not None and run_cost > cap:
         problems.append(f"this spec run cost ${run_cost:.4f}, above the ${cap:.2f} cap; not posted as a draft")
     run_line = (f"- Spec run: {run_model} ({rule}, set by the harness), tokens {toks}, cost "
@@ -532,8 +650,8 @@ def cmd_build(a: argparse.Namespace) -> int:
                 f"{a.issue} <this comment's URL> --approved-by <who>` (Grok Bot runs it as the owner)",
                 f"- Build run prediction (factory-predict-cost.py): {pred['model']}, ${pred['predicted_cost_usd']:.4f} "
                 f"(cap ${float(pred['budget_cap_usd']):.2f})",
-                "- Checks (scripts): factory-spec-check.py and factory-spec-lint.py passed; Verification has a bash block and expected output; "
-                "Files and Worker prompt filled; no HTML comments in prose (code spans/fences OK)",
+                "- Checks (scripts): factory-spec-check.py passed; five sections present; Verification has a bash block and expected output; "
+                "concrete Files paths; no HTML comments in prose (code spans/fences OK)",
                 f"- Verification on main (harness): verification_fails_on_main: {verify_flag}",
                 *([] if not verify_warn else [f"- Verification on main warning: {verify_warn}"]),
                 run_line, run_url]
@@ -609,7 +727,7 @@ def cmd_approve(a: argparse.Namespace) -> int:
             fm = set_field(fm, "over_target_approved_by", "michael")
     elif pred["predicted_cost_usd"] > target:
         print(f"spec-draft: {over_target_line(pred['predicted_cost_usd'], target)}", file=sys.stderr)
-    spec = "\n".join(head + fm + tail)
+    spec = assemble_spec(head, fm, tail)
     problems = checks(spec, get_field(fm, "issue"))
     if problems:
         die("spec fails the checks: " + "; ".join(problems))
@@ -636,6 +754,7 @@ def main() -> int:
                               help="issue comments JSON (GitHub REST shape); repeatable; missing file ignored")
     b = sub.add_parser("build")
     b.add_argument("--context")
+    b.add_argument("--labels", help="issue-labels.txt, one label per line (default: beside --context)")
     b.add_argument("--guidance", default="")
     b.add_argument("--log", required=True)
     b.add_argument("--issue", required=True)

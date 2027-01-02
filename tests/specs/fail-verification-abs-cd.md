@@ -1,3 +1,4 @@
+# spec-check-expect: absolute cd
 <!-- factory-spec v1 -->
 ---
 spec_version: 1
@@ -20,27 +21,14 @@ approved_by: null
 approved_at: null
 drafted_by: test
 ---
-
-## Outcome
+## Goal
 x
-
-## Context
-x
-
-## Scope
-x
-
-## Out of scope
-none
 
 ## Files
 - Create: `scripts/example.py`
 
-## Acceptance criteria
+## Acceptance Criteria
 x
-
-## Bad inputs and edge cases
-none
 
 ## Verification
 ```bash
@@ -49,17 +37,5 @@ python3 -c "print(1)"
 ```
 Expected: 1
 
-## Classification
-x
-
-## Cost forecast
-x
-
-## Manual steps for Michael
+## Out of Scope
 none
-
-## Dependencies
-none
-
-## Worker prompt
-Read issue #99 first. Fill the PR template; tick only what you proved.

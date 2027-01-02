@@ -33,6 +33,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
 MARKER = "<!-- factory-spec v1 -->"
 END = "=== END ISSUE CONTEXT ==="
@@ -101,16 +102,31 @@ def says_approved(text: str) -> bool:
     return bool(m and re.search(r"^status:\s*[\"']?approved[\"']?\s*$", m.group(1), re.M))
 
 
-def check_spec(text: str) -> None:
-    mod_spec = importlib.util.spec_from_file_location("spec_check", HERE / "factory-spec-check.py")
-    mod = importlib.util.module_from_spec(mod_spec)
+def load_spec_check():
+    """Load factory-spec-check.py via importlib (must register sys.modules before exec for dataclasses)."""
+    name = "factory_spec_check_mod"
+    spec = importlib.util.spec_from_file_location(name, HERE / "factory-spec-check.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     try:
-        mod_spec.loader.exec_module(mod)
+        spec.loader.exec_module(mod)
     except ImportError as exc:
-        die(f"cannot validate the approved spec ({exc}); install requirements-factory.txt")
+        die(f"cannot load factory-spec-check.py ({exc}); install requirements-factory.txt")
+    return mod
+
+
+def canonical_factory_spec_source(fm: dict[str, Any] | None) -> Path | None:
+    if not fm or fm.get("issue") is None:
+        return None
+    p = HERE.parent / "factory" / "specs" / f"issue-{fm.get('issue')}.md"
+    return p if p.is_file() else None
+
+
+def check_spec(text: str) -> None:
+    mod = load_spec_check()
     body = mod.strip_comment_wrapper(text)
-    errors = mod.validate_text(body)
     fm, _ = mod.split_front_matter(body)
+    errors = mod.validate_text(body, source=canonical_factory_spec_source(fm))
     if not errors and (not fm or fm.get("status") != "approved"):
         errors.append("front matter status is not approved")
     if errors:
@@ -119,12 +135,7 @@ def check_spec(text: str) -> None:
 
 def spec_files_read_list(spec: str) -> str:
     """Explicit read list from the approved spec's ## Files section (#363)."""
-    mod_spec = importlib.util.spec_from_file_location("spec_check_files", HERE / "factory-spec-check.py")
-    mod = importlib.util.module_from_spec(mod_spec)
-    try:
-        mod_spec.loader.exec_module(mod)
-    except ImportError as exc:
-        die(f"cannot read spec Files list ({exc}); install requirements-factory.txt")
+    mod = load_spec_check()
     body = mod.strip_comment_wrapper(spec)
     paths = mod.files_section_paths(mod.section(body, "Files"))
     lines = [

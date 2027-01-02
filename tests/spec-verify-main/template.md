@@ -22,26 +22,14 @@ approved_at: null
 drafted_by: oc-spec-run
 ---
 
-## Outcome
+## Goal
 Harness fixture only.
-
-## Context
-#382 verify-on-main tests.
-
-## Scope
-No product change.
-
-## Out of scope
-Everything.
 
 ## Files
 @@FILES@@
 
-## Acceptance criteria
+## Acceptance Criteria
 - [ ] Harness behaves as expected.
-
-## Bad inputs and edge cases
-- Fixture only.
 
 ## Verification
 ```bash
@@ -49,17 +37,5 @@ Everything.
 ```
 Expected: harness-only.
 
-## Classification
-Simple, trivial.
-
-## Cost forecast
-None.
-
-## Manual steps for Michael
-None.
-
-## Dependencies
-None.
-
-## Worker prompt
-Fixture; not for live runs.
+## Out of Scope
+Everything else.

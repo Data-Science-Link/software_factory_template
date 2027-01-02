@@ -16,6 +16,11 @@ read_expect() {
   head -n 1 "$fixture" | sed -n 's/^# spec-check-expect: //p'
 }
 
+read_mode() {
+  local fixture="$1"
+  sed -n '2,$p' "$fixture" | sed -n '1,3s/^# spec-check-mode: //p' | head -n 1
+}
+
 passed=0
 failed=0
 total=0
@@ -84,7 +89,10 @@ for fixture in "$fixtures_dir"/*.md; do
   # lands on main, the fixture already names it, so it stays green (#145). Removes only a fixture's
   # own Create:/Add:/New: paths, never Change: paths or paths absent from its own ## Files.
   fixture_base="$(derive_fixture_base "$fixture")"
-  output="$(python3 scripts/factory-spec-check.py --base-scripts "$fixture_base" "$fixture" 2>&1)"
+  mode_args=()
+  mode="$(read_mode "$fixture")"
+  if [ -n "$mode" ]; then mode_args=(--mode "$mode"); fi
+  output="$(python3 scripts/factory-spec-check.py "${mode_args[@]}" --base-scripts "$fixture_base" "$fixture" 2>&1)"
   rc=$?
   set -e
 
@@ -183,20 +191,75 @@ else
   failed=$((failed + 1))
 fi
 
-# Grandfather: approved specs under factory/specs/ without the section still pass (#106).
-legacy="factory/specs/issue-33.md"
-if [ -f "$legacy" ]; then
+# Grandfather: approved legacy multi-section specs (files or comment text, #393).
+for legacy in factory/specs/issue-33.md factory/specs/issue-58.md factory/specs/issue-61.md \
+              factory/specs/issue-145.md factory/specs/issue-318.md; do
+  if [ ! -f "$legacy" ]; then continue; fi
   total=$((total + 1))
   set +e
   legacy_out="$(python3 scripts/factory-spec-check.py "$legacy" 2>&1)"
   legacy_rc=$?
   set -e
   if [ "$legacy_rc" -eq 0 ] && printf '%s\n' "$legacy_out" | grep -q "^OK $legacy\$"; then
-    echo "PASS  legacy approved factory/specs (no Bad inputs section grandfathered)"
+    echo "PASS  legacy approved spec $(basename "$legacy")"
     passed=$((passed + 1))
   else
-    echo "FAIL  legacy approved factory/specs (expected OK, got $legacy_rc)"
+    echo "FAIL  legacy approved spec $(basename "$legacy") (expected OK, got $legacy_rc)"
     echo "$legacy_out" | head -5
+    failed=$((failed + 1))
+  fi
+done
+
+# Legacy approved specs still enforce Files path policy (forbidden owner path).
+forbid_legacy="$fixtures_dir/fail-files-forbidden-path.md"
+if [ -f "$forbid_legacy" ]; then
+  total=$((total + 1))
+  set +e
+  forbid_out="$(python3 scripts/factory-spec-check.py "$forbid_legacy" 2>&1)"
+  forbid_rc=$?
+  set -e
+  if [ "$forbid_rc" -ne 0 ] && printf '%s\n' "$forbid_out" | grep -qi 'opencode.json'; then
+    echo "PASS  legacy approved spec with opencode.json in Files fails path policy"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  legacy approved forbidden path (expected fail on opencode.json, got $forbid_rc)"
+    echo "$forbid_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
+# Backdated approved_at cannot grandfather outside factory/specs/.
+back_fix="$fixtures_dir/fail-grandfather-backdated-outcome.md"
+if [ -f "$back_fix" ]; then
+  total=$((total + 1))
+  set +e
+  back_out="$(python3 scripts/factory-spec-check.py "$back_fix" 2>&1)"
+  back_rc=$?
+  set -e
+  if [ "$back_rc" -ne 0 ] && printf '%s\n' "$back_out" | grep -q 'exactly 5 sections'; then
+    echo "PASS  backdated legacy layout in tests/specs is not grandfathered"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  backdated grandfather bypass (expected section error, got $back_rc)"
+    echo "$back_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
+# Post-cutover approved spec with six sections is not grandfathered.
+six_fix="$fixtures_dir/fail-six-section-new-approved.md"
+if [ -f "$six_fix" ]; then
+  total=$((total + 1))
+  set +e
+  six_out="$(python3 scripts/factory-spec-check.py "$six_fix" 2>&1)"
+  six_rc=$?
+  set -e
+  if [ "$six_rc" -ne 0 ] && printf '%s\n' "$six_out" | grep -q 'exactly 5 sections'; then
+    echo "PASS  post-cutover six-section approved spec fails section count"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  six-section new approved (expected section error, got $six_rc)"
+    echo "$six_out" | head -5
     failed=$((failed + 1))
   fi
 fi
@@ -238,10 +301,11 @@ from factory_spec_front_matter import split_front_matter as shared_split
 def load(name, file):
     spec = importlib.util.spec_from_file_location(name, root / "scripts" / file)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
     spec.loader.exec_module(mod)
     return mod
 
-check = load("factory_spec_check", "factory-spec-check.py")
+check = load("factory_spec_check_mod_393", "factory-spec-check.py")
 predict = load("factory_predict_cost", "factory-predict-cost.py")
 run_start = load("factory_run_start", "factory-run-start.py")
 file_scope = load("factory_file_scope", "factory-file-scope.py")
@@ -256,8 +320,6 @@ fm, _, _ = shared_split(rest)
 paths.append(("factory_spec_front_matter", title_from(fm)))
 fm, _ = check.split_front_matter(rest)
 paths.append(("factory-spec-check", title_from(fm)))
-fm, _, _ = shared_split(rest, incomplete_marker=True)
-paths.append(("factory-spec-lint", title_from(fm)))
 prefix, body = predict.split_marker(text)
 fm, _ = predict.split_front_matter(body)
 paths.append(("factory-predict-cost", title_from(fm)))
@@ -314,6 +376,96 @@ if [ "$fm_rc" -eq 0 ] && [ "$fm_out" = ok ]; then
 else
   echo "FAIL  factory_spec_front_matter helpers (exit $fm_rc)"
   echo "$fm_out" | head -5
+  failed=$((failed + 1))
+fi
+
+# #404: Verification path existence uses --repo-root; grep \\. escapes normalize to real paths.
+escaped="$fixtures_dir/pass-verification-escaped-grep-path.md"
+if [ -f "$escaped" ]; then
+  total=$((total + 1))
+  set +e
+  esc_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$escaped" 2>&1)"
+  esc_rc=$?
+  set -e
+  if [ "$esc_rc" -eq 0 ] && printf '%s\n' "$esc_out" | grep -q "^OK $escaped\$"; then
+    echo "PASS  pass-verification-escaped-grep-path (#404)"
+    passed=$((passed + 1))
+  else
+    echo "FAIL  pass-verification-escaped-grep-path (exit $esc_rc)"
+    echo "$esc_out" | head -5
+    failed=$((failed + 1))
+  fi
+fi
+
+ws_ok="$tmp/pass-workspace-path.md"
+cat >"$ws_ok" <<'SPEC'
+<!-- factory-spec v1 -->
+---
+spec_version: 1
+issue: 1
+title: Verification path exists in workspace only
+status: draft
+complexity: simple
+complexity_reason: test
+risk: trivial
+work_type: code
+model: deepseek-ai/DeepSeek-V4-Flash-0731
+model_reason: test
+predicted_tokens_in: 1000
+predicted_tokens_cached: 800
+predicted_tokens_out: 100
+predicted_cost_usd: 0.001
+budget_cap_usd: 1.00
+price_table_version: 2026-11-01
+approved_by: null
+approved_at: null
+drafted_by: oc-spec-run
+---
+## Goal
+Check factory doc exists.
+
+## Files
+- Read: `README.md`
+
+## Acceptance Criteria
+- [ ] Doc exists.
+
+## Verification
+```bash
+test -f .factory/FACTORY.md
+```
+Expected: ok.
+
+## Out of Scope
+None.
+SPEC
+total=$((total + 1))
+set +e
+ws_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$ws_ok" 2>&1)"
+ws_rc=$?
+set -e
+if [ "$ws_rc" -eq 0 ] && printf '%s\n' "$ws_out" | grep -q "^OK $ws_ok\$"; then
+  echo "PASS  Verification path in repo root but not listed in Files (#404)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  workspace path allowed when file exists (#404)"
+  echo "$ws_out" | head -5
+  failed=$((failed + 1))
+fi
+
+ws_miss="$tmp/fail-workspace-missing.md"
+sed 's#\.factory/FACTORY\.md#does-not-exist-404.md#' "$ws_ok" >"$ws_miss"
+total=$((total + 1))
+set +e
+ws_miss_out="$(python3 scripts/factory-spec-check.py --repo-root "$(pwd)" "$ws_miss" 2>&1)"
+ws_miss_rc=$?
+set -e
+if [ "$ws_miss_rc" -ne 0 ] && printf '%s\n' "$ws_miss_out" | grep -q 'not in the repo or the ## Files list'; then
+  echo "PASS  Verification path absent from workspace and Files (#404)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  workspace missing path (expected fail, got $ws_miss_rc)"
+  echo "$ws_miss_out" | head -5
   failed=$((failed + 1))
 fi
 

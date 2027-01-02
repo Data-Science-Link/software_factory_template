@@ -1,4 +1,4 @@
-# spec-check-expect: missing base section heading: Verification
+# spec-check-expect: spec must have exactly 5 sections
 ---
 spec_version: 1
 issue: 2
@@ -20,25 +20,14 @@ approved_by: null
 approved_at: null
 drafted_by: grok-bot
 ---
-## Outcome
+## Goal
 x
-## Context
-x
-## Scope
-x
-## Out of scope
-x
+
 ## Files
 x
-## Acceptance criteria
+
+## Acceptance Criteria
 x
-## Classification
-x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
+
+## Out of Scope
 x

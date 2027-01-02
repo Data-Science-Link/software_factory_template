@@ -21,45 +21,17 @@ approved_by: null
 approved_at: null
 drafted_by: oc-spec-run
 ---
-## Outcome
+## Goal
 x
-## Context
-x
-## Scope
-x
-## Out of scope
-x
+
 ## Files
 x
-## Acceptance criteria
+
+## Acceptance Criteria
 x
-## Bad inputs and edge cases
-- Missing file: exit 1 with a clear message; covered by `tests/specs/pass-complex.md` fixture run.
+
 ## Verification
 x
-## Classification
-x
-## Cost forecast
-x
-## Manual steps for Michael
-x
-## Dependencies
-x
-## Worker prompt
-Read issue #10 and `.factory/FACTORY.md` first. Fill the PR template; tick only what you proved.
-## Design / approach
-x
-## Alternatives considered
-x
-## Risks, rollback and revert trigger
-x
-## What changes in production on merge
-x
-## Success metric (baseline, target, how measured)
-x
-## Test plan detail (broken case shown blocked)
-x
-## Security and liability review (`liability-gates.md`)
-x
-## Milestones / split plan (when near the cap)
+
+## Out of Scope
 x

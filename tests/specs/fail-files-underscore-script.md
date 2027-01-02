@@ -4,7 +4,7 @@
 spec_version: 1
 issue: 131
 title: Bad new script name
-status: approved
+status: draft
 complexity: simple
 complexity_reason: test
 risk: trivial

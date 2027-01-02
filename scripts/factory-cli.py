@@ -68,16 +68,10 @@ COMMANDS: tuple[CommandSpec, ...] = (
         "Backlog triage helper for the Factory Manager.",
     ),
     CommandSpec(
-        "spec-lint",
-        "Planning & Specs",
-        "factory-spec-lint.py",
-        "Standalone factory spec quality linter (offline).",
-    ),
-    CommandSpec(
         "spec-check",
         "Planning & Specs",
         "factory-spec-check.py",
-        "Validate a factory spec file or issue-comment body.",
+        "Validate a factory spec file (5-section contract).",
     ),
     CommandSpec(
         "backlog",

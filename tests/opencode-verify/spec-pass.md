@@ -22,28 +22,14 @@ approved_at: 2026-11-02T12:00:00Z
 drafted_by: grok-bot
 ---
 
-## Outcome
-`factory/x/hello.md` exists for offline `scripts/opencode-verify.sh` tests.
-
-## Context
-Fixture for `scripts/test-opencode-verify.sh`; not used in live runs.
-
-## Scope
-Read `factory/x/hello.md` when present.
-
-## Out of scope
-Everything else.
+## Goal
+`factory/x/hello.md` exists for offline `scripts/opencode-verify.sh` tests (fixture only).
 
 ## Files
 - Read: `factory/x/hello.md`
 
-## Acceptance criteria
+## Acceptance Criteria
 - [ ] Harness verification runs the bash block without touching secrets.
-
-## Bad inputs and edge cases
-- Missing spec path → verify writes "not run (no approved spec in this run)".
-- Spec with no bash block under ## Verification → verify writes "not run" for missing commands.
-- Empty ## Bad inputs and edge cases on normal/high risk → factory-spec-check.py refuses the spec.
 
 ## Verification
 ```bash
@@ -51,30 +37,7 @@ cat factory/x/hello.md
 echo "key=${DEEPINFRA_API_KEY:-unset} gh=${GH_TOKEN:-unset}"
 git diff --name-only HEAD~1
 ```
+Expected: harness-only.
 
-## Classification
-Simple, normal.
-
-## Cost forecast
-Fixture only.
-
-## Manual steps for Michael
-None.
-
-## Dependencies
-None.
-
-## Worker prompt
-Harness-owned fixture; workers must not edit this file in tests.
-
-## Design / approach
-Offline fixture only.
-
-## Risks, rollback and revert trigger
-None; delete the file.
-
-## What changes in production on merge
-Nothing.
-
-## Success metric (baseline, target, how measured)
-Baseline: n/a; target: verify harness PASS; measured by `scripts/test-opencode-verify.sh`.
+## Out of Scope
+Everything else.

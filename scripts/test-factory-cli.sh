@@ -51,7 +51,7 @@ data = json.load(open(sys.argv[1], encoding="utf-8"))
 cmds = data["commands"]
 names = {c["name"] for c in cmds}
 expected = {
-    "doctor", "init", "models-check", "model-scout", "triage", "spec-lint", "spec-check",
+    "doctor", "init", "models-check", "model-scout", "triage", "spec-check",
     "backlog", "decision-log", "run-quality", "run-review", "fix-policy", "audit-workflows", "check-docs",
     "critic-context", "critic-run", "test-all", "cost-digest", "cost-reconcile", "predict-cost",
     "routing-report", "cache-report", "monthly-review", "site", "site-smoke", "prepublic", "branch-cleanup",

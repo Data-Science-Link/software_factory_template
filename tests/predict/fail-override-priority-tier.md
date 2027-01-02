@@ -21,5 +21,19 @@ price_table_version: ""
 approved_by: null
 approved_at: null
 ---
-## Outcome
-fixture
+## Goal
+Offline harness test fixture.
+
+## Files
+- Modify: `README.md`
+
+## Acceptance Criteria
+- [ ] Fixture only.
+
+## Verification
+```bash
+true
+```
+
+## Out of Scope
+Harness tests only.

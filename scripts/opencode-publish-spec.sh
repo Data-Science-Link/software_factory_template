@@ -23,7 +23,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
 # Same layout as the repo (scripts/ + .factory/models.yaml), so the helper finds models.yaml.
 P="$PRISTINE_DIR/scripts"
 mkdir -p "$P" "$PRISTINE_DIR/.factory"
-for f in opencode-artifact-scan.sh opencode-spec-draft.py factory_spec_front_matter.py factory-spec-check.py factory-spec-lint.py factory-predict-cost.py opencode-text-block.sh; do
+for f in opencode-artifact-scan.sh opencode-spec-draft.py factory_spec_front_matter.py factory-spec-check.py factory-predict-cost.py opencode-text-block.sh; do
   factory_trusted_show "scripts/$f" "$P/$f"
 done
 factory_trusted_show ".factory/models.yaml" "$PRISTINE_DIR/.factory/models.yaml"

@@ -4,7 +4,7 @@
 spec_version: 1
 issue: 248
 title: Edit factory-issue-spend
-status: approved
+status: draft
 complexity: simple
 complexity_reason: test
 risk: trivial

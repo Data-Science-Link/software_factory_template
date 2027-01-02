@@ -116,7 +116,8 @@ All paths are relative to `factory/dbt/`. dbt 1.11 syntax (`data_tests:`). No pa
 ## Files
 - **Create:** `factory/dbt/models/marts/fct_agent_runs.sql`, `factory/dbt/models/marts/agg_spend_daily.sql`, `factory/dbt/models/marts/agg_spend_by_issue.sql`, `factory/dbt/models/marts/agg_spend_by_model.sql`, `factory/dbt/models/marts/fct_forecast_vs_actual.sql`, `factory/dbt/models/marts/rpt_run_rate.sql`, `factory/dbt/models/marts/schema.yml`, `factory/dbt/tests/assert_issue_spend_within_cap.sql`, `factory/dbt/tests/assert_deepinfra_budget_under_warn.sql`, `factory/dbt/tests/assert_actions_minutes_under_warn.sql`, `factory/dbt/tests/assert_forecast_error_within_100pct.sql`, `factory/specs/issue-33.md` (this spec).
 - **Change:** `factory/dbt/dbt_project.yml` (append only) and `factory/dbt/README.md`.
-- **Read first:** `factory/specs/issue-32.md`, `factory/dbt/models/staging/stg_agent_runs.sql`, `factory/dbt/models/staging/schema.yml`, `tests/dbt/seeds/agent_runs.csv`, `.factory/VISION.md` §11.
+- **Read first:** `factory/specs/issue-32.md`, `factory/dbt/models/staging/stg_agent_runs.sql`, `factory/dbt/models/staging/schema.yml`, `tests/dbt/seeds/agent_runs.csv`, `tests/dbt/seeds/`, `requirements-factory.txt`, `.factory/VISION.md` §11.
+- **Verification scratch (not committed):** `.venv/`, `.venv/bin/activate`, `target/factory.duckdb`.
 - Nothing else. In particular, nothing under `.github/`, `scripts/`, `.factory/` or root dotfiles.
 
 ## Acceptance criteria
@@ -132,13 +133,16 @@ All paths are relative to `factory/dbt/`. dbt 1.11 syntax (`data_tests:`). No pa
 ## Verification
 Run from the repo root in a fresh venv and paste the outputs in the PR Evidence section. Everything after `pip install` runs offline.
 ```bash
+set -o pipefail
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-factory.txt && pip check        # No broken requirements found.
 export DBT_SEND_ANONYMOUS_USAGE_STATS=false
+cd "$(git rev-parse --show-toplevel)"
+export FACTORY_SEEDS_DIR=tests/dbt/seeds
 cd factory/dbt
 
 # 1. Sample seeds, pinned date
-FACTORY_SEEDS_DIR=../../tests/dbt/seeds dbt build --profiles-dir . --vars '{as_of_date: "2026-11-02"}'
+dbt build --profiles-dir . --vars '{as_of_date: "2026-11-02"}'
 #   Found 7 models, 25 data tests, 1 seed ...
 #   21 of 33 PASS assert_issue_spend_within_cap ...
 #   Done. PASS=33 WARN=0 ERROR=0 SKIP=0 NO-OP=0 TOTAL=33
@@ -162,7 +166,7 @@ python -c "import duckdb; c=duckdb.connect('target/factory.duckdb', read_only=Tr
 
 # 3. Broken case: one issue over the $1 cap -> error, exit 1
 mkdir -p /tmp/overcap
-sed '4s/,0.0,not_measured,/,1.5,key_spend_delta,/' ../../tests/dbt/seeds/agent_runs.csv > /tmp/overcap/agent_runs.csv
+( cd "$(git rev-parse --show-toplevel)" && sed '4s/,0.0,not_measured,/,1.5,key_spend_delta,/' tests/dbt/seeds/agent_runs.csv > /tmp/overcap/agent_runs.csv )
 FACTORY_SEEDS_DIR=/tmp/overcap dbt build --profiles-dir . --vars '{as_of_date: "2026-11-02"}'; echo "exit=$?"
 #   21 of 33 FAIL 1 assert_issue_spend_within_cap ......... [FAIL 1 ...]
 #   28 of 33 WARN 2 assert_forecast_error_within_100pct ... [WARN 2 ...]
@@ -172,16 +176,20 @@ FACTORY_SEEDS_DIR=/tmp/overcap dbt build --profiles-dir . --vars '{as_of_date: "
 #   exit=1
 
 # 4. Warn case: budget and Actions minutes at >= 80% -> warn only, exit 0
-FACTORY_SEEDS_DIR=../../tests/dbt/seeds dbt build --profiles-dir . --vars '{as_of_date: "2026-11-02", deepinfra_monthly_budget_usd: 0.03, actions_minutes_month: 30}'; echo "exit=$?"
+dbt build --profiles-dir . --vars '{as_of_date: "2026-11-02", deepinfra_monthly_budget_usd: 0.03, actions_minutes_month: 30}'; echo "exit=$?"
 #   31 of 33 WARN 1 assert_actions_minutes_under_warn ...
 #   32 of 33 WARN 1 assert_deepinfra_budget_under_warn ...
 #   Done. PASS=31 WARN=2 ERROR=0 SKIP=0 NO-OP=0 TOTAL=33
 #   exit=0
 cd ../..
 
-# 5. Scope and hygiene
-git diff --name-only origin/main...HEAD | grep -vE '^(factory/dbt/|factory/specs/issue-33\.md$)' || echo "only allowed paths"
-git diff --name-only origin/main...HEAD | grep -E '^(\.|scripts/)' || echo none     # none
+# 5. Scope and hygiene (no grep pipes — masked exit codes)
+for p in $(git diff --name-only origin/main...HEAD); do
+  case "$p" in factory/dbt/*|factory/specs/issue-33.md) ;; *) echo "unexpected path: $p"; exit 1 ;; esac
+done
+for p in $(git diff --name-only origin/main...HEAD); do
+  case "$p" in .*|scripts/*) echo "forbidden path: $p"; exit 1 ;; esac
+done
 bash scripts/opencode-artifact-scan.sh --list-forbidden                              # compare against the list above
 python3 scripts/factory-spec-check.py factory/specs/issue-33.md && echo spec-ok      # spec-ok
 bash scripts/test-spec-check.sh

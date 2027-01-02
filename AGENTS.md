@@ -14,7 +14,6 @@ from `.factory/DOCS.md`. Grouped index: `python3 scripts/factory-cli.py list` ([
 |---|---|---|
 | Test | `bash scripts/test-<name>.sh` | Match `<name>` to what you changed; runners live in `scripts/test-*.sh` |
 | Spec check | `python3 scripts/factory-spec-check.py <path>` | Fixture suite: `bash scripts/test-spec-check.sh` |
-| Spec lint | `python3 scripts/factory-spec-lint.py <path>` | Fixture suite: `bash scripts/test-factory-spec-lint.sh` |
 | Cost predict | `python3 scripts/factory-predict-cost.py <spec>` | Fixture suite: `bash scripts/test-predict-cost.sh` |
 | PR check | `bash scripts/pr-check.sh <body.md> [files.txt]` | Fixture suite: `bash scripts/test-pr-check.sh` |
 | Repo health | `python3 scripts/factory-doctor.py` | Add `--public` before going public; fixture: `bash scripts/test-factory-doctor.sh` |

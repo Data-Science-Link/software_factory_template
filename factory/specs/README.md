@@ -40,8 +40,20 @@ approved_at: 2026-11-02T12:00:00Z
 drafted_by: grok-bot
 ---
 
-## Outcome
+## Goal
+…
+
+## Files
+…
+
+## Acceptance Criteria
+…
+
+## Verification
+…
+
+## Out of Scope
 …
 ```
 
-Template: `.factory/templates/spec.md`. Validate: `python3 scripts/factory-spec-check.py <path>`.
+Body sections are exactly five headings in that order (harness fills YAML metadata). Template: `.factory/templates/spec.md`. Validate: `python3 scripts/factory-spec-check.py <path>`.
