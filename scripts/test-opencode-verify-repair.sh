@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline tests for harness verification repair (#363): guard, cost skip, e2e with fake opencode.
+# Offline tests for harness verification repair (#363, #400): guard, cost skip, same-session e2e.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -16,6 +16,13 @@ failed=0
 ok() { echo "PASS  $1"; passed=$((passed + 1)); }
 bad() { echo "FAIL  $1"; failed=$((failed + 1)); }
 FAKE_KEY=fake-deepinfra-key-verify-repair
+
+if grep -q 'verify_repair_run_opencode' scripts/opencode-agent-run.sh scripts/opencode-agent-fix.sh \
+  && grep -q 'no OpenCode session id to continue' scripts/opencode-agent-run.sh scripts/opencode-agent-fix.sh; then
+  ok "build/fix scripts wire same-session verify repair (#400)"
+else
+  bad "build/fix same-session verify repair wiring (#400)"
+fi
 
 # --- test guard: repair must not delete a line the first session left alone ---
 guard_repo="$work/guard"
@@ -75,27 +82,54 @@ mkdir -p "$work/bin"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:?}"
-  exit 0 ;;
-stats) exit 0 ;;
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:?}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
 esac
+shift
+session_id=ses_fake_verify_repair
+had_session=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session) session_id="$2"; had_session=1; shift 2 ;;
+    --format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 n=1
-[ -f "$FAKE_OC_CALLS" ] && n=$(( $(wc -l <"$FAKE_OC_CALLS") + 1 ))
-[ -n "${FAKE_OC_CALLS:-}" ] && echo "$n" >>"$FAKE_OC_CALLS"
+if [ -n "${FAKE_OC_CALLS:-}" ]; then
+  n=0
+  [ -f "$FAKE_OC_CALLS" ] && n="$(cat "$FAKE_OC_CALLS")"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$FAKE_OC_CALLS"
+  if [ "$n" -eq 2 ]; then
+    if [ "$had_session" -eq 0 ]; then
+      echo "second opencode run must pass --session" >>"${FAKE_OC_SESSION_ERR:-/dev/stderr}"
+      exit 2
+    fi
+    printf '%s\n' "$session_id" >"${FAKE_OC_SESSION_FILE:-}"
+  fi
+fi
 if [ "$n" -eq 1 ]; then
   mkdir -p tests
   printf 'def test_broken():\n    assert 1 == 2\n' >tests/repair_harness.py
 else
   printf 'def test_broken():\n    assert 1 == 1\n' >tests/repair_harness.py
 fi
-printf '## What I changed and why\n- session %s\n' "$n"
+body="$(printf '## What I changed and why\n- session %s\n' "$n")"
+printf '{"type":"session","id":"%s"}\n' "$session_id"
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 chmod +x "$work/bin/opencode"
 
@@ -112,6 +146,7 @@ agent_run() {
   (cd "$repo" && git reset -q --hard && git clean -qfd)
   local rc=0
   (cd "$repo" && PATH="$work/bin:$PATH" FAKE_OC_CALLS="$art/opencode-calls.txt" \
+    FAKE_OC_SESSION_FILE="$art/repair-session-id.txt" \
     OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art" OC_RECORD_DIR="${art}-record" \
     DEEPINFRA_API_KEY="$FAKE_KEY" OC_MODEL=deepseek-ai/DeepSeek-V4-Flash-0731 OC_VERIFY_SANDBOX=none OC_AGENT_BUDGET_SECONDS=900 \
     OC_VERIFY_RESERVE_SECONDS=120 FAKE_EXPORT_PATH="$root/tests/factory-usage/opencode-export-session-1.json" \
@@ -121,11 +156,12 @@ agent_run() {
 
 art_ok="$work/ok"
 if agent_run "$art_ok"; then
-  if [ "$(cat "$art_ok/opencode-calls.txt" 2>/dev/null | wc -l)" -eq 2 ] \
+  if [ "$(cat "$art_ok/opencode-calls.txt" 2>/dev/null)" -eq 2 ] \
     && grep -q '^Result: PASS' "$art_ok/evidence.md" \
     && grep -qx 'verify_repair_attempts=1' "$art_ok/context-meta.txt" \
-    && grep -q 'verify repair attempt' "$art_ok/opencode.log"; then
-    ok "e2e: verification fail then repair passes (2 opencode calls)"
+    && grep -q 'verify repair attempt (session' "$art_ok/opencode.log" \
+    && grep -qx 'ses_fake_verify_repair' "$art_ok/repair-session-id.txt" 2>/dev/null; then
+    ok "e2e: verification fail then repair passes (2 opencode calls, same session)"
   else
     bad "e2e success path"; cat "$art_ok.log"; head -20 "$art_ok/evidence.md" 2>/dev/null; cat "$art_ok/opencode-calls.txt" 2>/dev/null
   fi
@@ -133,27 +169,46 @@ else
   bad "e2e success path rc"; cat "$art_ok.log"
 fi
 
-# Repair still fails: second session leaves test broken
+# Repair still fails: continued session leaves test broken
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:?}"
-  exit 0 ;;
-stats) exit 0 ;;
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_verify_repair"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:?}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
 esac
+shift
+session_id=ses_fake_verify_repair
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session) session_id="$2"; shift 2 ;;
+    --format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 n=1
-[ -f "$FAKE_OC_CALLS" ] && n=$(( $(wc -l <"$FAKE_OC_CALLS") + 1 ))
-[ -n "${FAKE_OC_CALLS:-}" ] && echo "$n" >>"$FAKE_OC_CALLS"
+if [ -n "${FAKE_OC_CALLS:-}" ]; then
+  n=0
+  [ -f "$FAKE_OC_CALLS" ] && n="$(cat "$FAKE_OC_CALLS")"
+  n=$((n + 1))
+  printf '%s\n' "$n" >"$FAKE_OC_CALLS"
+fi
 mkdir -p tests
 printf 'def test_broken():\n    assert 1 == 2\n' >tests/repair_harness.py
-printf '## What I changed and why\n- still broken %s\n' "$n"
+body="$(printf '## What I changed and why\n- still broken %s\n' "$n")"
+printf '{"type":"session","id":"%s"}\n' "$session_id"
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 chmod +x "$work/bin/opencode"
 
@@ -164,7 +219,7 @@ rc=$?
 set -e
 if [ "$rc" -ne 0 ] && grep -q 'verification_failed' "$art_fail/agent-failure-reason.txt" 2>/dev/null \
   && grep -q '^Result: FAIL' "$art_fail/evidence.md" \
-  && [ "$(cat "$art_fail/opencode-calls.txt" 2>/dev/null | wc -l)" -eq 2 ]; then
+  && [ "$(cat "$art_fail/opencode-calls.txt" 2>/dev/null)" -eq 2 ]; then
   ok "e2e: repair still failing verification -> no PR (verification_failed)"
 else
   bad "e2e fail path rc=$rc"; cat "$art_fail.log"; cat "$art_fail/agent-failure-reason.txt" 2>/dev/null; head "$art_fail/evidence.md" 2>/dev/null

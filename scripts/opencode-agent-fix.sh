@@ -133,7 +133,12 @@ export OC_AGENT_JOB_START_SECONDS="${SECONDS}"
 source "$trusted/scripts/opencode-verify-repair.sh"
 
 log="$OC_ARTIFACT_DIR/opencode.log"
+jsonl="$OC_ARTIFACT_DIR/opencode-run.jsonl"
 : >"$log"
+: >"$jsonl"
+run_fix_opencode() {
+  verify_repair_run_opencode factory-fix "$oc_model" "${1:-}" "$2" "$jsonl" "$log" "$worker_timeout"
+}
 # Bound the worker (#89): stop it before the job timeout, keeping a reserve for verification, the
 # scan and the upload, so a stuck or looping worker still leaves its log, usage and patch.
 worker_timeout=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - ${OC_VERIFY_RESERVE_SECONDS:-240} - SECONDS ))
@@ -152,9 +157,9 @@ refresh_usage_metrics() {
 }
 meter start .
 oc_rc=0
-timeout -k 15 "$worker_timeout" opencode run --pure --format default \
-  --agent factory-fix --model "deepinfra/${oc_model}" \
-  "$prompt" >>"$log" 2>&1 || oc_rc=$?
+run_fix_opencode "" "$prompt" || oc_rc=$?
+verify_repair_append_jsonl_to_log "$jsonl" "$log"
+session_id="$(verify_repair_session_id_from_jsonl "$jsonl")"
 if [ "$oc_rc" -eq 124 ] || [ "$oc_rc" -eq 137 ]; then
   echo "agent-fix: worker stopped at the ${worker_timeout}s limit (#89); keeping what it produced" >&2
   printf '\n[harness] worker stopped at the %ss limit\n' "$worker_timeout" >>"$log"
@@ -262,20 +267,19 @@ if evidence_failed "$OC_ARTIFACT_DIR/evidence.md"; then
     verify_repair_skipped_reason="not enough agent job time left"
   elif ! verify_repair_cost_ok "$usage_metrics"; then
     verify_repair_skipped_reason="would exceed issue or run cost cap"
+  elif [ -z "$session_id" ]; then
+    verify_repair_skipped_reason="no OpenCode session id to continue"
   else
     verify_repair_attempts=1
     excerpt="$(verification_failure_excerpt "$OC_ARTIFACT_DIR/evidence.md")"
-    repair_prompt="${prompt}
-
-$(verify_repair_prompt_suffix "$excerpt")"
-    echo "agent-fix: verification failed; one repair attempt" >&2
-    printf '\n----- verify repair attempt -----\n' >>"$log"
-    repair_timeout=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - ${OC_VERIFY_RESERVE_SECONDS:-240} - SECONDS ))
-    [ "$repair_timeout" -ge 60 ] || repair_timeout=60
+    repair_msg="$(verify_repair_prompt_suffix "$excerpt")"
+    printf 'agent-fix: verification failed; one repair attempt (continuing session %s)\n' "$session_id" | tee -a "$log" >&2
+    printf '\n----- verify repair attempt (session %s) -----\n' "$session_id" >>"$log"
+    worker_timeout=$(( ${OC_AGENT_BUDGET_SECONDS:-720} - ${OC_VERIFY_RESERVE_SECONDS:-240} - SECONDS ))
+    [ "$worker_timeout" -ge 60 ] || worker_timeout=60
     repair_rc=0
-    verify_repair_with_half_step_config timeout -k 15 "$repair_timeout" opencode run --pure --format default \
-      --agent factory-fix --model "deepinfra/${oc_model}" \
-      "$repair_prompt" >>"$log" 2>&1 || repair_rc=$?
+    verify_repair_with_half_step_config run_fix_opencode "$session_id" "$repair_msg" || repair_rc=$?
+    verify_repair_append_jsonl_to_log "$jsonl" "$log"
     [ "$repair_rc" -eq 0 ] || echo "agent-fix: verify-repair opencode exited $repair_rc; see opencode.log" >&2
     if [ "$(git_state)" != "$git_before" ]; then
       echo "agent-fix: .git/config or .git/info/attributes changed during repair; refusing" >&2
@@ -309,7 +313,7 @@ $(verify_repair_prompt_suffix "$excerpt")"
       echo "- Instruction: ${instruction}"
       echo "- Owner review comments in context: ${owner_comments}; spec: ${spec_id}"
       echo "- Spec file: ${spec_note}"
-      echo "- Verification repair: one harness session after a failed Verification (see opencode.log)"
+      echo "- Verification repair: one continued OpenCode session after a failed Verification (see opencode.log)"
       echo
       echo "## Git diff stat"
       g diff --cached --stat "$head_sha" || true
