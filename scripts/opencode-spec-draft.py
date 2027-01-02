@@ -374,13 +374,26 @@ def prose_without_code(text: str) -> str:
     return out
 
 
-def checks(spec: str, issue: str, repo_root: Path | None = None) -> list[str]:
+def issue_body_from_context_path(context: str | None) -> str:
+    if not context or not Path(context).is_file():
+        return ""
+    sc = load("spec_check", "factory-spec-check.py")
+    return sc.issue_body_from_context(Path(context).read_text(encoding="utf-8", errors="replace"))
+
+
+def checks(
+    spec: str,
+    issue: str,
+    repo_root: Path | None = None,
+    issue_context: str | None = None,
+) -> list[str]:
     """Problems that stop a draft from being posted. Empty list = all checks passed."""
     sc = load("spec_check", "factory-spec-check.py")
     errors = list(
         sc.validate_text(
             sc.strip_comment_wrapper(spec),
             repo_root=repo_root or ROOT,
+            issue_body=issue_body_from_context_path(issue_context) or None,
         )
     )
     if len(spec.encode()) > MAX_SPEC_BYTES:
@@ -467,6 +480,15 @@ def extract(log_text: str) -> str | None:
     return MARKER + "\n" + inner.rstrip() + "\n"
 
 
+def count_spec_blocks_after_repair(log_text: str) -> int:
+    clean = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", log_text).replace("\r", "")
+    repair_mark = clean.rfind(SPEC_REPAIR_LOG_MARK)
+    if repair_mark == -1:
+        return 0
+    tail = clean[repair_mark:]
+    return tail.count(MARKER)
+
+
 # #360: Qwen sometimes wraps a valid spec in one outer markdown fence between the markers.
 # Strip that single fence only. Monologue-only output with no marker pair still returns None.
 OUTER_FENCE_OPEN = re.compile(r"^```(?:markdown|md|yaml)?[ \t]*$", re.I)
@@ -534,6 +556,7 @@ def run_high_risk(a: argparse.Namespace) -> bool:
 
 def cmd_build(a: argparse.Namespace) -> int:
     verify_main = load("spec_verify_main", "opencode-spec-verify-main.py")
+    provider_err = load("opencode_provider_error", "opencode-provider-error.py")
     base_dir = Path(a.base).resolve() if getattr(a, "base", None) else ROOT
     out = Path(a.out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -544,8 +567,16 @@ def cmd_build(a: argparse.Namespace) -> int:
     target = target_usd(data)
     toks, run_cost = usage(a.usage)
     log_text = Path(a.log).read_text(encoding="utf-8", errors="replace") if Path(a.log).is_file() else ""
-    problems: list[str] = []
-    spec = extract(log_text)
+    lint_problems: list[str] = []
+    verify_problems: list[str] = []
+    other_problems: list[str] = []
+    override = getattr(a, "override_spec", None)
+    if override and Path(override).is_file():
+        spec = Path(override).read_text(encoding="utf-8", errors="replace")
+        if not spec.lstrip().startswith(MARKER):
+            spec = MARKER + "\n" + spec.strip() + "\n"
+    else:
+        spec = extract(log_text)
     oe: int | None = None
     if a.opencode_exit is not None and str(a.opencode_exit).strip() != "":
         try:
@@ -554,26 +585,31 @@ def cmd_build(a: argparse.Namespace) -> int:
             oe = None
     if spec is None:
         if oe not in (None, 0, 124):
-            first = next((ln.strip() for ln in log_text.splitlines() if ln.strip()), "(empty log)")
-            problems.append(f"OpenCode exited {oe} before the model ran: {first[:500]}")
+            pprob = provider_err.provider_error_problem(log_text, oe)
+            if pprob:
+                other_problems.append(pprob)
+            else:
+                first = next((ln.strip() for ln in log_text.splitlines() if ln.strip()), "(empty log)")
+                other_problems.append(f"OpenCode exited {oe} before the model ran: {first[:500]}")
         else:
-            problems.append(
+            lint_problems.append(
                 "the worker's output has no spec between the factory-spec marker line and the end marker line"
             )
     pred: dict | None = None
     verify_flag = "skipped"
     verify_warn = ""
+    repair_blocks = count_spec_blocks_after_repair(log_text)
+    fm: list[str] = []
     if spec is not None:
         spec, _ = verify_main.fix_expected_lines_in_verification(spec)
         try:
             head, fm, tail = split_spec(spec)
         except ValueError as exc:
-            problems.append(str(exc))
+            lint_problems.append(str(exc))
             spec = None
     if spec is not None:
         head, fm, tail = split_spec(spec)
         head, fm, tail = normalize_body_only_yaml(head, fm, tail)
-        tail_text = "\n".join(tail)
         meta_block, tail = parse_spec_meta_block(tail)
         label_path = getattr(a, "labels", None)
         if not label_path:
@@ -588,7 +624,7 @@ def cmd_build(a: argparse.Namespace) -> int:
                 str(a.issue), getattr(a, "context", None), harness_risk=harness_risk
             )
         if routing_err:
-            problems.append(routing_err)
+            lint_problems.append(routing_err)
         else:
             fm = set_field(fm, "complexity", complexity or "")
             fm = set_field(fm, "work_type", work_type or "")
@@ -604,10 +640,12 @@ def cmd_build(a: argparse.Namespace) -> int:
         if not routing_err:
             fm, tail, pred, err = fill_prediction(head, fm, tail, Path(a.models))
             if pred is None:
-                problems.append(f"factory-predict-cost.py refused the spec: {err}")
+                lint_problems.append(f"factory-predict-cost.py refused the spec: {err}")
             spec = assemble_spec(head, fm, tail)
             build_root = Path(getattr(a, "base", str(ROOT))).resolve()
-            problems += checks(spec, a.issue, repo_root=build_root)
+            lint_problems += checks(
+                spec, a.issue, repo_root=build_root, issue_context=getattr(a, "context", None)
+            )
             work_type_val = get_field(fm, "work_type")
             verify_flag, verr, verify_warn = verify_main.check_verify_main(
                 spec, work_type_val, base_dir,
@@ -615,9 +653,24 @@ def cmd_build(a: argparse.Namespace) -> int:
             fm = set_field(fm, "verification_fails_on_main", verify_flag)
             spec = assemble_spec(head, fm, tail)
             if verr:
-                problems.append(verr)
+                verify_problems.append(verr)
+        if not lint_problems and spec is not None:
+            (out / "spec-lint-pass.md").write_text(spec.rstrip("\n") + "\n", encoding="utf-8")
     if run_cost is not None and run_cost > cap:
-        problems.append(f"this spec run cost ${run_cost:.4f}, above the ${cap:.2f} cap; not posted as a draft")
+        other_problems.append(
+            f"this spec run cost ${run_cost:.4f}, above the ${cap:.2f} cap; not posted as a draft"
+        )
+    problems = lint_problems + verify_problems + other_problems
+    lint_status = "ok" if spec is not None and not lint_problems else "failed"
+    failure_class = "none"
+    if other_problems and all(p.startswith("provider_error:") for p in other_problems):
+        failure_class = "provider_error"
+    elif lint_problems:
+        failure_class = "lint"
+    elif verify_problems:
+        failure_class = "verify"
+    elif other_problems:
+        failure_class = "other"
     run_line = (f"- Spec run: {run_model} ({rule}, set by the harness), tokens {toks}, cost "
                 + (f"${run_cost:.4f} (OpenCode-reported)" if run_cost is not None else "not measured")
                 + f"; predicted ${predicted_run:.4f}, target under ${target:.2f}, cap ${cap:.2f}"
@@ -627,10 +680,19 @@ def cmd_build(a: argparse.Namespace) -> int:
         "issue": a.issue,
         "spec_run_cost_usd": "" if run_cost is None else f"{run_cost:.4f}",
         "verification_fails_on_main": verify_flag,
+        "lint_status": lint_status,
+        "failure_class": failure_class,
     }
+    if repair_blocks > 1:
+        meta["spec_repair_multiple_blocks"] = str(repair_blocks)
     if problems:
-        body = [FAILED_TAG, "**`/oc spec`: no draft posted.** The worker's spec failed the harness checks:", ""]
-        body += [f"- {p}" for p in problems]
+        if failure_class == "provider_error":
+            lead = "**`/oc spec`: provider busy (not posted; not a spec lint failure).** Retry `/oc spec` later."
+            body = [FAILED_TAG, lead, ""]
+            body += [f"- {p.replace('provider_error: ', '', 1)}" for p in other_problems]
+        else:
+            body = [FAILED_TAG, "**`/oc spec`: no draft posted.** The worker's spec failed the harness checks:", ""]
+            body += [f"- {p}" for p in problems]
         if verify_warn:
             body.append(f"- Verification on main warning: {verify_warn}")
         body += ["", run_line, run_url, "", "Worker output (model-written, unverified; the last 6000 bytes, defanged):", ""]
@@ -667,6 +729,8 @@ def cmd_build(a: argparse.Namespace) -> int:
     problems_path = out / "spec-problems.txt"
     if problems:
         problems_path.write_text("\n".join(problems) + "\n", encoding="utf-8")
+    if lint_problems:
+        (out / "spec-lint-problems.txt").write_text("\n".join(lint_problems) + "\n", encoding="utf-8")
     print(f"spec-draft: {meta['status']}" + (f" ({len(problems)} problem(s))" if problems else ""))
     if problems:
         for prob in problems:
@@ -762,6 +826,11 @@ def main() -> int:
     b.add_argument("--usage")
     b.add_argument("--run-url", default="")
     b.add_argument("--opencode-exit", default="", help="opencode run exit code (non-124 failures)")
+    b.add_argument(
+        "--override-spec",
+        default="",
+        help="use this spec file instead of extracting from --log (lint-pass fallback)",
+    )
     b.add_argument("--base", default=str(ROOT), help="git checkout to run Verification on main against")
     b.add_argument("--verify-timeout", type=int, default=180, help="seconds for verify-on-main (code specs)")
     c = sub.add_parser("check-comment")

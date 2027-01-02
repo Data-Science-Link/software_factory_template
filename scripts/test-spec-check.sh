@@ -571,6 +571,41 @@ else
   failed=$((failed + 1))
 fi
 
+total=$((total + 1))
+if python3 - <<'PY'
+import importlib.util
+import sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location(
+    "factory_spec_check", "scripts/factory-spec-check.py"
+)
+sc = importlib.util.module_from_spec(spec)
+assert spec.loader
+sys.modules["factory_spec_check"] = sc
+spec.loader.exec_module(sc)
+
+issue = "Verification: the #319 and #269 fixtures."
+spec = Path("tests/specs/pass-valid.md").read_text(encoding="utf-8")
+body = sc.strip_comment_wrapper(spec)
+errs = sc.validate_text(body, issue_body=issue)
+assert any("319" in e and "269" in e for e in errs), errs
+fixed = body.replace(
+    "```bash\ntrue\n```",
+    "```bash\npython3 -m pytest tests/test_label.py::test_issue_319_fixture\n"
+    "python3 -m pytest tests/test_label.py::test_issue_269_fixture\n```",
+)
+errs_ok = sc.validate_text(fixed, issue_body=issue)
+assert not any("issue names" in e for e in errs_ok), errs_ok
+PY
+then
+  echo "PASS  issue-grounded Verification lint (#371)"
+  passed=$((passed + 1))
+else
+  echo "FAIL  issue-grounded Verification lint (#371)"
+  failed=$((failed + 1))
+fi
+
 echo ""
 echo "Results: $passed passed, $failed failed, $total total"
 if [ "$failed" -gt 0 ]; then
