@@ -15,42 +15,21 @@ PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
 # shellcheck source=factory-trusted-git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
+# shellcheck source=factory-harness-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-harness-lib.sh"
 factory_trusted_show scripts/opencode-artifact-scan.sh "$PRISTINE_DIR/opencode-artifact-scan.sh"
-factory_trusted_show scripts/opencode-git-push-scoped.sh "$PRISTINE_DIR/opencode-git-push-scoped.sh"
+factory_trusted_show scripts/factory-git-push.sh "$PRISTINE_DIR/factory-git-push.sh"
 factory_trusted_show scripts/pr-check.sh "$PRISTINE_DIR/pr-check.sh"
 factory_trusted_show scripts/factory-file-scope.py "$PRISTINE_DIR/factory-file-scope.py"
 factory_trusted_show scripts/factory_spec_front_matter.py "$PRISTINE_DIR/factory_spec_front_matter.py"
 factory_trusted_show scripts/opencode-run-facts.sh "$PRISTINE_DIR/opencode-run-facts.sh"
-for f in opencode-text-block.sh opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-stage-spec-files.sh; do
+for f in opencode-text-block.sh opencode-build-context.py factory-context.py factory_spec_front_matter.py factory-spec-check.py opencode-stage-spec-files.sh; do
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
 chmod +x "$PRISTINE_DIR/opencode-artifact-scan.sh" \
-  "$PRISTINE_DIR/opencode-git-push-scoped.sh" \
+  "$PRISTINE_DIR/factory-git-push.sh" \
   "$PRISTINE_DIR/pr-check.sh"
-block() { bash "$PRISTINE_DIR/opencode-text-block.sh" fence "$@"; }
-
-# Canonical approved spec text into $1. First choice: re-fetch spec comment $spec_id with this
-# job's token. If the token may not read issue comments (HTTP 403: the publish job has no
-# issues: read), fall back to job A's copy (<artifact>/spec.md), re-validated with the pristine
-# checker and matched to the spec_sha256 job A recorded, and say so in the PR (spec_source).
-canonical_spec_into() {
-  local dest="$1" meta_path="$2" rc=0 want
-  python3 "$PRISTINE_DIR/opencode-build-context.py" --print-spec "$spec_id" \
-    --repo "${GITHUB_REPOSITORY:-}" --issue "$3" ${OC_SPEC_FIXTURE:+--from-json "$OC_SPEC_FIXTURE"} >"$dest" || rc=$?
-  if [ "$rc" -eq 0 ]; then
-    spec_source="checked by publish against the comment"
-    return 0
-  fi
-  [ "$rc" -eq 3 ] || return 1
-  want="$(sed -n 's/^spec_sha256=//p' "$meta_path" 2>/dev/null | head -n 1)"
-  python3 "$PRISTINE_DIR/opencode-build-context.py" --check-spec-file "$OC_ARTIFACT_DIR/spec.md" >"$dest" || return 1
-  if [ -z "$want" ] || [ "$(sha256sum <"$dest" | cut -d' ' -f1)" != "$want" ]; then
-    echo "publish: job A's spec.md does not match its spec_sha256; refusing" >&2
-    return 1
-  fi
-  spec_source="checked by publish against job A's copy only (this job's token can't read issue comments; give the publish job issues: read)"
-  echo "publish: cannot re-fetch spec comment ${spec_id} (HTTP 403); using job A's validated copy" >&2
-}
+block() { factory_publish_block "$@"; }
 
 note="$OC_ARTIFACT_DIR/worker-note.md"
 evidence="$OC_ARTIFACT_DIR/evidence.md"
@@ -105,19 +84,6 @@ if [ "${spec_id_ok:-no}" = yes ]; then
     spec_file_line="exact copy of spec comment ${spec_id}, ${spec_source}"
   fi
 fi
-# #101: new scripts/*.sh|*.py that start with "#!" are staged executable (100755), because the
-# worker's git-only shell cannot chmod. Reads the index only (never runs or trusts worker files);
-# only files ADDED relative to $1, directly under scripts/, that are plain 100644 blobs.
-mark_new_scripts_executable() { # $1 = base commit
-  local p
-  git diff --cached --name-only --diff-filter=A -z "$1" -- 'scripts/' | while IFS= read -r -d '' p; do
-    case "$p" in scripts/*/*) continue ;; scripts/*.sh | scripts/*.py) ;; *) continue ;; esac
-    [ "$(git ls-files -s -- "$p" | cut -d' ' -f1)" = 100644 ] || continue
-    [ "$(git cat-file blob ":$p" 2>/dev/null | head -c 2)" = '#!' ] || continue
-    git update-index --chmod=+x -- "$p"
-    echo "harness: staged new script $p as executable (#101)"
-  done
-}
 git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
 # #197: force-stage spec-listed (or already-in-patch) files that git add -A dropped
 # because they are gitignored; fail loudly if a listed Create path is missing and
@@ -127,10 +93,7 @@ if [ "${spec_id_ok:-no}" = yes ] && [ -f "${canonical:-}" ]; then
   bash "$PRISTINE_DIR/opencode-stage-spec-files.sh" --spec "$canonical" --patch "$patch" --fail-missing-ignored
 fi
 mark_new_scripts_executable HEAD
-# #361: overlay copies are for the job workspace only; never commit them.
-if [ -f "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" ]; then
-  bash "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" unstage
-fi
+publish_unstage_factory_template
 
 if git diff --cached --quiet; then
   echo "publish: patch applied but nothing staged" >&2
@@ -143,13 +106,7 @@ pr_head_sha="$(git rev-parse HEAD)"
 body_file="$OC_ARTIFACT_DIR/pr-body.md"
 usage_metrics="$OC_ARTIFACT_DIR/usage-metrics.md"
 usage_block="$(cat "$usage_metrics" 2>/dev/null || echo '## Token usage (opencode export)'$'\n\n(not available)')"
-cost_line="Cost: not measured on DeepInfra (opencode session export unavailable)"
-if [ -f "$usage_metrics" ]; then
-  reported="$(grep -F 'OpenCode-reported cost:' "$usage_metrics" | sed 's/^- OpenCode-reported cost: //' || true)"
-  if [ -n "$reported" ] && [ "$reported" != "not available" ] && [ "$reported" != "not measured" ]; then
-    cost_line="Cost: ${reported} on DeepInfra (OpenCode export; factory metering is issue #30)"
-  fi
-fi
+cost_line="$(publish_cost_line)"
 # Run-record facts (pr-check rule 4) come from env, artifact and the committed spec only.
 facts="$(OC_BRANCH="$branch" bash "$PRISTINE_DIR/opencode-run-facts.sh")"
 
@@ -260,7 +217,7 @@ if [ -z "${GH_TOKEN:-}" ]; then
   echo "publish: GH_TOKEN is required to push and open the PR" >&2
   exit 1
 fi
-bash "$PRISTINE_DIR/opencode-git-push-scoped.sh" "$branch"
+bash "$PRISTINE_DIR/factory-git-push.sh" scoped "$branch"
 
 gh pr create \
   --title "OpenCode: issue #${OC_ISSUE_NUMBER} (run ${OC_RUN_ID})" \

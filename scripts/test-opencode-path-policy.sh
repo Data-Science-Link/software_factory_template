@@ -244,7 +244,7 @@ for req in \
   scripts/opencode-worker-test.sh \
   scripts/opencode-run-jsonl.py \
   scripts/opencode-spec-repair.sh \
-  scripts/opencode-spec-seed-context.py; do
+  scripts/factory-context.py; do
   bash "$scan" --list-protected | grep -qxF "$req" || req_missing="$req_missing $req"
 done
 if [ -z "$req_missing" ]; then

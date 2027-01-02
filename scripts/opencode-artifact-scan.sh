@@ -93,6 +93,7 @@ PROTECTED_SCRIPTS=(
   scripts/opencode-agent-stage-patch.sh
   scripts/opencode-artifact-scan.sh
   scripts/opencode-capture-usage.sh
+  scripts/factory-git-push.sh
   scripts/opencode-git-push-lease.sh
   scripts/opencode-git-push-scoped.sh
   scripts/opencode-install.sh
@@ -105,7 +106,7 @@ PROTECTED_SCRIPTS=(
   scripts/opencode-spec-draft.py
   scripts/opencode-spec-repair.sh
   scripts/opencode-spec-run.sh
-  scripts/opencode-spec-seed-context.py
+  scripts/factory-context.py
   scripts/opencode-stage-spec-files.sh
   scripts/opencode-usage-report.sh
   scripts/opencode-verify.sh

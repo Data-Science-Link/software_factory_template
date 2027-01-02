@@ -228,23 +228,36 @@ cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 # Fake worker: edits the spec (must be undone), adds a file, ends with a labeled note.
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:?}"
-  exit 0 ;;
-stats) exit 0 ;;
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:?}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
 esac
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session|--format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 [ -f factory/specs/issue-7.md ] || { echo "spec file not pre-written"; exit 1; }
 sed 's/^title: .*/title: "tampered"/' factory/specs/issue-7.md >factory/specs/issue-7.md.tmp \
   && mv factory/specs/issue-7.md.tmp factory/specs/issue-7.md
 echo '## Recent owner comments (0)' >>factory/specs/issue-7.md
 mkdir -p factory/x && echo hello >factory/x/hello.md
-printf 'working...\n## What I changed and why\n- Added factory/x/hello.md @someone\n- ```oops\n'
+body="$(printf 'working...\n## What I changed and why\n- Added factory/x/hello.md @someone\n- ```oops\n')"
+printf '{"type":"session","id":"ses_fake_agent"}\n'
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 chmod +x "$work/bin/opencode"
 art="$work/art"
@@ -275,18 +288,32 @@ else bad "agent-run prompt"; fi
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:-/dev/null}"
-  exit 0 ;;
-stats) exit 0 ;;
-esac  # #31: the run meter calls session/export
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:-/dev/null}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
+esac
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session|--format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 echo 'x' >>factory/specs/issue-7.md
+body="$(printf 'spec-only edit\n')"
+printf '{"type":"session","id":"ses_fake_agent"}\n'
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 art2="$work/art2"; mkdir -p "$art2"; cp "$work/ctx/"* "$art2/"
 (cd "$repo" && git reset -q --hard && git clean -qfd)
@@ -302,26 +329,40 @@ else bad "agent-run: spec-only patch (rc=$rc)"; fi
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:-/dev/null}"
-  exit 0 ;;
-stats) exit 0 ;;
-esac  # #31: the run meter calls session/export
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:-/dev/null}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
+esac
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session|--format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 mkdir -p factory/x && echo partial >factory/x/partial.md
-echo "worker started"
+body="$(printf 'worker started\n')"
+printf '{"type":"session","id":"ses_fake_agent"}\n'
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 exec sleep 300
 FAKE
 art3="$work/art3"; mkdir -p "$art3"; cp "$work/ctx/"* "$art3/"
 (cd "$repo" && git reset -q --hard && git clean -qfd)
 set +e
 t0=$SECONDS
-(cd "$repo" && PATH="$work/bin:$PATH" OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art3" \
+(cd "$repo" && PATH="$work/bin:$PATH" FAKE_EXPORT_PATH="$root/tests/factory-usage/opencode-export-session-1.json" \
+  OC_INSTRUCTION='/oc run' OC_ISSUE_NUMBER=7 OC_ARTIFACT_DIR="$art3" \
   DEEPINFRA_API_KEY="$FAKE_KEY" OC_VERIFY_SANDBOX=none OC_WORKER_TIMEOUT=2 bash scripts/opencode-agent-run.sh) >"$work/agent3.log" 2>&1
 rc=$?
 set -e
@@ -334,21 +375,35 @@ else bad "agent-run: hung worker (rc=$rc)"; tail -5 "$work/agent3.log"; fi
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:-/dev/null}"
-  exit 0 ;;
-stats) exit 0 ;;
-esac  # #31: the run meter calls session/export
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:-/dev/null}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
+esac
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session|--format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 printf '#!/usr/bin/env bash\necho tool\n' >scripts/new-tool-check.sh
 printf '#!/usr/bin/env python3\nprint(1)\n' >scripts/new-tool-report.py
 printf 'echo sourced only\n' >scripts/new-tool-lib.sh
 mkdir -p factory/x && printf '#!/bin/sh\n' >factory/x/not-a-script.sh
+body="$(printf '## What I changed and why\n- new scripts\n')"
+printf '{"type":"session","id":"ses_fake_agent"}\n'
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 art101a="$work/art101a"; mkdir -p "$art101a"; cp "$work/ctx/"* "$art101a/"
 (cd "$repo" && git reset -q --hard && git clean -qfd)
@@ -482,19 +537,32 @@ fart="$work/fart"
 cat >"$work/bin/opencode" <<'FAKE'
 #!/usr/bin/env bash
 case "${1:-}" in
-session)
-  shift
-  [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
-  exit 0 ;;
-export)
-  shift; shift
-  while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
-  cat "${FAKE_EXPORT_PATH:-/dev/null}"
-  exit 0 ;;
-stats) exit 0 ;;
-esac  # #31: the run meter calls session/export
+  run) ;;
+  session)
+    shift
+    [ "${1:-}" = list ] && { printf '[{"id":"ses_fake_agent"}]\n'; exit 0; }
+    exit 0 ;;
+  export)
+    shift; shift
+    while [ $# -gt 0 ]; do case "$1" in --sanitize) shift ;; *) shift ;; esac; done
+    cat "${FAKE_EXPORT_PATH:-/dev/null}"
+    exit 0 ;;
+  stats) exit 0 ;;
+  *) exit 0 ;;
+esac
+shift
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --session|--format|--agent|--model) shift 2 ;;
+    --pure) shift ;;
+    -*) shift ;;
+    *) break ;;
+  esac
+done
 echo "fixed" >>factory/x/hello.md
-printf '## What I changed and why\n- appended fixed\n'
+body="$(printf '## What I changed and why\n- appended fixed\n')"
+printf '{"type":"session","id":"ses_fake_agent"}\n'
+printf '{"type":"text","text":%s}\n' "$(python3 -c 'import json,sys; print(json.dumps(sys.stdin.read()))' <<<"$body")"
 FAKE
 set +e
 (PATH="$work/bin:$PATH" OC_INSTRUCTION='/oc fix append fixed' OC_ARTIFACT_DIR="$fart" OC_PR_DIR="$prdir" \

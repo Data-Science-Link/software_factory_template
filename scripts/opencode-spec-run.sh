@@ -13,6 +13,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 factory_root="$(cd "$here/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
+# shellcheck source=factory-harness-lib.sh
+source "$here/factory-harness-lib.sh"
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"
 : "${OC_ARTIFACT_DIR:?OC_ARTIFACT_DIR is required}"
@@ -30,8 +32,7 @@ guidance="$(sed -E '1s#^/oc[[:space:]]+spec[[:space:]]*##' <<<"$instruction")"
 [ -n "${guidance//[[:space:]]/}" ] || guidance="(none)"
 guidance="$(head -c 4000 <<<"$guidance")"
 
-unset GITHUB_TOKEN GH_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL || true
-if [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]; then echo "spec-run: a GitHub token is still set; refusing" >&2; exit 1; fi
+agent_refuse_github_token spec-run
 
 # Model and cost guard come from the owner-only models.yaml, before any spend. Rule 2 (V4 Pro) when
 # a structured signal says high risk (#153: the issue's risk:high label in issue-labels.txt beside the
@@ -51,7 +52,7 @@ else context="(issue context step did not run; only the /oc spec guidance is ava
 seed_log="$OC_ARTIFACT_DIR/spec-seed.stderr"
 : >"$seed_log"
 if [ -f "$context_file" ]; then
-  python3 "$here/opencode-spec-seed-context.py" --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" \
+  python3 "$here/factory-context.py" seed --context "$context_file" --repo-root . --out-dir "$OC_ARTIFACT_DIR" \
     2>>"$seed_log" || echo "spec-run: spec-seed step failed (non-fatal); see spec-seed.stderr" >&2
 fi
 seed_block=""

@@ -339,7 +339,7 @@ else bad "publish-fix: remote untouched after path-policy refusal"; fi
 setup_remote
 set +e
 ( cd "$work/pr" && GH_TOKEN=x OPENCODE_GIT_CREDENTIAL_HELPER="!$work/cred.sh" \
-  bash "$root/scripts/opencode-git-push-lease.sh" "$branch" "$head_sha" ) >"$work/lease.log" 2>&1
+  bash "$root/scripts/factory-git-push.sh" lease "$branch" "$head_sha" ) >"$work/lease.log" 2>&1
 rc=$?
 set -e
 if [ "$rc" -ne 0 ] && grep -q 'not a single commit' "$work/lease.log"; then ok "push-lease: no new commit on top of expected head refused"

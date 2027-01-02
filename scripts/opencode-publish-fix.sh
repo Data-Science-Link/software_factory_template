@@ -25,8 +25,10 @@ PRISTINE_DIR="$(mktemp -d)"
 trap 'rm -rf "$PRISTINE_DIR"' EXIT
 # shellcheck source=factory-trusted-git.sh
 source "$(dirname "${BASH_SOURCE[0]}")/factory-trusted-git.sh"
-for f in opencode-artifact-scan.sh opencode-git-push-lease.sh opencode-run-facts.sh opencode-build-fix-context.py \
-  opencode-build-context.py factory_spec_front_matter.py factory-spec-check.py opencode-text-block.sh opencode-stage-spec-files.sh; do
+# shellcheck source=factory-harness-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/factory-harness-lib.sh"
+for f in opencode-artifact-scan.sh factory-git-push.sh opencode-run-facts.sh opencode-build-fix-context.py \
+  opencode-build-context.py factory-context.py factory_spec_front_matter.py factory-spec-check.py opencode-text-block.sh opencode-stage-spec-files.sh; do
   factory_trusted_show "scripts/$f" "$PRISTINE_DIR/$f"
 done
 # #361: optional so publish still works if this helper is absent from the trusted HEAD.
@@ -38,31 +40,10 @@ fi
 # #102: the default branch's scripts, from the trusted template checkout (not the PR head or job A).
 factory_trusted_ls_tree_scripts "$PRISTINE_DIR/base-scripts.txt"
 [ -s "$PRISTINE_DIR/base-scripts.txt" ] || { echo "publish-fix: could not list the default branch scripts" >&2; exit 1; }
+chmod +x "$PRISTINE_DIR/opencode-artifact-scan.sh" \
+  "$PRISTINE_DIR/factory-git-push.sh"
 scan() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" "$@"; }
 scan_patch() { bash "$PRISTINE_DIR/opencode-artifact-scan.sh" --base-scripts "$PRISTINE_DIR/base-scripts.txt" "$@"; }
-
-# Canonical approved spec text into $1. First choice: re-fetch spec comment $spec_id with this
-# job's token. If the token may not read issue comments (HTTP 403: the publish job has no
-# issues: read), fall back to job A's copy (<artifact>/spec.md), re-validated with the pristine
-# checker and matched to the spec_sha256 job A recorded, and say so in the PR (spec_source).
-canonical_spec_into() {
-  local dest="$1" meta_path="$2" rc=0 want
-  python3 "$PRISTINE_DIR/opencode-build-context.py" --print-spec "$spec_id" \
-    --repo "${GITHUB_REPOSITORY:-}" --issue "$3" ${OC_SPEC_FIXTURE:+--from-json "$OC_SPEC_FIXTURE"} >"$dest" || rc=$?
-  if [ "$rc" -eq 0 ]; then
-    spec_source="checked by publish against the comment"
-    return 0
-  fi
-  [ "$rc" -eq 3 ] || return 1
-  want="$(sed -n 's/^spec_sha256=//p' "$meta_path" 2>/dev/null | head -n 1)"
-  python3 "$PRISTINE_DIR/opencode-build-context.py" --check-spec-file "$OC_ARTIFACT_DIR/spec.md" >"$dest" || return 1
-  if [ -z "$want" ] || [ "$(sha256sum <"$dest" | cut -d' ' -f1)" != "$want" ]; then
-    echo "publish: job A's spec.md does not match its spec_sha256; refusing" >&2
-    return 1
-  fi
-  spec_source="checked by publish against job A's copy only (this job's token can't read issue comments; give the publish job issues: read)"
-  echo "publish: cannot re-fetch spec comment ${spec_id} (HTTP 403); using job A's validated copy" >&2
-}
 
 # 1. Guard again from the API: open, same repo, oc/issue-<N>-<run_id>, head still where job A saw it.
 facts="$(python3 "$PRISTINE_DIR/opencode-build-fix-context.py" --check-pr \
@@ -120,19 +101,6 @@ case "$spec_id" in
     spec_file_line="exact copy of spec comment ${spec_id}, ${spec_source}"
     ;;
 esac
-# #101: new scripts/*.sh|*.py that start with "#!" are staged executable (100755), because the
-# worker's git-only shell cannot chmod. Reads the index only (never runs or trusts worker files);
-# only files ADDED relative to $1, directly under scripts/, that are plain 100644 blobs.
-mark_new_scripts_executable() { # $1 = base commit
-  local p
-  git diff --cached --name-only --diff-filter=A -z "$1" -- 'scripts/' | while IFS= read -r -d '' p; do
-    case "$p" in scripts/*/*) continue ;; scripts/*.sh | scripts/*.py) ;; *) continue ;; esac
-    [ "$(git ls-files -s -- "$p" | cut -d' ' -f1)" = 100644 ] || continue
-    [ "$(git cat-file blob ":$p" 2>/dev/null | head -c 2)" = '#!' ] || continue
-    git update-index --chmod=+x -- "$p"
-    echo "harness: staged new script $p as executable (#101)"
-  done
-}
 git add -A -- . ":(exclude)factory-template" ":(exclude)factory-template/**"
 # #197: force-stage spec-listed (or already-in-patch) files that git add -A dropped
 # because they are gitignored; fail loudly if a listed Create path is missing and
@@ -142,12 +110,7 @@ if [ -f "$PRISTINE_DIR/spec-canonical.md" ]; then
   bash "$PRISTINE_DIR/opencode-stage-spec-files.sh" --spec "$PRISTINE_DIR/spec-canonical.md" --patch "$patch" --fail-missing-ignored
 fi
 mark_new_scripts_executable HEAD
-# #361: overlay copies are for the job workspace only; never commit them.
-if [ -s "$PRISTINE_DIR/factory-template-overlay.sh" ]; then
-  bash "$PRISTINE_DIR/factory-template-overlay.sh" unstage
-elif [ -f "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" ]; then
-  bash "$(dirname "${BASH_SOURCE[0]}")/factory-template-overlay.sh" unstage
-fi
+publish_unstage_factory_template
 if git diff --cached --quiet; then
   echo "publish-fix: patch applied but nothing staged" >&2
   exit 1
@@ -165,7 +128,7 @@ reported="$(sed -n 's/^- OpenCode-reported cost: //p' "$usage_metrics" 2>/dev/nu
 if [[ "$reported" =~ ^\$[0-9] ]]; then cost_line="Cost: ${reported} on DeepInfra (OpenCode export)"; fi
 run_facts="$(OC_RUN_KIND=fix OC_ISSUE_NUMBER="$issue" OC_BRANCH="$branch" bash "$PRISTINE_DIR/opencode-run-facts.sh")"
 # Model text and command output: no fences, mentions or HTML comments can escape the blocks.
-block() { bash "$PRISTINE_DIR/opencode-text-block.sh" fence "$@"; }
+block() { factory_publish_block "$@"; }
 note_block="$(block "$note" 3000 "(the worker did not write a labeled note)")"
 evidence_block="$(block "$evidence" 12000 "(no verification output in this run's artifact)")"
 repo_url="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}"
@@ -208,6 +171,6 @@ if [ -z "${GH_TOKEN:-}" ]; then
   echo "publish-fix: GH_TOKEN is required to push and comment" >&2
   exit 1
 fi
-bash "$PRISTINE_DIR/opencode-git-push-lease.sh" "$branch" "$OC_EXPECTED_HEAD_SHA"
+bash "$PRISTINE_DIR/factory-git-push.sh" lease "$branch" "$OC_EXPECTED_HEAD_SHA"
 gh pr comment "$OC_PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body-file "$body"
 echo "publish-fix: pushed ${new_sha:0:12} to ${branch} and commented on PR #${OC_PR_NUMBER}"

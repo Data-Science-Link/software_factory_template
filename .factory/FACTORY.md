@@ -89,8 +89,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/opencode-agent-stage-patch.sh`
 - `scripts/opencode-artifact-scan.sh`
 - `scripts/opencode-capture-usage.sh`
-- `scripts/opencode-git-push-lease.sh`
-- `scripts/opencode-git-push-scoped.sh`
+- `scripts/factory-git-push.sh` (scoped + lease modes; workflow/publish call sites unchanged in behavior)
 - `scripts/opencode-install.sh`
 - `scripts/opencode-publish-fix.sh`
 - `scripts/opencode-publish-pr.sh`
@@ -101,7 +100,7 @@ Cloud factory path (selected issues). Detail: `.factory/VISION.md` §4.
 - `scripts/opencode-spec-draft.py`
 - `scripts/opencode-spec-repair.sh`
 - `scripts/opencode-spec-run.sh`
-- `scripts/opencode-spec-seed-context.py`
+- `scripts/factory-context.py` (spec worker pre-seed via `seed` subcommand; `opencode-spec-run.sh`)
 - `scripts/opencode-stage-spec-files.sh`
 - `scripts/opencode-usage-report.sh`
 - `scripts/opencode-verify.sh`

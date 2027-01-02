@@ -10,6 +10,8 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 factory_root="$(cd "$here/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$factory_root}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$factory_root/opencode.json}"
+# shellcheck source=factory-harness-lib.sh
+source "$here/factory-harness-lib.sh"
 
 : "${OC_INSTRUCTION:?OC_INSTRUCTION is required}"
 : "${OC_ISSUE_NUMBER:?OC_ISSUE_NUMBER is required}"
@@ -21,10 +23,7 @@ if [ "$print_only" = no ]; then : "${DEEPINFRA_API_KEY:?DEEPINFRA_API_KEY is req
 # files can change it (it is a fixed --model argument).
 oc_model=''
 if [ "$print_only" = no ]; then
-  : "${OC_MODEL:?OC_MODEL is required (model_id output of the run-start step)}"
-  python3 "$here/factory-check-model.py" "$OC_MODEL" \
-    || { echo "agent-run: OC_MODEL is not a deepinfra model listed in .factory/models.yaml; refusing" >&2; exit 1; }
-  oc_model="$OC_MODEL"
+  oc_model="$(agent_validate_oc_model agent-run "" "$here/factory-check-model.py")"
 fi
 
 mkdir -p "$OC_ARTIFACT_DIR"
@@ -45,11 +44,7 @@ if [[ "$instruction" =~ ^spec([[:space:]]|$) ]]; then
   exit 1
 fi
 
-unset GITHUB_TOKEN GH_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL || true
-if [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]; then
-  echo "agent-run: a GitHub token is still set; refusing to run the agent" >&2
-  exit 1
-fi
+agent_refuse_github_token agent-run
 
 # Issue context from scripts/opencode-build-context.py (earlier step). Read the spec id now,
 # before the model runs, so a model edit to the artifact dir can't change it.
@@ -98,14 +93,7 @@ else
   spec_rule="No approved spec was found, so the harness writes no ${spec_path}. Do not write one."
 fi
 
-export CI=true
-export OPENCODE_CLIENT=cli
-# OPENCODE_CONFIG_CONTENT loads after project opencode.json (v1.19.5), so the pinned
-# template config wins even if the adopter tree already has its own opencode.json.
-if [ -f "$OPENCODE_CONFIG" ]; then
-  OPENCODE_CONFIG_CONTENT="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))))' "$OPENCODE_CONFIG")"
-  export OPENCODE_CONFIG_CONTENT
-fi
+agent_export_opencode_runtime
 
 static_prefix="$(bash "$here/opencode-prompt.sh" build)"
 prompt="${static_prefix}

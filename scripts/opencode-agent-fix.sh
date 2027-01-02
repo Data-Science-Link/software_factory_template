@@ -16,14 +16,13 @@ if [ "$print_only" = no ]; then : "${DEEPINFRA_API_KEY:?DEEPINFRA_API_KEY is req
 trusted="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export FACTORY_TEMPLATE_DIR="${FACTORY_TEMPLATE_DIR:-$trusted}"
 export OPENCODE_CONFIG="${OPENCODE_CONFIG:-$trusted/opencode.json}"
+# shellcheck source=factory-harness-lib.sh
+source "$trusted/scripts/factory-harness-lib.sh"
 # #92: the model is exactly what run start routed for the linked issue's spec, passed by the
 # workflow as OC_MODEL. Checked against the default branch's models.yaml (never the PR head's).
 oc_model=''
 if [ "$print_only" = no ]; then
-  : "${OC_MODEL:?OC_MODEL is required (model_id output of the run-start step)}"
-  python3 "$trusted/scripts/factory-check-model.py" --models "$trusted/.factory/models.yaml" "$OC_MODEL" \
-    || { echo "agent-fix: OC_MODEL is not a deepinfra model listed in .factory/models.yaml; refusing" >&2; exit 1; }
-  oc_model="$OC_MODEL"
+  oc_model="$(agent_validate_oc_model agent-fix "$trusted/.factory/models.yaml" "$trusted/scripts/factory-check-model.py")"
 fi
 scan="$trusted/scripts/opencode-artifact-scan.sh"
 mkdir -p "$OC_ARTIFACT_DIR"
@@ -65,11 +64,7 @@ if [ -z "$instruction" ]; then
   instruction="Address the owner review comments in the PR context above."
 fi
 
-unset GITHUB_TOKEN GH_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL || true
-if [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ]; then
-  echo "agent-fix: a GitHub token is still set; refusing to run the agent" >&2
-  exit 1
-fi
+agent_refuse_github_token agent-fix
 
 cd "$OC_PR_DIR"
 actual_head="$(git rev-parse HEAD)"
@@ -101,12 +96,7 @@ else
   spec_rule="No approved spec was found for the linked issue. Do not create or edit ${spec_path}."
 fi
 
-export CI=true
-export OPENCODE_CLIENT=cli
-if [ -f "$OPENCODE_CONFIG" ]; then
-  OPENCODE_CONFIG_CONTENT="$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1], encoding="utf-8"))))' "$OPENCODE_CONFIG")"
-  export OPENCODE_CONFIG_CONTENT
-fi
+agent_export_opencode_runtime
 
 static_prefix="$(bash "$trusted/scripts/opencode-prompt.sh" fix)"
 prompt="${static_prefix}
