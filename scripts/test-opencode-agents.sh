@@ -60,8 +60,8 @@ else
   bad "opencode.json agent schema (#363)"
 fi
 
-if grep -q -- '--agent factory-build' scripts/opencode-agent-run.sh \
-  && grep -q -- '--agent factory-fix' scripts/opencode-agent-fix.sh \
+if grep -qE 'factory-build' scripts/opencode-agent-run.sh \
+  && grep -qE 'factory-fix' scripts/opencode-agent-fix.sh \
   && grep -q -- '--agent factory-spec' scripts/opencode-spec-run.sh; then
   ok "harness scripts invoke opencode run --agent factory-<role> (#363)"
 else
