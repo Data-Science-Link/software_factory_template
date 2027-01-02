@@ -115,18 +115,22 @@ def load_spec_check():
     return mod
 
 
-def canonical_factory_spec_source(fm: dict[str, Any] | None) -> Path | None:
+def canonical_factory_spec_source(fm: dict[str, Any] | None, repo_root: Path) -> Path | None:
     if not fm or fm.get("issue") is None:
         return None
-    p = HERE.parent / "factory" / "specs" / f"issue-{fm.get('issue')}.md"
-    return p if p.is_file() else None
+    return repo_root / "factory" / "specs" / f"issue-{fm.get('issue')}.md"
 
 
-def check_spec(text: str) -> None:
+def check_spec(text: str, repo_root: Path) -> None:
     mod = load_spec_check()
     body = mod.strip_comment_wrapper(text)
     fm, _ = mod.split_front_matter(body)
-    errors = mod.validate_text(body, source=canonical_factory_spec_source(fm))
+    repo = mod.resolve_product_repo_root(repo_root)
+    errors = mod.validate_text(
+        body,
+        source=canonical_factory_spec_source(fm, repo),
+        repo_root=repo,
+    )
     if not errors and (not fm or fm.get("status") != "approved"):
         errors.append("front matter status is not approved")
     if errors:
@@ -166,7 +170,7 @@ def clip(s: str, limit: int) -> str:
     return b[:keep].decode("utf-8", "ignore") + f"\n[truncated {len(b) - keep} bytes]"
 
 
-def print_spec(args: argparse.Namespace) -> int:
+def print_spec(args: argparse.Namespace, repo_root: Path) -> int:
     cid = str(args.print_spec)
     if not cid.isdigit():
         die("--print-spec needs a numeric comment id")
@@ -194,12 +198,12 @@ def print_spec(args: argparse.Namespace) -> int:
     if not is_owner(c) or MARKER not in body or not says_approved(spec_text(body)):
         die(f"comment {cid} is not an owner-approved spec comment")
     text = canonical_spec(body)
-    check_spec(text)
+    check_spec(text, repo_root)
     sys.stdout.write(text)
     return 0
 
 
-def check_spec_file(path: str) -> int:
+def check_spec_file(path: str, repo_root: Path) -> int:
     """Fallback for --print-spec: validate a saved canonical spec (job A's spec.md) and print it."""
     try:
         text = Path(path).read_text(encoding="utf-8")
@@ -209,13 +213,19 @@ def check_spec_file(path: str) -> int:
         die(f"{path} is not an approved spec (marker on line 1, status approved)")
     if canonical_spec(text) != text:
         die(f"{path} is not in canonical form")
-    check_spec(text)
+    check_spec(text, repo_root)
     sys.stdout.write(text)
     return 0
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument(
+        "--repo-root",
+        type=Path,
+        default=None,
+        help="Product repo root for factory/specs/ tracking (default: GITHUB_WORKSPACE or template)",
+    )
     ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY"))
     ap.add_argument("--issue", default=os.environ.get("OC_ISSUE_NUMBER"))
     ap.add_argument("--out-dir", default=os.environ.get("OC_ARTIFACT_DIR"))
@@ -226,12 +236,13 @@ def main() -> int:
     ap.add_argument("--print-spec", metavar="COMMENT_ID", help="print the canonical spec of this comment")
     ap.add_argument("--check-spec-file", metavar="PATH", help="validate a saved canonical spec and print it")
     args = ap.parse_args()
+    repo_root = load_spec_check().resolve_product_repo_root(args.repo_root)
     if args.issue and not str(args.issue).isdigit():
         die("issue number must be digits")
     if args.check_spec_file is not None:
-        return check_spec_file(args.check_spec_file)
+        return check_spec_file(args.check_spec_file, repo_root)
     if args.print_spec is not None:
-        return print_spec(args)
+        return print_spec(args, repo_root)
     if not args.out_dir or not (args.from_json or (args.repo and args.issue)):
         die("need --out-dir and either --from-json or --repo/--issue")
 
@@ -245,9 +256,9 @@ def main() -> int:
     spec_block, spec_id, canonical = "", "none", None
     if spec:
         text = spec_text(clean(spec["body"]))
-        check_spec(text)
+        check_spec(text, repo_root)
         canonical = canonical_spec(spec["body"])
-        check_spec(canonical)
+        check_spec(canonical, repo_root)
         spec_id = str(spec["id"])
         spec_block = (
             f"\n## Approved spec (owner comment {spec_id})\n\n{text}\n"
